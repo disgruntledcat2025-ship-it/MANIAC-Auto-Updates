@@ -6,9 +6,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Версия для публикации релиза (например, 1.0.1). Оставь пустым только для тестовой сборки."
+        description: "Версия для публикации релиза (например, 1.0.3). Оставь пустым только для тестовой сборки."
         required: false
-        default: "1.0.2"
+        default: "1.0.3"
         type: string
 
 permissions:

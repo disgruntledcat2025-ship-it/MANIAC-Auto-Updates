@@ -57,7 +57,7 @@ jobs:
               next_method = re.search(r"^  (?:public|private|protected) ", remainder, re.M)
               method = text[start:start + len(method_header) + (next_method.start() if next_method else len(remainder))]
               instructions = {int(pos): opcode for pos, opcode in
-                              re.findall(r"^\\s*(\\d+):\\s+([a-z0-9_]+)", method, re.M)}
+                              re.findall(r"^\s*(\d+):\s+([a-z0-9_]+)", method, re.M)}
               for offset in offsets:
                   if instructions.get(offset) != "iconst_2":
                       raise SystemExit(f"{label}@{offset}: expected iconst_2, got {instructions.get(offset)}")

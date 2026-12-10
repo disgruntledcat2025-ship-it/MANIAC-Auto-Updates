@@ -1,0 +1,133 @@
+using System.Diagnostics;
+using System.Net.Http.Headers;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+
+namespace ManiacUpdater;
+
+internal sealed record AppUpdate(Version Version, string ExeUrl, string ChecksumUrl);
+
+internal static class AppUpdater
+{
+    private const string LatestReleaseUrl = "https://api.github.com/repos/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/latest";
+    private static readonly HttpClient Http = CreateHttpClient();
+
+    private static HttpClient CreateHttpClient()
+    {
+        var client = new HttpClient { Timeout = TimeSpan.FromMinutes(3) };
+        client.DefaultRequestHeaders.UserAgent.Add(new ProductInfoHeaderValue("MANIAC-Updater", CurrentVersion.ToString(3)));
+        client.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/vnd.github+json"));
+        return client;
+    }
+
+    public static Version CurrentVersion =>
+        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+
+    public static async Task<AppUpdate?> CheckForUpdateAsync()
+    {
+        using var response = await Http.GetAsync(LatestReleaseUrl);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+            return null; // No updater release has been published yet.
+        response.EnsureSuccessStatusCode();
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
+        if (!Version.TryParse(tag, out var latest) || latest <= CurrentVersion)
+            return null;
+
+        string? exe = null;
+        string? checksum = null;
+        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        {
+            var name = asset.GetProperty("name").GetString();
+            var url = asset.GetProperty("browser_download_url").GetString();
+            if (string.Equals(name, "MANIAC-Updater.exe", StringComparison.OrdinalIgnoreCase)) exe = url;
+            if (string.Equals(name, "MANIAC-Updater.exe.sha256", StringComparison.OrdinalIgnoreCase)) checksum = url;
+        }
+
+        if (string.IsNullOrWhiteSpace(exe) || string.IsNullOrWhiteSpace(checksum) ||
+            !Uri.TryCreate(exe, UriKind.Absolute, out var exeUri) || exeUri.Scheme != Uri.UriSchemeHttps ||
+            !Uri.TryCreate(checksum, UriKind.Absolute, out var checksumUri) || checksumUri.Scheme != Uri.UriSchemeHttps)
+            throw new InvalidOperationException("В последнем релизе не найдены EXE и файл SHA-256.");
+
+        return new AppUpdate(latest, exe, checksum);
+    }
+
+    public static async Task InstallUpdateAsync(AppUpdate update)
+    {
+        var target = Environment.ProcessPath;
+        if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
+            throw new InvalidOperationException("Не удалось определить путь запущенного MANIAC Updater.");
+
+        var updateDir = Path.Combine(Path.GetTempPath(), "MANIAC-Updater-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(updateDir);
+        var downloadedExe = Path.Combine(updateDir, "MANIAC-Updater.exe");
+        var checksumPath = Path.Combine(updateDir, "MANIAC-Updater.exe.sha256");
+
+        try
+        {
+            await using (var source = await Http.GetStreamAsync(update.ExeUrl))
+            await using (var destination = File.Create(downloadedExe))
+                await source.CopyToAsync(destination);
+
+            await File.WriteAllTextAsync(checksumPath, await Http.GetStringAsync(update.ChecksumUrl), Encoding.UTF8);
+            var checksumLine = (await File.ReadAllTextAsync(checksumPath)).Trim();
+            var expectedHash = checksumLine.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault();
+            if (expectedHash is null || expectedHash.Length != 64 || !expectedHash.All(Uri.IsHexDigit))
+                throw new InvalidOperationException("Файл контрольной суммы релиза имеет неверный формат.");
+
+            await using (var stream = File.OpenRead(downloadedExe))
+            {
+                var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream));
+                if (!CryptographicOperations.FixedTimeEquals(
+                    Convert.FromHexString(actualHash),
+                    Convert.FromHexString(expectedHash)))
+                    throw new InvalidOperationException("SHA-256 новой версии не совпал. Текущая программа оставлена без изменений.");
+            }
+
+            var scriptPath = Path.Combine(updateDir, "replace-and-test.ps1");
+            var logPath = Path.Combine(updateDir, "update.log");
+            var script = $@"
+$ErrorActionPreference = 'Stop'
+$target = '{EscapePowerShell(target)}'
+$source = '{EscapePowerShell(downloadedExe)}'
+$waitPid = {Environment.ProcessId}
+$log = '{EscapePowerShell(logPath)}'
+try {{
+    while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 300 }}
+    Copy-Item -LiteralPath $source -Destination $target -Force
+    if ((Get-Item -LiteralPath $target).Length -lt 1000000) {{ throw 'Updated EXE is unexpectedly small.' }}
+    Remove-Item -LiteralPath $source -Force
+    Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}')
+    Add-Content -LiteralPath $log -Value 'Updater file replaced and new process started.'
+}} catch {{
+    Add-Content -LiteralPath $log -Value $_.Exception.ToString()
+}}
+";
+            await File.WriteAllTextAsync(scriptPath, script, new UTF8Encoding(false));
+
+            var start = new ProcessStartInfo("powershell.exe")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                WindowStyle = ProcessWindowStyle.Hidden
+            };
+            start.ArgumentList.Add("-NoProfile");
+            start.ArgumentList.Add("-ExecutionPolicy");
+            start.ArgumentList.Add("Bypass");
+            start.ArgumentList.Add("-File");
+            start.ArgumentList.Add(scriptPath);
+            Process.Start(start) ?? throw new InvalidOperationException("Не удалось запустить помощник установки обновления.");
+        }
+        catch
+        {
+            try { if (Directory.Exists(updateDir)) Directory.Delete(updateDir, true); } catch { }
+            throw;
+        }
+    }
+
+    private static string EscapePowerShell(string value) => value.Replace("'", "''");
+}

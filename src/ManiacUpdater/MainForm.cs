@@ -16,6 +16,10 @@ public sealed class MainForm : Form
     private readonly Button updateButton = new() { Text = "Проверить и установить MANIAC", AutoSize = true };
     private readonly Button logButton = new() { Text = "Проверить логи", AutoSize = true };
     private readonly Button launchButton = new() { Text = "Открыть TLauncher", AutoSize = true };
+    private readonly Button checkAppUpdateButton = new() { Text = "Проверить обновления программы", AutoSize = true };
+    private readonly Button installAppUpdateButton = new() { Text = "Обновить программу", AutoSize = true, Enabled = false };
+    private readonly Label appUpdateStatus = new() { AutoSize = true, Text = "Проверка обновлений программы…" };
+    private AppUpdate? availableAppUpdate;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
 
     public MainForm()
@@ -26,7 +30,7 @@ public sealed class MainForm : Form
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
 
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 8 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9 };
         Controls.Add(layout);
         layout.Controls.Add(new Label { Text = "Папка mods выбранной тестовой сборки TLauncher:", AutoSize = true });
         layout.Controls.Add(PathRow(modsBox, "Выбрать…", SelectMods));
@@ -37,6 +41,11 @@ public sealed class MainForm : Form
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         buttons.Controls.Add(updateButton); buttons.Controls.Add(logButton); buttons.Controls.Add(launchButton);
         layout.Controls.Add(buttons);
+        var appUpdates = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
+        appUpdates.Controls.Add(appUpdateStatus);
+        appUpdates.Controls.Add(checkAppUpdateButton);
+        appUpdates.Controls.Add(installAppUpdateButton);
+        layout.Controls.Add(appUpdates);
         var bottom = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Fill };
         bottom.Controls.Add(status); bottom.Controls.Add(output);
         layout.Controls.Add(bottom);
@@ -44,7 +53,10 @@ public sealed class MainForm : Form
         updateButton.Click += async (_, _) => await UpdateMod();
         logButton.Click += (_, _) => CheckLogs();
         launchButton.Click += (_, _) => LaunchTLauncher();
+        checkAppUpdateButton.Click += async (_, _) => await CheckAppUpdates(showErrors: true);
+        installAppUpdateButton.Click += async (_, _) => await InstallAppUpdate();
         LoadSettings();
+        Shown += async (_, _) => await CheckAppUpdates(showErrors: false);
     }
 
     private Control PathRow(TextBox box, string buttonText, Action browse)
@@ -56,6 +68,73 @@ public sealed class MainForm : Form
         b.Click += (_, _) => browse();
         row.Controls.Add(b);
         return row;
+    }
+
+    private async Task CheckAppUpdates(bool showErrors)
+    {
+        checkAppUpdateButton.Enabled = false;
+        try
+        {
+            appUpdateStatus.Text = $"MANIAC Updater v{AppUpdater.CurrentVersion.ToString(3)}";
+            availableAppUpdate = await AppUpdater.CheckForUpdateAsync();
+            if (availableAppUpdate is null)
+            {
+                appUpdateStatus.Text = "Установлена актуальная версия программы.";
+                installAppUpdateButton.Enabled = false;
+                if (showErrors) Write("Новых версий MANIAC Updater не найдено. Если релизы ещё не публиковались, это нормально.");
+            }
+            else
+            {
+                appUpdateStatus.Text = $"Доступна версия {availableAppUpdate.Version}.";
+                installAppUpdateButton.Enabled = true;
+                Write($"Доступно обновление самой программы: {availableAppUpdate.Version}. Нажми «Обновить программу».");
+            }
+        }
+        catch (Exception ex)
+        {
+            appUpdateStatus.Text = "Не удалось проверить обновления программы.";
+            if (showErrors) Write("Проверка обновлений MANIAC Updater: " + ex.Message);
+        }
+        finally
+        {
+            checkAppUpdateButton.Enabled = true;
+        }
+    }
+
+    private async Task InstallAppUpdate()
+    {
+        if (availableAppUpdate is null)
+        {
+            await CheckAppUpdates(showErrors: true);
+            if (availableAppUpdate is null) return;
+        }
+
+        checkAppUpdateButton.Enabled = false;
+        installAppUpdateButton.Enabled = false;
+        updateButton.Enabled = false;
+        try
+        {
+            appUpdateStatus.Text = $"Скачиваю MANIAC Updater {availableAppUpdate.Version}…";
+            await AppUpdater.InstallUpdateAsync(availableAppUpdate);
+            appUpdateStatus.Text = "Проверка SHA-256 пройдена. Перезапускаю программу…";
+            Write("Обновление программы загружено и проверено по SHA-256. Сейчас MANIAC Updater перезапустится и выполнит самопроверку.");
+            Application.Exit();
+        }
+        catch (Exception ex)
+        {
+            appUpdateStatus.Text = "Обновление программы не выполнено.";
+            Write("Не удалось обновить MANIAC Updater: " + ex.Message);
+            MessageBox.Show(ex.Message, "Ошибка обновления программы", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            checkAppUpdateButton.Enabled = true;
+            installAppUpdateButton.Enabled = true;
+            updateButton.Enabled = true;
+        }
+    }
+
+    public void SetPostUpdateStatus(string version)
+    {
+        appUpdateStatus.Text = $"Версия {version}: самопроверка пройдена.";
+        Write($"Обновление MANIAC Updater до {version} установлено. Самопроверка пройдена.");
     }
 
     private void SelectMods()

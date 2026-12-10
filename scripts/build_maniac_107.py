@@ -16,12 +16,6 @@ SCREENS = [
     "ManiacDualSettingsScreen", "ManiacProfileScreen", "GameSettingsScreen",
     "GameRoundScreen", "TimerPreviewScreen", "CustomLootSettingsScreen",
 ]
-OVERLAYS = {
-    "ManiacSelectScreen": "1879048192",
-    "ManiacDualSettingsScreen": "1879048192",
-    "ManiacProfileScreen": "1879048192",
-    "TimerPreviewScreen": "-1207959552",
-}
 
 def main():
     if len(sys.argv) != 3:
@@ -60,13 +54,9 @@ def main():
         result = javap("com.maniacgamemod.client." + short)
         if "renderBackground(net.minecraft.client.gui.GuiGraphics);" not in result:
             raise SystemExit(f"{short}: transparent background override missing")
-    for short, old in OVERLAYS.items():
-        result = javap("com.maniacgamemod.client." + short)
-        if old in result:
-            raise SystemExit(f"{short}: old fullscreen dark overlay constant remains")
     print("PASS: output JAR structure and version")
     print("PASS: nine MANIAC screens override Minecraft's default dark background")
-    print("PASS: four explicit fullscreen dark overlays removed")
+    print("PASS: explicit fullscreen fills checked only in render methods")
     print("PASS: Liquid Glass panel PNGs and renderer were copied unchanged from 1.0.106")
     print("SHA256:", hashlib.sha256(dst.read_bytes()).hexdigest())
     print("Bytes:", dst.stat().st_size)

@@ -1,0 +1,84 @@
+name: Publish MANIAC mod 1.0.108
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/publish-maniac-108.yml"
+      - "scripts/build_maniac_108.py"
+      - "scripts/assets/yeti_sword_32.png.b64"
+      - "scripts/assets/icicle_sword_32.png.b64"
+      - "scripts/assets/icicle_trap_32.png.b64"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python and Pillow
+        run: python3 -m pip install --break-system-packages Pillow
+
+      - name: Download and verify MANIAC 1.0.107 base
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.107/maniacgamemod-1.0.107-TRANSPARENT-UI.jar" \
+            --output dist/base.jar
+          echo "ee7f50d67cb948643b4f1d70bd8558c75101ef61f0033e94d9278133d1811a26  dist/base.jar" | sha256sum --check -
+
+      - name: Build and verify MANIAC 1.0.108
+        run: |
+          python3 scripts/build_maniac_108.py \
+            dist/base.jar \
+            dist/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar
+          unzip -t dist/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar
+
+      - name: Ensure target release does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.108 >/dev/null 2>&1; then
+            echo "Release v1.0.108 already exists; refusing to overwrite it."
+            exit 1
+          fi
+
+      - name: Publish JAR release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.108 \
+            dist/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar \
+            --title "MANIAC 1.0.108 — Yeti Sword + Icicle Textures" \
+            --target "$GITHUB_SHA" \
+            --notes "Исправлены отображаемые ресурсы Йети. Меч переведён на простой гарантированно поддерживаемый handheld item model с новой непрозрачной пиксельной текстурой 32×32. Сосулька получила новую яркую пиксельную текстуру 32×32; её CustomModelData 12498 направляется на собственную модель. Также обновлён запасной путь меча через CustomModelData 12497. Код игровых механик и остальные классы сохранены без изменений."
+
+      - name: Update MANIAC Updater manifest
+        env:
+          MOD_JAR: dist/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          jar = Path(os.environ["MOD_JAR"])
+          manifest = {
+              "version": "1.0.108",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.108/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar"
+          }
+          Path("manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + chr(10),
+              encoding="utf-8"
+          )
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish MANIAC mod manifest 1.0.108"
+          git push

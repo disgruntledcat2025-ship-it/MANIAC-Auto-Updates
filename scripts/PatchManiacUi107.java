@@ -9,7 +9,6 @@ import jdk.internal.org.objectweb.asm.tree.*;
 public final class PatchManiacUi107 {
     private static final String GUI = "net/minecraft/client/gui/GuiGraphics";
     private static final String BG_DESC = "(L" + GUI + ";)V";
-    private static final String RENDER_DESC = "(L" + GUI + ";IIF)V";
 
     private static final Map<String, Integer> OVERLAYS = Map.of(
         "com/maniacgamemod/client/ManiacSelectScreen", 0x70000000,
@@ -33,12 +32,13 @@ public final class PatchManiacUi107 {
             if (!meta.contains("version=\"1.0.106\""))
                 throw new IllegalStateException("Expected MANIAC 1.0.106 as the exact base.");
             for (String shortName : BACKGROUND_SCREENS) {
-                String path = "com/maniacgamemod/client/" + shortName + ".class";
-                patches.put(path, patchBackground(z, path));
-            }
-            for (Map.Entry<String, Integer> e : OVERLAYS.entrySet()) {
-                String path = e.getKey() + ".class";
-                patches.put(path, patchOverlay(z, path, e.getValue()));
+                String internalName = "com/maniacgamemod/client/" + shortName;
+                String path = internalName + ".class";
+                ClassNode cn = readClass(z, path);
+                patchBackground(cn, shortName);
+                Integer darkFill = OVERLAYS.get(internalName);
+                if (darkFill != null) patchOverlay(cn, path, darkFill);
+                patches.put(path, write(cn));
             }
 
             Path tmp = dst.resolveSibling(dst.getFileName() + ".tmp");
@@ -78,10 +78,12 @@ public final class PatchManiacUi107 {
             }
             for (Map.Entry<String, Integer> e : OVERLAYS.entrySet()) {
                 ClassNode cn = readClass(z, e.getKey() + ".class");
-                MethodNode m = find(cn, "render", RENDER_DESC);
-                for (AbstractInsnNode n : m.instructions) {
-                    if (n instanceof LdcInsnNode ldc && ldc.cst instanceof Integer i && i == 0)
-                        continue;
+                for (MethodNode render : cn.methods) {
+                    if (!render.name.equals("render") || !render.desc.startsWith("(L" + GUI + ";") || !render.desc.endsWith(")V")) continue;
+                    for (AbstractInsnNode n : render.instructions) {
+                        if (n instanceof LdcInsnNode ldc && ldc.cst instanceof Integer value && value == e.getValue())
+                            throw new IllegalStateException("Fullscreen dark fill still exists in " + e.getKey());
+                    }
                 }
             }
         }
@@ -90,8 +92,7 @@ public final class PatchManiacUi107 {
         System.out.println("PASS: original Liquid Glass panels, highlights and outlines are preserved.");
     }
 
-    private static byte[] patchBackground(ZipFile z, String path) throws Exception {
-        ClassNode cn = readClass(z, path);
+    private static void patchBackground(ClassNode cn, String shortName) {
         MethodNode m = null;
         for (MethodNode x : cn.methods) if (x.name.equals("renderBackground") && x.desc.equals(BG_DESC)) { m = x; break; }
         if (m == null) {
@@ -106,11 +107,9 @@ public final class PatchManiacUi107 {
         m.instructions.add(new InsnNode(Opcodes.RETURN));
         m.maxStack = 0;
         m.maxLocals = 2;
-        return write(cn);
     }
 
-    private static byte[] patchOverlay(ZipFile z, String path, int oldColor) throws Exception {
-        ClassNode cn = readClass(z, path);
+    private static void patchOverlay(ClassNode cn, String path, int oldColor) {
         MethodNode m = null;
         int matches = 0;
         for (MethodNode candidate : cn.methods) {
@@ -127,7 +126,7 @@ public final class PatchManiacUi107 {
         }
         if (m == null && matches == 0) {
             System.out.println("No explicit fullscreen fill found in " + path + "; inherited background override still applied.");
-            return write(cn);
+            return;
         }
         if (m == null || matches != 1)
             throw new IllegalStateException(path + ": expected zero or one fullscreen dark fill constant 0x"
@@ -137,7 +136,6 @@ public final class PatchManiacUi107 {
                 ldc.cst = Integer.valueOf(0x00000000);
             }
         }
-        return write(cn);
     }
 
     private static ClassNode readClass(ZipFile z, String path) throws Exception {

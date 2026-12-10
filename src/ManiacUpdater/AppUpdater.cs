@@ -123,7 +123,7 @@ try {{
     Move-Item -LiteralPath $staged -Destination $target -Force
     Remove-Item -LiteralPath $source -Force
     Add-Content -LiteralPath $log -Value 'Replacement completed; launching updated app.'
-    if (Test-Path -LiteralPath $marker) { Remove-Item -LiteralPath $marker -Force }
+    if (Test-Path -LiteralPath $marker) {{ Remove-Item -LiteralPath $marker -Force }}
     $app = Start-Process -FilePath $target -ArgumentList ('--post-update-test {update.Version} ""' + $marker + '""') -PassThru
     $openDeadline = (Get-Date).AddSeconds(60)
     while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $openDeadline) {{

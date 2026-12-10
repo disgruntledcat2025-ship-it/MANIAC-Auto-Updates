@@ -130,7 +130,7 @@ try {{
     Move-Item -LiteralPath $staged -Destination $target
     Write-UpdateLog 'New executable installed.'
     if (Test-Path -LiteralPath $marker) {{ Remove-Item -LiteralPath $marker -Force }}
-    $argumentLine = '--post-update-test {update.Version} "' + $marker + '"'
+    $argumentLine = '--post-update-test {update.Version} ""' + $marker + '""'
     $app = Start-Process -FilePath $target -ArgumentList $argumentLine -PassThru
     Write-UpdateLog ('Started updated process. PID=' + $app.Id)
     $openDeadline = (Get-Date).AddSeconds(90)

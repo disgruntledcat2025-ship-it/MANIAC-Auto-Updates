@@ -1,10 +1,19 @@
 name: Build MANIAC Updater
+
 on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Версия для публикации релиза (например, 1.0.1). Оставь пустым только для тестовой сборки."
+        required: false
+        default: "1.0.1"
+        type: string
+
 permissions:
-  contents: read
+  contents: write
+
 jobs:
   build:
     runs-on: windows-latest
@@ -14,9 +23,35 @@ jobs:
         with:
           dotnet-version: 8.0.x
       - name: Publish self-contained Windows app
-        run: dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -o publish
+        shell: pwsh
+        run: |
+          $version = "${{ inputs.release_version }}"
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.0" }
+          dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$version -o publish
       - uses: actions/upload-artifact@v4
         with:
           name: MANIAC-Updater-win-x64
           path: publish/MANIAC-Updater.exe
           if-no-files-found: error
+
+  publish-release:
+    if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: MANIAC-Updater-win-x64
+          path: dist
+      - name: Create SHA-256 checksum
+        run: cd dist && sha256sum MANIAC-Updater.exe > MANIAC-Updater.exe.sha256
+      - name: Publish updater release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ inputs.release_version }}
+          name: MANIAC Updater v${{ inputs.release_version }}
+          target_commitish: main
+          generate_release_notes: true
+          files: |
+            dist/MANIAC-Updater.exe
+            dist/MANIAC-Updater.exe.sha256

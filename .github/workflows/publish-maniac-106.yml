@@ -1,0 +1,83 @@
+name: Publish MANIAC mod 1.0.106
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/publish-maniac-106.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.105 base
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.105/maniacgamemod-1.0.105-YETI-GLASS-REPAIR.jar" \
+            --output dist/base.jar
+          echo "8f79e002714ca30fcd96cf9c52ad7616e303d02285760c813756bf2d61fef1e9  dist/base.jar" | sha256sum --check -
+
+      - name: Build and verify MANIAC 1.0.106
+        run: |
+          python3 scripts/build_maniac_106.py \
+            dist/base.jar \
+            dist/maniacgamemod-1.0.106-YETI-CLEAR-GLASS.jar
+          unzip -t dist/maniacgamemod-1.0.106-YETI-CLEAR-GLASS.jar
+
+      - name: Ensure target release does not exist
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          if gh release view v1.0.106 >/dev/null 2>&1; then
+            echo "Release v1.0.106 already exists; refusing to overwrite it."
+            exit 1
+          fi
+
+      - name: Publish JAR release
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          gh release create v1.0.106 \
+            dist/maniacgamemod-1.0.106-YETI-CLEAR-GLASS.jar \
+            --title "MANIAC 1.0.106 — Yeti Item + Clear Liquid Glass" \
+            --target "$GITHUB_SHA" \
+            --notes "Йети: меч теперь выдаётся напрямую из зарегистрированного предмета и является SwordItem с характеристиками железного меча. Сосулька получила отдельную пиксельную текстуру. HUD способности показывает ледяную иконку и подпись «Заморозка». Для меню отключены чёрная полноэкранная подложка и стандартный Minecraft blur; прозрачные Liquid Glass панели и их блики сохранены."
+
+      - name: Update MANIAC Updater manifest
+        env:
+          MOD_JAR: dist/maniacgamemod-1.0.106-YETI-CLEAR-GLASS.jar
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          jar = Path(os.environ["MOD_JAR"])
+          manifest = {
+              "version": "1.0.106",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.106/maniacgamemod-1.0.106-YETI-CLEAR-GLASS.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar"
+          }
+          Path("manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + chr(10),
+              encoding="utf-8"
+          )
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish MANIAC mod manifest 1.0.106"
+          git push

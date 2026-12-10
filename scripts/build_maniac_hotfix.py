@@ -153,7 +153,13 @@ def main():
         z.read(CLASS_PATH)
         meta_text = z.read(MODS_TOML).decode("utf-8")
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
-    version_match = re.search(r'(?m)^version="([^"]+)"
+    version_line = next((line for line in meta_text.splitlines() if line.startswith("version=")), "")
+    if version_line != 'version="1.0.101"':
+        raise ValueError("Output JAR does not report version 1.0.101")
+    print("Built:", output, "bytes:", output.stat().st_size)
+    print("SHA256:", digest)
+    print("Version: 1.0.101")
+
 if __name__ == "__main__":
     main()
 , meta_text)

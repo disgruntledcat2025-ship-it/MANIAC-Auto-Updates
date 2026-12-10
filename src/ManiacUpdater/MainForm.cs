@@ -18,6 +18,7 @@ public sealed class MainForm : Form
     private readonly Button launchButton = new() { Text = "Открыть TLauncher", AutoSize = true };
     private readonly Button checkAppUpdateButton = new() { Text = "Проверить обновления программы", AutoSize = true };
     private readonly Button installAppUpdateButton = new() { Text = "Обновить программу", AutoSize = true, Enabled = false };
+    private readonly Button startPostUpdateTestButton = new() { Text = "Начать проверку", AutoSize = true, Visible = false };
     private readonly Label appUpdateStatus = new() { AutoSize = true, Text = "Проверка обновлений программы…" };
     private AppUpdate? availableAppUpdate;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
@@ -45,6 +46,7 @@ public sealed class MainForm : Form
         appUpdates.Controls.Add(appUpdateStatus);
         appUpdates.Controls.Add(checkAppUpdateButton);
         appUpdates.Controls.Add(installAppUpdateButton);
+        appUpdates.Controls.Add(startPostUpdateTestButton);
         layout.Controls.Add(appUpdates);
         var bottom = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Fill };
         bottom.Controls.Add(status); bottom.Controls.Add(output);
@@ -55,6 +57,7 @@ public sealed class MainForm : Form
         launchButton.Click += (_, _) => LaunchTLauncher();
         checkAppUpdateButton.Click += async (_, _) => await CheckAppUpdates(showErrors: true);
         installAppUpdateButton.Click += async (_, _) => await InstallAppUpdate();
+        startPostUpdateTestButton.Click += (_, _) => RunPostUpdateTest();
         LoadSettings();
         Shown += async (_, _) =>
         {
@@ -149,10 +152,43 @@ public sealed class MainForm : Form
         }
     }
 
-    public void SetPostUpdateStatus(string version)
+    private string? postUpdateVersion;
+    private string? postUpdateMarkerPath;
+
+    public void ConfigurePostUpdate(string version, string? markerPath)
     {
-        appUpdateStatus.Text = $"Версия {version}: самопроверка пройдена.";
-        Write($"Обновление MANIAC Updater до {version} установлено. Самопроверка пройдена.");
+        postUpdateVersion = version;
+        postUpdateMarkerPath = markerPath;
+        appUpdateStatus.Text = $"Обновление до {version} установлено. Нажми «Начать проверку».";
+        startPostUpdateTestButton.Visible = true;
+        startPostUpdateTestButton.Enabled = true;
+        installAppUpdateButton.Enabled = false;
+        Write($"MANIAC Updater {version} запущен после обновления. Нажми «Начать проверку», чтобы проверить новую версию.");
+    }
+
+    private void RunPostUpdateTest()
+    {
+        startPostUpdateTestButton.Enabled = false;
+        try
+        {
+            Program.RunPostUpdateSelfTest(postUpdateVersion);
+            if (!string.IsNullOrWhiteSpace(postUpdateMarkerPath))
+                File.WriteAllText(postUpdateMarkerPath, "OK");
+            appUpdateStatus.Text = $"Версия {postUpdateVersion}: проверка успешно пройдена.";
+            Write("Проверка завершена успешно. Новая версия работает корректно.");
+            startPostUpdateTestButton.Text = "Проверка пройдена";
+        }
+        catch (Exception ex)
+        {
+            if (!string.IsNullOrWhiteSpace(postUpdateMarkerPath))
+            {
+                try { File.WriteAllText(postUpdateMarkerPath, "FAIL: " + ex); } catch { }
+            }
+            appUpdateStatus.Text = "Проверка не пройдена. Выполняется восстановление старой версии…";
+            Write("Самопроверка не пройдена: " + ex.Message);
+            MessageBox.Show(ex.Message, "Проверка обновления", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            Application.Exit();
+        }
     }
 
     private void SelectMods()

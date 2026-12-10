@@ -111,17 +111,28 @@ public final class PatchManiacUi107 {
 
     private static byte[] patchOverlay(ZipFile z, String path, int oldColor) throws Exception {
         ClassNode cn = readClass(z, path);
-        MethodNode m = find(cn, "render", RENDER_DESC);
+        MethodNode m = null;
         int matches = 0;
+        for (MethodNode candidate : cn.methods) {
+            if (!candidate.name.equals("render") || !candidate.desc.startsWith("(L" + GUI + ";") || !candidate.desc.endsWith(")V")) continue;
+            int localMatches = 0;
+            for (AbstractInsnNode n : candidate.instructions) {
+                if (n instanceof LdcInsnNode ldc && ldc.cst instanceof Integer value && value == oldColor) localMatches++;
+            }
+            if (localMatches > 0) {
+                if (m != null) throw new IllegalStateException(path + ": fullscreen overlay constant appears in multiple render overloads.");
+                m = candidate;
+                matches = localMatches;
+            }
+        }
+        if (m == null || matches != 1)
+            throw new IllegalStateException(path + ": expected exactly one fullscreen dark fill constant 0x"
+                    + Integer.toHexString(oldColor) + " in a GuiGraphics render method; found " + matches + ".");
         for (AbstractInsnNode n : m.instructions) {
             if (n instanceof LdcInsnNode ldc && ldc.cst instanceof Integer value && value == oldColor) {
                 ldc.cst = Integer.valueOf(0x00000000);
-                matches++;
             }
         }
-        if (matches != 1)
-            throw new IllegalStateException(path + ": expected exactly one fullscreen dark fill constant 0x"
-                    + Integer.toHexString(oldColor) + ", found " + matches + ". No unsafe guess applied.");
         return write(cn);
     }
 

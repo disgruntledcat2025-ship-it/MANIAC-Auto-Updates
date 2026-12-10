@@ -16,6 +16,8 @@ internal static class Program
             try
             {
                 RunPostUpdateSelfTest(postUpdateIndex + 1 < args.Length ? args[postUpdateIndex + 1] : null);
+                if (postUpdateIndex + 2 < args.Length)
+                    File.WriteAllText(args[postUpdateIndex + 2], "OK");
                 var form = new MainForm();
                 form.SetPostUpdateStatus(AppUpdater.CurrentVersion.ToString(3));
                 MessageBox.Show(
@@ -51,7 +53,10 @@ internal static class Program
 
         var actualVersion = AppUpdater.CurrentVersion;
         if (!string.IsNullOrWhiteSpace(expectedVersion) &&
-            Version.TryParse(expectedVersion, out var expected) && actualVersion != expected)
+            Version.TryParse(expectedVersion, out var expected) &&
+            (actualVersion.Major != expected.Major ||
+             actualVersion.Minor != expected.Minor ||
+             actualVersion.Build != expected.Build))
             throw new InvalidOperationException($"Ожидалась версия {expected}, запущена {actualVersion}.");
 
         var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
@@ -75,11 +80,5 @@ internal static class Program
         // Build the main window once to ensure the updated WinForms UI can initialize.
         using (var testForm = new MainForm()) { }
 
-        // Keep the previous executable until the new build passes its startup checks.
-        var backupPath = exePath + ".previous";
-        if (File.Exists(backupPath))
-        {
-            try { File.Delete(backupPath); } catch { }
-        }
     }
 }

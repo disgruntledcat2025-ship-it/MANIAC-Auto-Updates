@@ -102,14 +102,25 @@ $target = '{EscapePowerShell(target)}'
 $source = '{EscapePowerShell(downloadedExe)}'
 $waitPid = {Environment.ProcessId}
 $log = '{EscapePowerShell(logPath)}'
+$staged = $target + '.new'
+$backup = $target + '.previous'
 try {{
     while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 300 }}
-    Copy-Item -LiteralPath $source -Destination $target -Force
+    Copy-Item -LiteralPath $source -Destination $staged -Force
+    if ((Test-Path -LiteralPath $target)) {{
+        [System.IO.File]::Replace($staged, $target, $backup, $true)
+    }} else {{
+        Move-Item -LiteralPath $staged -Destination $target -Force
+    }}
     if ((Get-Item -LiteralPath $target).Length -lt 1000000) {{ throw 'Updated EXE is unexpectedly small.' }}
     Remove-Item -LiteralPath $source -Force
     Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}')
     Add-Content -LiteralPath $log -Value 'Updater file replaced and new process started.'
 }} catch {{
+    if (Test-Path -LiteralPath $backup) {{
+        if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
+        Move-Item -LiteralPath $backup -Destination $target -Force
+    }}
     Add-Content -LiteralPath $log -Value $_.Exception.ToString()
 }}
 ";

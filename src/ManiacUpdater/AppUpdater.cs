@@ -22,8 +22,14 @@ internal static class AppUpdater
         return client;
     }
 
-    public static Version CurrentVersion =>
-        Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+    public static Version CurrentVersion
+    {
+        get
+        {
+            var version = Assembly.GetExecutingAssembly().GetName().Version ?? new Version(1, 0, 0);
+            return new Version(version.Major, Math.Max(0, version.Minor), Math.Max(0, version.Build));
+        }
+    }
 
     public static async Task<AppUpdate?> CheckForUpdateAsync()
     {
@@ -96,16 +102,19 @@ internal static class AppUpdater
 
             var scriptPath = Path.Combine(updateDir, "replace-and-test.ps1");
             var logPath = Path.Combine(updateDir, "update.log");
+            var markerPath = Path.Combine(updateDir, "self-test.result");
             var script = $@"
 $ErrorActionPreference = 'Stop'
 $target = '{EscapePowerShell(target)}'
 $source = '{EscapePowerShell(downloadedExe)}'
 $waitPid = {Environment.ProcessId}
 $log = '{EscapePowerShell(logPath)}'
+$marker = '{EscapePowerShell(markerPath)}'
 $staged = $target + '.new'
 $backup = $target + '.previous'
 try {{
     while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 300 }}
+    if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
     Copy-Item -LiteralPath $source -Destination $staged -Force
     if ((Test-Path -LiteralPath $target)) {{
         [System.IO.File]::Replace($staged, $target, $backup, $true)
@@ -114,14 +123,25 @@ try {{
     }}
     if ((Get-Item -LiteralPath $target).Length -lt 1000000) {{ throw 'Updated EXE is unexpectedly small.' }}
     Remove-Item -LiteralPath $source -Force
-    Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}')
-    Add-Content -LiteralPath $log -Value 'Updater file replaced and new process started.'
+    Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}', $marker)
+    $deadline = (Get-Date).AddSeconds(30)
+    while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) {{ Start-Sleep -Milliseconds 250 }}
+    if ((Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath $marker -Raw).Trim() -eq 'OK') {{
+        if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
+        Add-Content -LiteralPath $log -Value 'SUCCESS: updated app started and self-test passed.'
+    }} else {{
+        Add-Content -LiteralPath $log -Value 'FAIL: new app did not pass self-test; rolling back.'
+        if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
+        if (Test-Path -LiteralPath $backup) {{ Move-Item -LiteralPath $backup -Destination $target -Force }}
+        Start-Process -FilePath $target
+    }}
 }} catch {{
+    Add-Content -LiteralPath $log -Value $_.Exception.ToString()
     if (Test-Path -LiteralPath $backup) {{
         if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
         Move-Item -LiteralPath $backup -Destination $target -Force
+        Start-Process -FilePath $target
     }}
-    Add-Content -LiteralPath $log -Value $_.Exception.ToString()
 }}
 ";
             await File.WriteAllTextAsync(scriptPath, script, new UTF8Encoding(false));

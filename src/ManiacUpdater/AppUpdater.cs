@@ -111,35 +111,43 @@ $waitPid = {Environment.ProcessId}
 $log = '{EscapePowerShell(logPath)}'
 $marker = '{EscapePowerShell(markerPath)}'
 $staged = $target + '.new'
-$backup = $target + '.previous'
-Set-Content -LiteralPath $log -Value 'Updater helper started.'
+$backup = $target + '.previous.' + [guid]::NewGuid().ToString('N')
+$app = $null
+function Write-UpdateLog([string]$message) {{
+    try {{ Add-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $message) }} catch {{}}
+}}
 try {{
+    Set-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] Helper started. Waiting for original process.')
     while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 250 }}
-    Add-Content -LiteralPath $log -Value 'Original process exited; preparing replacement.'
-    if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
+    Write-UpdateLog 'Original process exited; preparing replacement.'
+    if (Test-Path -LiteralPath $staged) {{ Remove-Item -LiteralPath $staged -Force }}
     Copy-Item -LiteralPath $source -Destination $staged -Force
     if ((Get-Item -LiteralPath $staged).Length -lt 1000000) {{ throw 'Staged EXE is unexpectedly small.' }}
-    if (Test-Path -LiteralPath $target) {{ Move-Item -LiteralPath $target -Destination $backup -Force }}
-    Move-Item -LiteralPath $staged -Destination $target -Force
-    Remove-Item -LiteralPath $source -Force
-    Add-Content -LiteralPath $log -Value 'Replacement completed; launching updated app.'
+    if (Test-Path -LiteralPath $target) {{
+        Move-Item -LiteralPath $target -Destination $backup
+        Write-UpdateLog ('Previous version backed up to ' + $backup)
+    }}
+    Move-Item -LiteralPath $staged -Destination $target
+    Write-UpdateLog 'New executable installed.'
     if (Test-Path -LiteralPath $marker) {{ Remove-Item -LiteralPath $marker -Force }}
-    $app = Start-Process -FilePath $target -ArgumentList ('--post-update-test {update.Version} ""' + $marker + '""') -PassThru
-    $openDeadline = (Get-Date).AddSeconds(60)
+    $argumentLine = '--post-update-test {update.Version} "' + $marker + '"'
+    $app = Start-Process -FilePath $target -ArgumentList $argumentLine -PassThru
+    Write-UpdateLog ('Started updated process. PID=' + $app.Id)
+    $openDeadline = (Get-Date).AddSeconds(90)
     while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $openDeadline) {{
         if ($app.HasExited) {{ throw ('Updated app exited before opening. Exit code: ' + $app.ExitCode) }}
         Start-Sleep -Milliseconds 250
     }}
-    if (!(Test-Path -LiteralPath $marker)) {{ throw 'Updated app did not open its main window.' }}
+    if (!(Test-Path -LiteralPath $marker)) {{ throw 'Updated app did not signal that its window opened within 90 seconds.' }}
     $state = (Get-Content -LiteralPath $marker -Raw).Trim()
     if ($state -ne 'OPENED') {{ throw ('Unexpected startup marker: ' + $state) }}
-    Add-Content -LiteralPath $log -Value 'Updated app window opened. Waiting for user to press Start test.'
+    Write-UpdateLog 'Updated app window opened. Waiting for user-started self-test.'
     $testDeadline = (Get-Date).AddMinutes(15)
     while ((Get-Date) -lt $testDeadline) {{
         if (Test-Path -LiteralPath $marker) {{
             $state = (Get-Content -LiteralPath $marker -Raw).Trim()
             if ($state -eq 'OK') {{
-                Add-Content -LiteralPath $log -Value 'SUCCESS: user-started self-test passed.'
+                Write-UpdateLog 'SUCCESS: self-test passed. Removing backup.'
                 if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
                 exit 0
             }}
@@ -150,13 +158,15 @@ try {{
     }}
     throw 'User did not complete the update test within 15 minutes.'
 }} catch {{
-    Add-Content -LiteralPath $log -Value ('FAIL: ' + $_.Exception.ToString())
+    Write-UpdateLog ('FAIL: ' + $_.Exception.ToString())
     if ($app -and !$app.HasExited) {{ Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }}
     if (Test-Path -LiteralPath $backup) {{
         if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
-        Move-Item -LiteralPath $backup -Destination $target -Force
-        Add-Content -LiteralPath $log -Value 'Previous version restored; restarting it.'
+        Move-Item -LiteralPath $backup -Destination $target
+        Write-UpdateLog 'Previous version restored; restarting it.'
         Start-Process -FilePath $target
+    }} else {{
+        Write-UpdateLog 'No backup exists; original executable was not replaced.'
     }}
 }}
 ";

@@ -8,7 +8,7 @@ on:
       release_version:
         description: "Версия для публикации релиза (например, 1.0.1). Оставь пустым только для тестовой сборки."
         required: false
-        default: "1.0.1"
+        default: "1.0.2"
         type: string
 
 permissions:

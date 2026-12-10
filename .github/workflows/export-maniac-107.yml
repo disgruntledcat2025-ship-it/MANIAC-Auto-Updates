@@ -1,0 +1,29 @@
+name: Export MANIAC 1.0.107 base JAR
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/export-maniac-107.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download published MANIAC 1.0.107
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.107/maniacgamemod-1.0.107-TRANSPARENT-UI.jar" \
+            --output maniacgamemod-1.0.107-TRANSPARENT-UI.jar
+          echo "ee7f50d67cb948643b4f1d70bd8558c75101ef61f0033e94d9278133d1811a26  maniacgamemod-1.0.107-TRANSPARENT-UI.jar" | sha256sum --check -
+
+      - name: Upload the exact published JAR as a workflow artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-1.0.107-base-JAR
+          path: maniacgamemod-1.0.107-TRANSPARENT-UI.jar
+          if-no-files-found: error
+          retention-days: 1

@@ -1,0 +1,6 @@
+{
+  "version": "1.0.0",
+  "jarUrl": "https://github.com/OWNER/REPOSITORY/releases/download/v1.0.0/MANIAC.jar",
+  "sha256": "PUT_THE_64_CHARACTER_SHA256_HASH_HERE",
+  "fileName": "MANIAC.jar"
+}

@@ -45,7 +45,7 @@ jobs:
           from pathlib import Path
           text = Path("dist/ManiacClientSettings.javap.txt").read_text()
           start = text.index("public static int themePartColor(java.lang.String, int);")
-          method = text[start:text.find("\\n  }", start) + 4]
+          method = text[start:]
           required = [
               "legacy$themePartColor", "aload_0", "iload_1", "NewYearPalette.color"
           ]

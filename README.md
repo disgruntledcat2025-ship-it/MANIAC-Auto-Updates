@@ -7,8 +7,9 @@ Windows companion app for maintaining a dedicated MANIAC test instance in TLaunc
 - Protect the regular `.minecraft` folder from modifications.
 - Download the MANIAC JAR from `manifest.json`, verify SHA-256, back up the replaced JAR, and install only the exact filename in the manifest.
 - Inspect the test instance `logs/latest.log` for ERROR/FATAL/Exception lines.
-- Check GitHub Releases for a newer MANIAC Updater version on startup or manually.
+- Check GitHub Releases for a newer MANIAC Updater version on startup or manually; verified updater releases are installed automatically and rolled back if the post-update self-test fails.
 - Download the new updater EXE and its SHA-256 checksum, verify the file, replace the current EXE after the app exits, restart, and run a post-update self-test.
+- Automatically check and install a published MANIAC mod update on startup when a saved dedicated test-profile `mods` folder exists. The exact installed JAR is hash-checked first; a matching build is left untouched. Replacements are backed up.
 
 ## Publishing an updater release
 1. Open GitHub Actions → **Build MANIAC Updater** → **Run workflow**.
@@ -25,7 +26,7 @@ When a real MANIAC JAR build is ready, publish it as a GitHub Release and add a 
 - `sha256`
 - `fileName`
 
-See `manifest.example.json` for the format. The current repo intentionally does not point at a guessed or stale mod binary.
+See `manifest.example.json` for the format. The current repo intentionally does not point at a guessed or stale mod binary. Until this manifest exists, automatic mod installation safely does nothing.
 
 ## Safety and limitations
 - The updater does not read or copy TLauncher credentials.

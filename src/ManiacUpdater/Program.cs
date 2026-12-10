@@ -73,6 +73,13 @@ internal static class Program
         }
 
         // Build the main window once to ensure the updated WinForms UI can initialize.
-        using var testForm = new MainForm();
+        using (var testForm = new MainForm()) { }
+
+        // Keep the previous executable until the new build passes its startup checks.
+        var backupPath = exePath + ".previous";
+        if (File.Exists(backupPath))
+        {
+            try { File.Delete(backupPath); } catch { }
+        }
     }
 }

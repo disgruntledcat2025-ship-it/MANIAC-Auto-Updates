@@ -35,7 +35,7 @@ jobs:
           if-no-files-found: error
 
   publish-release:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_version != ''
+    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.release_version != '')
     needs: build
     runs-on: ubuntu-latest
     steps:
@@ -48,8 +48,8 @@ jobs:
       - name: Publish updater release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ inputs.release_version }}
-          name: MANIAC Updater v${{ inputs.release_version }}
+          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.3' }}
+          name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.3' }}
           target_commitish: main
           generate_release_notes: true
           files: |

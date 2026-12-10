@@ -61,7 +61,30 @@ public sealed class MainForm : Form
     private void SelectMods()
     {
         using var d = new FolderBrowserDialog { Description = "Выбери папку mods именно тестовой сборки MANIAC" };
-        if (d.ShowDialog() == DialogResult.OK) { modsBox.Text = d.SelectedPath; var detectedGame = Directory.GetParent(d.SelectedPath)?.FullName; if (!string.IsNullOrWhiteSpace(detectedGame)) gameBox.Text = detectedGame; SaveSettings(); }
+        if (d.ShowDialog() == DialogResult.OK)
+        {
+            modsBox.Text = d.SelectedPath;
+            NormalizeGameDirectoryFromMods(force: true);
+            SaveSettings();
+        }
+    }
+
+    private void NormalizeGameDirectoryFromMods(bool force = false)
+    {
+        if (string.IsNullOrWhiteSpace(modsBox.Text)) return;
+        try
+        {
+            var fullMods = Path.GetFullPath(modsBox.Text);
+            if (!string.Equals(Path.GetFileName(fullMods.TrimEnd(Path.DirectorySeparatorChar)), "mods", StringComparison.OrdinalIgnoreCase)) return;
+            var detectedGame = Directory.GetParent(fullMods)?.FullName;
+            if (string.IsNullOrWhiteSpace(detectedGame)) return;
+            var current = string.IsNullOrWhiteSpace(gameBox.Text) ? "" : Path.GetFullPath(gameBox.Text);
+            var detected = Path.GetFullPath(detectedGame);
+            if (force || !Directory.Exists(Path.Combine(current, "logs")) ||
+                !string.Equals(Path.Combine(current, "mods"), fullMods, StringComparison.OrdinalIgnoreCase))
+                gameBox.Text = detected;
+        }
+        catch { }
     }
     private void SelectGame()
     {
@@ -85,6 +108,7 @@ public sealed class MainForm : Form
             modsBox.Text = s.ModsDirectory ?? "";
             gameBox.Text = s.GameDirectory ?? "";
             launcherBox.Text = s.LauncherPath ?? "";
+            NormalizeGameDirectoryFromMods();
         }
         catch { }
     }
@@ -125,7 +149,11 @@ public sealed class MainForm : Form
             status.Text = "Получаю манифест GitHub…";
             using var manifestResponse = await Http.GetAsync(ManifestUrl);
             if (manifestResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
-                throw new Exception("В репозитории пока нет manifest.json. Это ожидаемо: файл появится, когда мы опубликуем актуальную сборку MANIAC. Само приложение работает, но скачивать обновление пока неоткуда.");
+            {
+                status.Text = "Обновления MANIAC пока не опубликованы.";
+                Write("В репозитории ещё нет manifest.json. Установка не выполнялась; папка mods и существующие моды не изменены. Манифест добавим после подготовки актуального JAR.");
+                return;
+            }
             manifestResponse.EnsureSuccessStatusCode();
             var manifest = await manifestResponse.Content.ReadFromJsonAsync<Manifest>() ?? throw new Exception("Пустой manifest.json");
             if (string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.JarUrl) ||
@@ -202,17 +230,61 @@ public sealed class MainForm : Form
 
     private void CheckLogs()
     {
-        try { EnsureNotNormalMinecraft(gameBox.Text, "Папка игры"); if (string.IsNullOrWhiteSpace(gameBox.Text) || !Directory.Exists(gameBox.Text)) { Write("Укажи существующую корневую папку тестовой игры."); return; } var expectedMods = Path.Combine(gameBox.Text, "mods"); if (!Path.GetFullPath(expectedMods).Equals(Path.GetFullPath(modsBox.Text), StringComparison.OrdinalIgnoreCase)) Write("ПРЕДУПРЕЖДЕНИЕ: папка mods не совпадает с Game Directory\\mods. Проверь, что обе папки относятся к одному профилю."); }
+        try
+        {
+            EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
+            EnsureNotNormalMinecraft(gameBox.Text, "Папка игры");
+        }
         catch (Exception ex) { Write(ex.Message); return; }
-        var log = Path.Combine(gameBox.Text, "logs", "latest.log");
-        if (!File.Exists(log)) { Write("Не найден latest.log. Укажи правильную папку игры и сначала запусти тестовую сборку."); return; }
+
+        if (string.IsNullOrWhiteSpace(modsBox.Text) || !Directory.Exists(modsBox.Text))
+        {
+            Write("Сначала выбери существующую папку mods тестовой сборки.");
+            return;
+        }
+
+        string? resolvedGame = null;
+        var candidates = new List<string>();
+        if (!string.IsNullOrWhiteSpace(gameBox.Text)) candidates.Add(Path.GetFullPath(gameBox.Text));
+        try
+        {
+            var modsFull = Path.GetFullPath(modsBox.Text);
+            if (string.Equals(Path.GetFileName(modsFull.TrimEnd(Path.DirectorySeparatorChar)), "mods", StringComparison.OrdinalIgnoreCase))
+            {
+                var parent = Directory.GetParent(modsFull)?.FullName;
+                if (!string.IsNullOrWhiteSpace(parent) && !candidates.Contains(parent, StringComparer.OrdinalIgnoreCase))
+                    candidates.Add(parent);
+            }
+        }
+        catch { }
+
+        foreach (var candidate in candidates)
+        {
+            if (File.Exists(Path.Combine(candidate, "logs", "latest.log")))
+            {
+                resolvedGame = candidate;
+                break;
+            }
+        }
+
+        if (resolvedGame is null)
+        {
+            Write("latest.log пока не найден. Проверены пути:");
+            foreach (var candidate in candidates) Write("  " + Path.Combine(candidate, "logs", "latest.log"));
+            Write("Запусти именно профиль MANIAC TEST в TLauncher, дождись главного меню игры и нажми «Проверить логи» ещё раз. Папка игры должна быть родительской для выбранной папки mods.");
+            return;
+        }
+
+        gameBox.Text = resolvedGame;
+        SaveSettings();
+        var log = Path.Combine(resolvedGame, "logs", "latest.log");
         try
         {
             var lines = File.ReadAllLines(log);
             var hits = lines.Where(l => l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) ||
                                         l.Contains("[FATAL]", StringComparison.OrdinalIgnoreCase) ||
                                         l.Contains("Exception", StringComparison.OrdinalIgnoreCase)).ToArray();
-            Write($"Проверен {log}. Строк: {lines.Length}. Подозрительных строк: {hits.Length}.");
+            Write($"Проверен лог тестовой игры: {log}. Строк: {lines.Length}. Подозрительных строк: {hits.Length}.");
             foreach (var line in hits.Take(40)) Write(line);
             if (hits.Length == 0) Write("Явных ERROR/FATAL/Exception в latest.log не найдено. Это не гарантирует отсутствие игровых ошибок.");
         }

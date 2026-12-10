@@ -126,7 +126,9 @@ try {{
             start.ArgumentList.Add("Bypass");
             start.ArgumentList.Add("-File");
             start.ArgumentList.Add(scriptPath);
-            Process.Start(start) ?? throw new InvalidOperationException("Не удалось запустить помощник установки обновления.");
+            var helperProcess = Process.Start(start);
+            if (helperProcess is null)
+                throw new InvalidOperationException("Не удалось запустить помощник установки обновления.");
         }
         catch
         {

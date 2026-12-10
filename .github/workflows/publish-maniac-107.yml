@@ -4,6 +4,8 @@ on:
     branches: [ main ]
     paths:
       - ".github/workflows/publish-maniac-107.yml"
+      - "scripts/PatchManiacUi107.java"
+      - "scripts/build_maniac_107.py"
   workflow_dispatch:
 
 permissions:

@@ -56,7 +56,17 @@ public sealed class MainForm : Form
         checkAppUpdateButton.Click += async (_, _) => await CheckAppUpdates(showErrors: true);
         installAppUpdateButton.Click += async (_, _) => await InstallAppUpdate();
         LoadSettings();
-        Shown += async (_, _) => await CheckAppUpdates(showErrors: false);
+        Shown += async (_, _) =>
+        {
+            await CheckAppUpdates(showErrors: false);
+            // If a MANIAC TEST mods folder was saved, check/install the published mod update automatically.
+            // UpdateMod validates the dedicated folder, HTTPS URL and SHA-256, and backs up the exact target JAR.
+            if (Directory.Exists(modsBox.Text))
+            {
+                Write("Автоматическая проверка MANIAC для сохранённого тестового профиля…");
+                await UpdateMod();
+            }
+        };
     }
 
     private Control PathRow(TextBox box, string buttonText, Action browse)
@@ -250,6 +260,19 @@ public sealed class MainForm : Form
             var target = Path.GetFullPath(Path.Combine(modsRoot, manifest.FileName));
             if (!IsInside(target, modsRoot) || !string.Equals(Path.GetDirectoryName(target), modsRoot, StringComparison.OrdinalIgnoreCase))
                 throw new Exception("Недопустимый путь файла в манифесте.");
+
+            // Avoid downloading and creating another backup when the selected profile already has this exact build.
+            if (File.Exists(target))
+            {
+                await using var installedStream = File.OpenRead(target);
+                var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
+                if (string.Equals(installedHash, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+                {
+                    status.Text = $"MANIAC {manifest.Version} уже установлен.";
+                    Write($"MANIAC {manifest.Version} уже установлен в выбранном тестовом профиле. Изменений не требуется.");
+                    return;
+                }
+            }
 
             temp = target + ".download";
             status.Text = $"Скачиваю MANIAC {manifest.Version}…";

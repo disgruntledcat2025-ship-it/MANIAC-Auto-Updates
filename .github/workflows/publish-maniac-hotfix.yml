@@ -55,7 +55,7 @@ jobs:
               method = text[start:start + len(method_header) + (next_method.start() if next_method else len(remainder))]
               actual = [(int(offset), opcode) for offset, opcode in
                         re.findall(r"^\s*(\d+):\s+([a-z0-9_]+)", method, re.M)]
-                        re.findall(r"^\\s*(\\d+):\\s+([a-z0-9_]+)", method, re.M)]
+
               if actual != expected:
                   raise SystemExit(f"{label}: unexpected bytecode sequence: {actual}")
               print(f"PASS {label}")

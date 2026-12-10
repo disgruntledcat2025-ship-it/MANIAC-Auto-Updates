@@ -62,6 +62,12 @@ internal static class AppUpdater
         if (string.IsNullOrWhiteSpace(target) || !File.Exists(target))
             throw new InvalidOperationException("Не удалось определить путь запущенного MANIAC Updater.");
 
+        var fullTarget = Path.GetFullPath(target);
+        var tempRoot = Path.GetFullPath(Path.GetTempPath());
+        if (fullTarget.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase) ||
+            fullTarget.Contains("Rar$", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException("Программа запущена из временной папки архива. Сначала распакуй MANIAC-Updater.exe из ZIP в постоянную папку (например, Документы\\MANIAC Updater) и запускай его оттуда.");
+
         var updateDir = Path.Combine(Path.GetTempPath(), "MANIAC-Updater-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(updateDir);
         var downloadedExe = Path.Combine(updateDir, "MANIAC-Updater.exe");

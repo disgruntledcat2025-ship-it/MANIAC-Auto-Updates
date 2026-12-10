@@ -150,12 +150,18 @@ def main():
         bad = z.testzip()
         if bad:
             raise ValueError("JAR CRC check failed: " + bad)
-        patched = z.read(CLASS_PATH)
+        z.read(CLASS_PATH)
+        meta_text = z.read(MODS_TOML).decode("utf-8")
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    version_match = re.search(r'(?m)^version="([^"]+)"
+if __name__ == "__main__":
+    main()
+, meta_text)
+    if not version_match or version_match.group(1) != "1.0.101":
+        raise ValueError("Output JAR does not report version 1.0.101")
     print("Built:", output, "bytes:", output.stat().st_size)
     print("SHA256:", digest)
-    print("Version:", re.search(r'(?m)^version="([^"]+)"$',
-                                z.read(MODS_TOML).decode("utf-8")).group(1))
+    print("Version:", version_match.group(1))
 
 if __name__ == "__main__":
     main()

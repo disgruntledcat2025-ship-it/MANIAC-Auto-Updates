@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build MANIAC 1.0.101 by repairing themePartColor's JVM operand stack."""
+"""Build MANIAC 1.0.102 with the corrected themePartColor JVM operand stack."""
 import hashlib
 import re
 import struct
@@ -103,16 +103,15 @@ def patch_class(data):
                 if q != len(tail) or "StackMapTable" in nested:
                     raise ValueError("Unexpected Code metadata; refusing unsafe rewrite")
 
-                # theme() -> [theme]; legacy(key,fallback) -> [theme, legacyColor];
-                # palette(theme,key,legacyColor) -> [result].
+                # Keep the original key on the stack: [theme,key,key,fallback].
+                # legacy(key,fallback) then leaves [theme,key,legacyColor] for palette().
                 code = (b"\xb8" + struct.pack(">H", theme_ref)
-                        + b"\x2a\x1b"
+                        + b"\x2a\x59\x1b"
                         + b"\xb8" + struct.pack(">H", legacy_ref)
-                        + b"\x2a\x1b"
                         + b"\xb8" + struct.pack(">H", palette_ref)
                         + b"\xac")
                 old_prefix = bytes(b[content_start:code_start])
-                max_stack = max(struct.unpack_from(">H", old_prefix, 0)[0], 3)
+                max_stack = max(struct.unpack_from(">H", old_prefix, 0)[0], 4)
                 max_locals = max(struct.unpack_from(">H", old_prefix, 2)[0], 2)
                 content = (struct.pack(">HHI", max_stack, max_locals, len(code))
                            + code + tail)
@@ -139,10 +138,9 @@ def main():
                     data = patch_class(data)
                 elif info.filename == MODS_TOML:
                     text = data.decode("utf-8")
-                    text, count = re.subn(r'(?m)^version="1\.0\.100"$',
-                                          'version="1.0.101"', text, count=1)
+                    text, count = re.subn(r'(?m)^version="1\.0\.100", text, count=1)
                     if count != 1:
-                        raise ValueError("Could not change mod version to 1.0.101")
+                        raise ValueError("Could not change mod version to 1.0.102")
                     data = text.encode("utf-8")
                 zout.writestr(info, data)
     temp.replace(output)
@@ -154,11 +152,34 @@ def main():
         meta_text = z.read(MODS_TOML).decode("utf-8")
     digest = hashlib.sha256(output.read_bytes()).hexdigest()
     version_line = next((line for line in meta_text.splitlines() if line.startswith("version=")), "")
-    if version_line != 'version="1.0.101"':
-        raise ValueError("Output JAR does not report version 1.0.101")
+    if version_line != 'version="1.0.102"':
+        raise ValueError("Output JAR does not report version 1.0.102")
     print("Built:", output, "bytes:", output.stat().st_size)
     print("SHA256:", digest)
-    print("Version: 1.0.101")
+    print("Version: 1.0.102")
+
+if __name__ == "__main__":
+    main()
+,
+                                          'version="1.0.102"', text, count=1)
+                    if count != 1:
+                        raise ValueError("Could not change mod version to 1.0.102")
+                    data = text.encode("utf-8")
+                zout.writestr(info, data)
+    temp.replace(output)
+    with zipfile.ZipFile(output) as z:
+        bad = z.testzip()
+        if bad:
+            raise ValueError("JAR CRC check failed: " + bad)
+        z.read(CLASS_PATH)
+        meta_text = z.read(MODS_TOML).decode("utf-8")
+    digest = hashlib.sha256(output.read_bytes()).hexdigest()
+    version_line = next((line for line in meta_text.splitlines() if line.startswith("version=")), "")
+    if version_line != 'version="1.0.102"':
+        raise ValueError("Output JAR does not report version 1.0.102")
+    print("Built:", output, "bytes:", output.stat().st_size)
+    print("SHA256:", digest)
+    print("Version: 1.0.102")
 
 if __name__ == "__main__":
     main()

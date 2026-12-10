@@ -6,7 +6,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>MANIAC-Updater</AssemblyName>
-    <Version>1.0.5</Version>
+    <Version>1.0.6</Version>
     <RootNamespace>ManiacUpdater</RootNamespace>
   </PropertyGroup>
 </Project>

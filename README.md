@@ -1,23 +1,36 @@
 # MANIAC Auto Updates
 
-Windows companion app for updating and checking a dedicated MANIAC test instance in TLauncher.
+Windows companion app for maintaining a dedicated MANIAC test instance in TLauncher.
 
-## Current MVP
-- Select the **test instance** mods folder and game directory.
-- Fetch `manifest.json` from this repository.
-- Download the MANIAC JAR over HTTPS and verify SHA-256 before installation.
-- Back up existing MANIAC-named JARs before replacing them.
-- Open TLauncher and inspect `logs/latest.log` for ERROR/FATAL/Exception lines.
-- GitHub Actions builds a self-contained Windows x64 executable.
+## Current features
+- Select the test instance mods folder and game directory.
+- Protect the regular `.minecraft` folder from modifications.
+- Download the MANIAC JAR from `manifest.json`, verify SHA-256, back up the replaced JAR, and install only the exact filename in the manifest.
+- Inspect the test instance `logs/latest.log` for ERROR/FATAL/Exception lines.
+- Check GitHub Releases for a newer MANIAC Updater version on startup or manually.
+- Download the new updater EXE and its SHA-256 checksum, verify the file, replace the current EXE after the app exits, restart, and run a post-update self-test.
 
-## Safety
-The app only writes to the mods directory explicitly selected by the user. Select the MANIAC TEST profile's directory, not your regular Minecraft directory. It does not read or copy launcher credentials.
+## Publishing an updater release
+1. Open GitHub Actions → **Build MANIAC Updater** → **Run workflow**.
+2. Enter a new version such as `1.0.1` in `release_version`.
+3. The workflow builds the self-contained Windows EXE, creates a SHA-256 file, and publishes both as a GitHub Release.
+4. Running MANIAC Updater will then detect that release and offer an in-app update.
 
-## Manifest
-Create `manifest.json` in the repository root when a real MANIAC release JAR is available. See `manifest.example.json` for the format.
+Use a higher version for each subsequent release. Do not reuse an existing tag.
 
-## Build
-GitHub Actions builds on every push to `main`. Download the `MANIAC-Updater-win-x64` artifact from the workflow run.
+## Publishing a MANIAC mod update
+When a real MANIAC JAR build is ready, publish it as a GitHub Release and add a root `manifest.json` with:
+- `version`
+- `jarUrl`
+- `sha256`
+- `fileName`
 
-## Limitations
-This MVP does not automatically launch a specific TLauncher profile because a supported command-line profile selector has not yet been verified. It opens TLauncher for manual profile selection. Log scanning is a heuristic, not a full gameplay test suite.
+See `manifest.example.json` for the format. The current repo intentionally does not point at a guessed or stale mod binary.
+
+## Safety and limitations
+- The updater does not read or copy TLauncher credentials.
+- Self-update requires the EXE to be extracted to a permanent writable folder. Running directly from inside a ZIP/RAR temporary location is blocked.
+- Update duration depends on internet speed and the file size; it is not guaranteed to take exactly 10 seconds.
+- The post-update self-test verifies the EXE, expected version, saved settings JSON (if present), temporary file read/write, and that the WinForms window can initialize. It is not a Minecraft gameplay test.
+- The TLauncher profile is still selected manually. The updater does not assume undocumented launcher command-line switches.
+- Log scanning is a heuristic, not a complete gameplay test suite.

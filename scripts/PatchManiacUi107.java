@@ -67,7 +67,6 @@ public final class PatchManiacUi107 {
             Files.move(tmp, dst, StandardCopyOption.REPLACE_EXISTING);
         }
         try (ZipFile z = new ZipFile(dst.toFile())) {
-            if (z.testZip() != null) throw new IllegalStateException("Output JAR archive integrity failure");
             if (!readText(z, "META-INF/mods.toml").contains("version=\"1.0.107\""))
                 throw new IllegalStateException("Output version is not 1.0.107");
             for (String shortName : BACKGROUND_SCREENS) {

@@ -50,10 +50,11 @@ jobs:
           def verify(path, method_header, expected, label):
               text = Path(path).read_text()
               start = text.index(method_header)
-              end = text.find("\n  }", start)
-              method = text[start:end]
+              remainder = text[start + len(method_header):]
+              next_method = re.search(r"^  (?:public|private|protected|static) ", remainder, re.M)
+              method = text[start:start + len(method_header) + (next_method.start() if next_method else len(remainder))]
               actual = [(int(offset), opcode) for offset, opcode in
-                        re.findall(r"^\s*(\d+):\s+([a-z0-9_]+)", method, re.M)]
+                        re.findall(r"^\\s*(\\d+):\\s+([a-z0-9_]+)", method, re.M)]
               if actual != expected:
                   raise SystemExit(f"{label}: unexpected bytecode sequence: {actual}")
               print(f"PASS {label}")

@@ -1,4 +1,4 @@
-name: Publish MANIAC mod 1.0.102 hotfix
+name: Publish MANIAC mod 1.0.103 hotfix
 
 on:
   push:
@@ -31,39 +31,71 @@ jobs:
             "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.100/maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar" \
             --output dist/base.jar
 
-      - name: Patch class and build JAR 1.0.102
+      - name: Patch class and build JAR 1.0.103
         run: |
           python3 scripts/build_maniac_hotfix.py \
             dist/base.jar \
-            dist/maniacgamemod-1.0.102-THEME-VERIFY-HOTFIX.jar
+            dist/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar
 
       - name: Verify patched method bytecode and archive
         run: |
-          javap -classpath dist/maniacgamemod-1.0.102-THEME-VERIFY-HOTFIX.jar \
+          javap -classpath dist/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar \
             -c -p com.maniacgamemod.client.ManiacClientSettings > dist/ManiacClientSettings.javap.txt
+          javap -classpath dist/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar \
+            -c -p com.maniacgamemod.client.ManiacGuiUtils > dist/ManiacGuiUtils.javap.txt
           python3 - <<'PY'
           from pathlib import Path
-          text = Path("dist/ManiacClientSettings.javap.txt").read_text()
-          start = text.index("public static int themePartColor(java.lang.String, int);")
-          method = text[start:]
-          expected = [
-              "0: invokestatic", "3: aload_0", "4: dup", "5: iload_1",
-              "6: invokestatic", "9: invokestatic", "12: ireturn",
-              "legacy$themePartColor", "NewYearPalette.color"
-          ]
-          for item in expected:
-              if item not in method:
-                  raise SystemExit("Missing or misplaced bytecode marker: " + item)
-          print(method)
+          import re
+
+          def verify(path, method_header, expected, label):
+              text = Path(path).read_text()
+              start = text.index(method_header)
+              end = text.find("\n  }", start)
+              method = text[start:end]
+              actual = [(int(offset), opcode) for offset, opcode in
+                        re.findall(r"^\s*(\d+):\s+([a-z0-9_]+)", method, re.M)]
+              if actual != expected:
+                  raise SystemExit(f"{label}: unexpected bytecode sequence: {actual}")
+              print(f"PASS {label}")
+              print(method)
+
+          verify(
+              "dist/ManiacClientSettings.javap.txt",
+              "public static int themePartColor(java.lang.String, int);",
+              [(0,"invokestatic"),(3,"aload_0"),(4,"dup"),(5,"iload_1"),
+               (6,"invokestatic"),(9,"invokestatic"),(12,"ireturn")],
+              "ManiacClientSettings.themePartColor"
+          )
+          verify(
+              "dist/ManiacGuiUtils.javap.txt",
+              "public static int themeColor(java.lang.String, int);",
+              [(0,"invokestatic"),(3,"aload_0"),(4,"dup"),(5,"iload_1"),
+               (6,"invokestatic"),(9,"invokestatic"),(12,"ireturn")],
+              "ManiacGuiUtils.themeColor"
+          )
+          verify(
+              "dist/ManiacGuiUtils.javap.txt",
+              "public static int themeRoleFill(java.lang.String, int);",
+              [(0,"invokestatic"),(3,"aload_0"),(4,"dup"),(5,"iload_1"),
+               (6,"invokestatic"),(9,"invokestatic"),(12,"ireturn")],
+              "ManiacGuiUtils.themeRoleFill"
+          )
+          verify(
+              "dist/ManiacGuiUtils.javap.txt",
+              "public static int resolveThemeTextColor(int, java.lang.String);",
+              [(0,"invokestatic"),(3,"aload_1"),(4,"iload_0"),(5,"aload_1"),
+               (6,"invokestatic"),(9,"invokestatic"),(12,"ireturn")],
+              "ManiacGuiUtils.resolveThemeTextColor"
+          )
           PY
-          unzip -t dist/maniacgamemod-1.0.102-THEME-VERIFY-HOTFIX.jar
+          unzip -t dist/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar
 
       - name: Ensure target release does not already exist
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if gh release view v1.0.102 >/dev/null 2>&1; then
-            echo "Release v1.0.102 already exists; refusing to overwrite it."
+          if gh release view v1.0.103 >/dev/null 2>&1; then
+            echo "Release v1.0.103 already exists; refusing to overwrite it."
             exit 1
           fi
 
@@ -71,23 +103,23 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create v1.0.102 \
-            dist/maniacgamemod-1.0.102-THEME-VERIFY-HOTFIX.jar \
-            --title "MANIAC 1.0.102 — Theme Verify Hotfix" \
+          gh release create v1.0.103 \
+            dist/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar \
+            --title "MANIAC 1.0.103 — Theme Verify Hotfix" \
             --target "$GITHUB_SHA" \
-            --notes "Исправлен порядок операндов JVM в ManiacClientSettings.themePartColor(String, int): key сохраняется на стеке до вызова legacy-функции, затем NewYearPalette получает theme, key и legacyColor."
+            --notes "Исправлены четыре метода с неверным порядком операндов JVM: ManiacClientSettings.themePartColor и ManiacGuiUtils.themeColor, themeRoleFill, resolveThemeTextColor. Добавлены проверки точного порядка инструкций каждого метода."
 
       - name: Update updater manifest
         env:
-          MOD_JAR: dist/maniacgamemod-1.0.102-THEME-VERIFY-HOTFIX.jar
+          MOD_JAR: dist/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar
         run: |
           python3 - <<'PY'
           import hashlib, json, os
           from pathlib import Path
           jar = Path(os.environ["MOD_JAR"])
           manifest = {
-              "version": "1.0.102",
-              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.102/maniacgamemod-1.0.102-THEME-VERIFY-HOTFIX.jar",
+              "version": "1.0.103",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.103/maniacgamemod-1.0.103-THEME-VERIFY-HOTFIX.jar",
               "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
               "fileName": "maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar"
           }
@@ -100,5 +132,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Publish MANIAC mod manifest 1.0.102"
+          git commit -m "Publish MANIAC mod manifest 1.0.103"
           git push

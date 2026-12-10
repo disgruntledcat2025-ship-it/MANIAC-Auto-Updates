@@ -13,30 +13,28 @@ internal static class Program
         var postUpdateIndex = Array.FindIndex(args, a => string.Equals(a, "--post-update-test", StringComparison.OrdinalIgnoreCase));
         if (postUpdateIndex >= 0)
         {
+            var version = postUpdateIndex + 1 < args.Length ? args[postUpdateIndex + 1] : null;
+            var markerPath = postUpdateIndex + 2 < args.Length ? args[postUpdateIndex + 2] : null;
             try
             {
-                RunPostUpdateSelfTest(postUpdateIndex + 1 < args.Length ? args[postUpdateIndex + 1] : null);
                 var form = new MainForm();
-                form.SetPostUpdateStatus(AppUpdater.CurrentVersion.ToString(3));
-                var markerPath = postUpdateIndex + 2 < args.Length ? args[postUpdateIndex + 2] : null;
-                // Confirm success only after WinForms has actually displayed the new main window.
+                form.ConfigurePostUpdate(AppUpdater.CurrentVersion.ToString(3), markerPath);
                 form.Shown += (_, _) =>
                 {
                     if (!string.IsNullOrWhiteSpace(markerPath))
-                        File.WriteAllText(markerPath, "OK");
+                        File.WriteAllText(markerPath, "OPENED");
                 };
                 Application.Run(form);
             }
             catch (Exception ex)
             {
-                var markerPath = postUpdateIndex + 2 < args.Length ? args[postUpdateIndex + 2] : null;
                 if (!string.IsNullOrWhiteSpace(markerPath))
                 {
                     try { File.WriteAllText(markerPath, "FAIL: " + ex); } catch { }
                 }
                 MessageBox.Show(
-                    "Новая версия не прошла самопроверку:\n" + ex.Message,
-                    "Проверка обновления",
+                    "Обновлённая программа не смогла запуститься:\n" + ex.Message,
+                    "Ошибка запуска обновления",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);
             }
@@ -46,7 +44,7 @@ internal static class Program
         Application.Run(new MainForm());
     }
 
-    private static void RunPostUpdateSelfTest(string? expectedVersion)
+    internal static void RunPostUpdateSelfTest(string? expectedVersion)
     {
         var exePath = Environment.ProcessPath;
         if (string.IsNullOrWhiteSpace(exePath) || !File.Exists(exePath))
@@ -82,8 +80,6 @@ internal static class Program
             try { if (File.Exists(probe)) File.Delete(probe); } catch { }
         }
 
-        // Build the main window once to ensure the updated WinForms UI can initialize.
         using (var testForm = new MainForm()) { }
-
     }
 }

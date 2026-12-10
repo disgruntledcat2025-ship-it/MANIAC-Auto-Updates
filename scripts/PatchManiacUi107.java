@@ -125,8 +125,12 @@ public final class PatchManiacUi107 {
                 matches = localMatches;
             }
         }
+        if (m == null && matches == 0) {
+            System.out.println("No explicit fullscreen fill found in " + path + "; inherited background override still applied.");
+            return write(cn);
+        }
         if (m == null || matches != 1)
-            throw new IllegalStateException(path + ": expected exactly one fullscreen dark fill constant 0x"
+            throw new IllegalStateException(path + ": expected zero or one fullscreen dark fill constant 0x"
                     + Integer.toHexString(oldColor) + " in a GuiGraphics render method; found " + matches + ".");
         for (AbstractInsnNode n : m.instructions) {
             if (n instanceof LdcInsnNode ldc && ldc.cst instanceof Integer value && value == oldColor) {

@@ -162,12 +162,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-, meta_text)
-    if not version_match or version_match.group(1) != "1.0.101":
-        raise ValueError("Output JAR does not report version 1.0.101")
-    print("Built:", output, "bytes:", output.stat().st_size)
-    print("SHA256:", digest)
-    print("Version:", version_match.group(1))
-
-if __name__ == "__main__":
-    main()

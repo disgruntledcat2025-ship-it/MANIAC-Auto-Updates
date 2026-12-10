@@ -126,7 +126,7 @@ try {{
     $app = Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}', $marker) -PassThru
     $deadline = (Get-Date).AddSeconds(60)
     while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) {{
-        if ($app.HasExited) {{ throw "Updated app exited before self-test marker. Exit code: $($app.ExitCode)" }}
+        if ($app.HasExited) {{ throw ('Updated app exited before self-test marker. Exit code: ' + $app.ExitCode) }}
         Start-Sleep -Milliseconds 250
     }}
     if ((Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath $marker -Raw).Trim() -eq 'OK') {{

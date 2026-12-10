@@ -124,19 +124,33 @@ try {{
     Remove-Item -LiteralPath $source -Force
     Add-Content -LiteralPath $log -Value 'Replacement completed; launching updated app.'
     $app = Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}', $marker) -PassThru
-    $deadline = (Get-Date).AddSeconds(60)
-    while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) {{
-        if ($app.HasExited) {{ throw ('Updated app exited before self-test marker. Exit code: ' + $app.ExitCode) }}
+    $openDeadline = (Get-Date).AddSeconds(60)
+    while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $openDeadline) {{
+        if ($app.HasExited) {{ throw ('Updated app exited before opening. Exit code: ' + $app.ExitCode) }}
         Start-Sleep -Milliseconds 250
     }}
-    if ((Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath $marker -Raw).Trim() -eq 'OK') {{
-        Add-Content -LiteralPath $log -Value 'SUCCESS: updated app window opened and self-test passed.'
-        if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
-    }} else {{
-        throw 'Timed out waiting for the updated app window and self-test.'
+    if (!(Test-Path -LiteralPath $marker)) {{ throw 'Updated app did not open its main window.' }}
+    $state = (Get-Content -LiteralPath $marker -Raw).Trim()
+    if ($state -ne 'OPENED') {{ throw ('Unexpected startup marker: ' + $state) }}
+    Add-Content -LiteralPath $log -Value 'Updated app window opened. Waiting for user to press Start test.'
+    $testDeadline = (Get-Date).AddMinutes(15)
+    while ((Get-Date) -lt $testDeadline) {{
+        if (Test-Path -LiteralPath $marker) {{
+            $state = (Get-Content -LiteralPath $marker -Raw).Trim()
+            if ($state -eq 'OK') {{
+                Add-Content -LiteralPath $log -Value 'SUCCESS: user-started self-test passed.'
+                if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
+                exit 0
+            }}
+            if ($state.StartsWith('FAIL')) {{ throw $state }}
+        }}
+        if ($app.HasExited) {{ throw ('Updated app exited before test completed. Exit code: ' + $app.ExitCode) }}
+        Start-Sleep -Milliseconds 500
     }}
+    throw 'User did not complete the update test within 15 minutes.'
 }} catch {{
     Add-Content -LiteralPath $log -Value ('FAIL: ' + $_.Exception.ToString())
+    if ($app -and !$app.HasExited) {{ Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }}
     if (Test-Path -LiteralPath $backup) {{
         if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
         Move-Item -LiteralPath $backup -Destination $target -Force

@@ -112,34 +112,35 @@ $log = '{EscapePowerShell(logPath)}'
 $marker = '{EscapePowerShell(markerPath)}'
 $staged = $target + '.new'
 $backup = $target + '.previous'
+Set-Content -LiteralPath $log -Value 'Updater helper started.'
 try {{
-    while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 300 }}
+    while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 250 }}
+    Add-Content -LiteralPath $log -Value 'Original process exited; preparing replacement.'
     if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
     Copy-Item -LiteralPath $source -Destination $staged -Force
-    if ((Test-Path -LiteralPath $target)) {{
-        [System.IO.File]::Replace($staged, $target, $backup, $true)
-    }} else {{
-        Move-Item -LiteralPath $staged -Destination $target -Force
-    }}
-    if ((Get-Item -LiteralPath $target).Length -lt 1000000) {{ throw 'Updated EXE is unexpectedly small.' }}
+    if ((Get-Item -LiteralPath $staged).Length -lt 1000000) {{ throw 'Staged EXE is unexpectedly small.' }}
+    if (Test-Path -LiteralPath $target) {{ Move-Item -LiteralPath $target -Destination $backup -Force }}
+    Move-Item -LiteralPath $staged -Destination $target -Force
     Remove-Item -LiteralPath $source -Force
-    Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}', $marker)
-    $deadline = (Get-Date).AddSeconds(30)
-    while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) {{ Start-Sleep -Milliseconds 250 }}
+    Add-Content -LiteralPath $log -Value 'Replacement completed; launching updated app.'
+    $app = Start-Process -FilePath $target -ArgumentList @('--post-update-test', '{update.Version}', $marker) -PassThru
+    $deadline = (Get-Date).AddSeconds(60)
+    while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $deadline) {{
+        if ($app.HasExited) {{ throw "Updated app exited before self-test marker. Exit code: $($app.ExitCode)" }}
+        Start-Sleep -Milliseconds 250
+    }}
     if ((Test-Path -LiteralPath $marker) -and (Get-Content -LiteralPath $marker -Raw).Trim() -eq 'OK') {{
+        Add-Content -LiteralPath $log -Value 'SUCCESS: updated app window opened and self-test passed.'
         if (Test-Path -LiteralPath $backup) {{ Remove-Item -LiteralPath $backup -Force }}
-        Add-Content -LiteralPath $log -Value 'SUCCESS: updated app started and self-test passed.'
     }} else {{
-        Add-Content -LiteralPath $log -Value 'FAIL: new app did not pass self-test; rolling back.'
-        if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
-        if (Test-Path -LiteralPath $backup) {{ Move-Item -LiteralPath $backup -Destination $target -Force }}
-        Start-Process -FilePath $target
+        throw 'Timed out waiting for the updated app window and self-test.'
     }}
 }} catch {{
-    Add-Content -LiteralPath $log -Value $_.Exception.ToString()
+    Add-Content -LiteralPath $log -Value ('FAIL: ' + $_.Exception.ToString())
     if (Test-Path -LiteralPath $backup) {{
         if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
         Move-Item -LiteralPath $backup -Destination $target -Force
+        Add-Content -LiteralPath $log -Value 'Previous version restored; restarting it.'
         Start-Process -FilePath $target
     }}
 }}

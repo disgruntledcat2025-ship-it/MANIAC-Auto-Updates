@@ -16,21 +16,26 @@ internal static class Program
             try
             {
                 RunPostUpdateSelfTest(postUpdateIndex + 1 < args.Length ? args[postUpdateIndex + 1] : null);
-                if (postUpdateIndex + 2 < args.Length)
-                    File.WriteAllText(args[postUpdateIndex + 2], "OK");
                 var form = new MainForm();
                 form.SetPostUpdateStatus(AppUpdater.CurrentVersion.ToString(3));
-                MessageBox.Show(
-                    $"MANIAC Updater {AppUpdater.CurrentVersion.ToString(3)} успешно обновлён.\nСамопроверка пройдена.",
-                    "Обновление завершено",
-                    MessageBoxButtons.OK,
-                    MessageBoxIcon.Information);
+                var markerPath = postUpdateIndex + 2 < args.Length ? args[postUpdateIndex + 2] : null;
+                // Confirm success only after WinForms has actually displayed the new main window.
+                form.Shown += (_, _) =>
+                {
+                    if (!string.IsNullOrWhiteSpace(markerPath))
+                        File.WriteAllText(markerPath, "OK");
+                };
                 Application.Run(form);
             }
             catch (Exception ex)
             {
+                var markerPath = postUpdateIndex + 2 < args.Length ? args[postUpdateIndex + 2] : null;
+                if (!string.IsNullOrWhiteSpace(markerPath))
+                {
+                    try { File.WriteAllText(markerPath, "FAIL: " + ex); } catch { }
+                }
                 MessageBox.Show(
-                    "Новая версия запустилась, но самопроверка не пройдена:\n" + ex.Message,
+                    "Новая версия не прошла самопроверку:\n" + ex.Message,
                     "Проверка обновления",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);

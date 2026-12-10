@@ -3,6 +3,9 @@ name: Build MANIAC Updater
 on:
   push:
     branches: [ main ]
+    paths:
+      - "src/ManiacUpdater/**"
+      - "MANIAC-UPDATER-RELEASE-TRIGGER"
   workflow_dispatch:
     inputs:
       release_version:

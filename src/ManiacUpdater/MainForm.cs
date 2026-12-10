@@ -61,7 +61,7 @@ public sealed class MainForm : Form
     private void SelectMods()
     {
         using var d = new FolderBrowserDialog { Description = "Выбери папку mods именно тестовой сборки MANIAC" };
-        if (d.ShowDialog() == DialogResult.OK) { modsBox.Text = d.SelectedPath; SaveSettings(); }
+        if (d.ShowDialog() == DialogResult.OK) { modsBox.Text = d.SelectedPath; var detectedGame = Directory.GetParent(d.SelectedPath)?.FullName; if (!string.IsNullOrWhiteSpace(detectedGame)) gameBox.Text = detectedGame; SaveSettings(); }
     }
     private void SelectGame()
     {
@@ -123,7 +123,11 @@ public sealed class MainForm : Form
         {
             EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
             status.Text = "Получаю манифест GitHub…";
-            var manifest = await Http.GetFromJsonAsync<Manifest>(ManifestUrl) ?? throw new Exception("Пустой manifest.json");
+            using var manifestResponse = await Http.GetAsync(ManifestUrl);
+            if (manifestResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
+                throw new Exception("В репозитории пока нет manifest.json. Это ожидаемо: файл появится, когда мы опубликуем актуальную сборку MANIAC. Само приложение работает, но скачивать обновление пока неоткуда.");
+            manifestResponse.EnsureSuccessStatusCode();
+            var manifest = await manifestResponse.Content.ReadFromJsonAsync<Manifest>() ?? throw new Exception("Пустой manifest.json");
             if (string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.JarUrl) ||
                 string.IsNullOrWhiteSpace(manifest.Sha256) || string.IsNullOrWhiteSpace(manifest.FileName))
                 throw new Exception("В manifest.json не заполнены version, jarUrl, sha256 или fileName.");
@@ -198,7 +202,7 @@ public sealed class MainForm : Form
 
     private void CheckLogs()
     {
-        try { EnsureNotNormalMinecraft(gameBox.Text, "Папка игры"); }
+        try { EnsureNotNormalMinecraft(gameBox.Text, "Папка игры"); if (string.IsNullOrWhiteSpace(gameBox.Text) || !Directory.Exists(gameBox.Text)) { Write("Укажи существующую корневую папку тестовой игры."); return; } var expectedMods = Path.Combine(gameBox.Text, "mods"); if (!Path.GetFullPath(expectedMods).Equals(Path.GetFullPath(modsBox.Text), StringComparison.OrdinalIgnoreCase)) Write("ПРЕДУПРЕЖДЕНИЕ: папка mods не совпадает с Game Directory\\mods. Проверь, что обе папки относятся к одному профилю."); }
         catch (Exception ex) { Write(ex.Message); return; }
         var log = Path.Combine(gameBox.Text, "logs", "latest.log");
         if (!File.Exists(log)) { Write("Не найден latest.log. Укажи правильную папку игры и сначала запусти тестовую сборку."); return; }

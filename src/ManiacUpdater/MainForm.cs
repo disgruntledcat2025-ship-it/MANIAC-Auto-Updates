@@ -27,9 +27,8 @@ public sealed class MainForm : Form
         MaximizeBox = false;
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 8 };
-        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         Controls.Add(layout);
-        layout.Controls.Add(new Label { Text = "Папка mods выбранной сборки TLauncher:", AutoSize = true });
+        layout.Controls.Add(new Label { Text = "Папка mods выбранной тестовой сборки TLauncher:", AutoSize = true });
         layout.Controls.Add(PathRow(modsBox, "Выбрать…", SelectMods));
         layout.Controls.Add(new Label { Text = "Папка игры (Game Directory) — для чтения логов:", AutoSize = true, Padding = new Padding(0, 10, 0, 0) });
         layout.Controls.Add(PathRow(gameBox, "Выбрать…", SelectGame));
@@ -95,16 +94,34 @@ public sealed class MainForm : Form
         catch (Exception ex) { Write("Не удалось сохранить настройки: " + ex.Message); }
     }
 
+    private static bool IsInside(string candidate, string parent)
+    {
+        var fullCandidate = Path.GetFullPath(candidate).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var fullParent = Path.GetFullPath(parent).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        return fullCandidate.Equals(fullParent, StringComparison.OrdinalIgnoreCase) ||
+               fullCandidate.StartsWith(fullParent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private void EnsureNotNormalMinecraft(string path, string description)
+    {
+        var normal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
+        if (IsInside(path, normal))
+            throw new InvalidOperationException($"{description} указывает на обычную папку .minecraft. Выбери отдельную папку профиля MANIAC TEST — обычная игра защищена от изменений.");
+    }
+
     private async Task UpdateMod()
     {
+        string? temp = null;
         if (!Directory.Exists(modsBox.Text))
         {
             MessageBox.Show("Сначала выбери папку mods тестовой сборки TLauncher.", "Не выбрана папка");
             return;
         }
+
         updateButton.Enabled = false;
         try
         {
+            EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
             status.Text = "Получаю манифест GitHub…";
             var manifest = await Http.GetFromJsonAsync<Manifest>(ManifestUrl) ?? throw new Exception("Пустой manifest.json");
             if (string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.JarUrl) ||
@@ -112,11 +129,18 @@ public sealed class MainForm : Form
                 throw new Exception("В manifest.json не заполнены version, jarUrl, sha256 или fileName.");
             if (!Uri.TryCreate(manifest.JarUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
                 throw new Exception("Ссылка на JAR должна быть HTTPS.");
+            if (manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
+                throw new Exception("SHA-256 в manifest.json должен содержать ровно 64 шестнадцатеричных символа.");
+            if (!string.Equals(Path.GetFileName(manifest.FileName), manifest.FileName, StringComparison.Ordinal) ||
+                !manifest.FileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+                throw new Exception("В manifest.json указано недопустимое имя JAR-файла.");
 
-            var target = Path.GetFullPath(Path.Combine(modsBox.Text, manifest.FileName));
-            if (!target.StartsWith(Path.GetFullPath(modsBox.Text) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("Недопустимое имя файла в манифесте.");
-            var temp = target + ".download";
+            var modsRoot = Path.GetFullPath(modsBox.Text);
+            var target = Path.GetFullPath(Path.Combine(modsRoot, manifest.FileName));
+            if (!IsInside(target, modsRoot) || !string.Equals(Path.GetDirectoryName(target), modsRoot, StringComparison.OrdinalIgnoreCase))
+                throw new Exception("Недопустимый путь файла в манифесте.");
+
+            temp = target + ".download";
             status.Text = $"Скачиваю MANIAC {manifest.Version}…";
             await using (var input = await Http.GetStreamAsync(uri))
             await using (var file = File.Create(temp))
@@ -124,24 +148,37 @@ public sealed class MainForm : Form
 
             await using (var stream = File.OpenRead(temp))
             {
-                var hash = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
-                if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(hash), Convert.FromHexString(manifest.Sha256.Trim().ToLowerInvariant())))
+                var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
+                var expectedHash = Convert.FromHexString(manifest.Sha256);
+                if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actualHash), expectedHash))
                     throw new Exception("SHA-256 не совпал. Файл не установлен; текущая версия сохранена.");
             }
 
-            var current = Directory.GetFiles(modsBox.Text, "*.jar");
-            var backupDir = Path.Combine(modsBox.Text, "maniac-backups");
+            var backupDir = Path.Combine(modsRoot, "maniac-backups");
             Directory.CreateDirectory(backupDir);
-            foreach (var old in current.Where(f => Path.GetFileName(f).Contains("maniac", StringComparison.OrdinalIgnoreCase) ||
-                                                  Path.GetFileName(f).Contains("maniaclives", StringComparison.OrdinalIgnoreCase)))
+            string? backup = null;
+            if (File.Exists(target))
             {
-                var backup = Path.Combine(backupDir, Path.GetFileNameWithoutExtension(old) + "-" + DateTime.Now.ToString("yyyyMMdd-HHmmss") + Path.GetExtension(old));
-                File.Copy(old, backup, true);
-                if (!string.Equals(old, target, StringComparison.OrdinalIgnoreCase)) File.Delete(old);
+                backup = Path.Combine(backupDir, Path.GetFileNameWithoutExtension(target) + "-" +
+                    DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + Path.GetExtension(target));
+                File.Copy(target, backup, false);
             }
-            File.Move(temp, target, true);
+
+            try
+            {
+                File.Move(temp, target, true);
+                temp = null;
+            }
+            catch
+            {
+                if (backup is not null && File.Exists(backup))
+                    File.Copy(backup, target, true);
+                throw;
+            }
+
             status.Text = $"Установлена версия {manifest.Version}.";
-            Write($"Успешно установлена MANIAC {manifest.Version}. Резервные копии: {backupDir}");
+            Write($"Успешно установлена MANIAC {manifest.Version}. Резервная копия: {(backup ?? "не требовалась")}.");
+            Write("Обновлён только файл " + manifest.FileName + "; остальные моды в папке не затрагивались.");
         }
         catch (Exception ex)
         {
@@ -149,11 +186,20 @@ public sealed class MainForm : Form
             Write("ОШИБКА: " + ex.Message);
             MessageBox.Show(ex.Message, "Ошибка обновления", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
-        finally { updateButton.Enabled = true; }
+        finally
+        {
+            if (temp is not null)
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+            }
+            updateButton.Enabled = true;
+        }
     }
 
     private void CheckLogs()
     {
+        try { EnsureNotNormalMinecraft(gameBox.Text, "Папка игры"); }
+        catch (Exception ex) { Write(ex.Message); return; }
         var log = Path.Combine(gameBox.Text, "logs", "latest.log");
         if (!File.Exists(log)) { Write("Не найден latest.log. Укажи правильную папку игры и сначала запусти тестовую сборку."); return; }
         try

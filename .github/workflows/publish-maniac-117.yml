@@ -141,6 +141,9 @@ jobs:
       - name: Update MANIAC Updater manifest
         shell: bash
         run: |
+          git fetch origin main
+          git reset --hard origin/main
+
           python3 - <<'PY'
           import hashlib
           import json
@@ -167,6 +170,5 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git pull --rebase origin main
           git commit -m "Publish MANIAC 1.0.117 manual roster and AI helper in updater manifest"
           git push

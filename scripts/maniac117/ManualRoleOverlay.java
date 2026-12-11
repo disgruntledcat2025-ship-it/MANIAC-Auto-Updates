@@ -5,10 +5,7 @@ import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
-import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.network.chat.Component;
-import net.minecraft.server.MinecraftServer;
-import net.minecraft.world.level.storage.LevelStorageSource;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ScreenEvent;
 import net.minecraftforge.event.TickEvent;
@@ -36,31 +33,41 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Manual player-role roster injected into the existing M -> Настройки режима page.
- *
- * It uses the server's existing /maniac and /surv commands and does not create
- * another screen. The host's selected roles are saved locally per server and
- * reapplied after a reconnect. The in-panel assistant is a local rules-based
- * helper; it sends no player names or server information to external services.
+ * Adds one real navigation item to the existing M menu while Manual mode is
+ * active. Selecting "ИГРОКИ" replaces the right-hand page; it never paints
+ * player controls over the settings-mode rows.
  */
 @Mod.EventBusSubscriber(modid = "maniacgamemod", value = Dist.CLIENT)
 public final class ManualRoleOverlay {
+    private static final String SCREEN_CLASS = "com.maniacgamemod.client.ManiacSettingsScreen";
+    private static final String EVENTS_CLASS = "com.maniacgamemod.ManiacGameMod$ClientEvents";
+    private static final String API_CLASS = "com.maniacgamemod.ManiacClientApi";
+
     private static final int MODE_CATEGORY = 2;
     private static final int MAX_MANIACS = 2;
-    private static final int MAX_VISIBLE_ROWS = 7;
-    private static final String SCREEN_CLASS = "com.maniacgamemod.client.ManiacSettingsScreen";
-    private static final String CLIENT_EVENTS_CLASS = "com.maniacgamemod.ManiacGameMod$ClientEvents";
-    private static final String CLIENT_API_CLASS = "com.maniacgamemod.ManiacClientApi";
+    private static final int MAX_ROWS = 5;
+    private static final int NAV_ROW_STEP = 26;
+
+    private static final String[] NAV_LABELS = {
+            "НАСТРОЙКИ ИГРЫ",
+            "НАСТРОЙКИ МАНЬЯКА",
+            "НАСТРОЙКИ РЕЖИМА",
+            "ИГРОКИ",
+            "НАСТРОЙКИ ТАЙМЕРА",
+            "ЗВУК",
+            "ИНТЕРФЕЙС"
+    };
 
     private static final Map<UUID, Integer> ROLES = new HashMap<>();
-    private static final Set<UUID> APPLIED_ON_CONNECTION = new HashSet<>();
+    private static final Set<UUID> APPLIED = new HashSet<>();
 
-    private static String loadedServerKey = "";
-    private static String searchText = "";
+    private static boolean rosterPageOpen;
     private static boolean searchFocused;
+    private static String searchText = "";
+    private static String loadedServerKey = "";
+    private static String rosterFingerprint = "";
     private static int scrollOffset;
     private static ClientPacketListener activeConnection;
-    private static String rosterFingerprint = "";
 
     private ManualRoleOverlay() {
     }
@@ -74,39 +81,48 @@ public final class ManualRoleOverlay {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        ensureRoleFileLoaded(mc);
-        enforceManiacCountLimit(screen, mc);
-
         if (!isManualMode()) {
+            rosterPageOpen = false;
             searchFocused = false;
             return;
         }
 
-        if (readIntField(screen, "selected", -1) != MODE_CATEGORY) {
-            searchFocused = false;
-            return;
+        ensureRolesLoaded(mc);
+        clampManiacCount(screen);
+
+        // Draw a compact, reflowed navigation list with one extra item.
+        drawManualNavigation(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
+
+        if (rosterPageOpen) {
+            drawRosterPage(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
         }
 
         if (isHost() && !isGameActive()) {
             applySavedRolesWhenRosterChanges(mc);
         }
-        drawManualRoster(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
     }
 
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;
         Minecraft mc = Minecraft.getInstance();
+
         if (mc.player == null || mc.getConnection() == null) {
             activeConnection = null;
             rosterFingerprint = "";
-            APPLIED_ON_CONNECTION.clear();
+            APPLIED.clear();
             return;
         }
 
-        ensureRoleFileLoaded(mc);
-        if (!isManualMode() || !isHost() || isGameActive()) return;
-        applySavedRolesWhenRosterChanges(mc);
+        if (!isManualMode()) {
+            rosterFingerprint = "";
+            return;
+        }
+
+        ensureRolesLoaded(mc);
+        if (isHost() && !isGameActive()) {
+            applySavedRolesWhenRosterChanges(mc);
+        }
     }
 
     @SubscribeEvent
@@ -115,32 +131,41 @@ public final class ManualRoleOverlay {
         if (!isSettingsScreen(screen) || event.getButton() != 0) return;
 
         Minecraft mc = Minecraft.getInstance();
-        ensureRoleFileLoaded(mc);
-        int selected = readIntField(screen, "selected", -1);
+        if (!isManualMode()) {
+            rosterPageOpen = false;
+            return;
+        }
+
+        ensureRolesLoaded(mc);
         double mx = event.getMouseX();
         double my = event.getMouseY();
 
-        // Limit the existing "Количество маньяков" setting to one or two.
-        if (selected == 0 && invokeBoolean(screen, "hitManiacCount", mx, my)) {
-            if (!isHost()) {
-                notify(mc, "Количество Маньяков может менять только хост.");
-                event.setCanceled(true);
-                return;
-            }
-            int current = readIntField(screen, "maniacCount", currentCountOnClient());
-            int next = current >= 2 ? 1 : current + 1;
-            setManiacCount(screen, next);
-            notify(mc, "Количество Маньяков: " + next);
+        // The extra entry is inserted after "Настройки режима". The remaining
+        // original categories are shifted down and mapped back to their old IDs.
+        if (handleNavigationClick(screen, mx, my)) {
             event.setCanceled(true);
             return;
         }
 
-        if (!isManualMode() || selected != MODE_CATEGORY) {
-            searchFocused = false;
+        int selected = readIntField(screen, "selected", -1);
+
+        // Keep the old Maniac-count control available, but in Manual mode it
+        // cycles only between one and two.
+        if (!rosterPageOpen && selected == 0 && invokeBoolean(screen, "hitManiacCount", mx, my)) {
+            if (!isHost()) {
+                notify(mc, "Количество Маньяков может менять только хост.");
+            } else {
+                int next = getManiacCount() >= 2 ? 1 : 2;
+                setManiacCount(screen, next);
+                notify(mc, "Количество Маньяков: " + next);
+            }
+            event.setCanceled(true);
             return;
         }
 
-        Layout l = layout(screen);
+        if (!rosterPageOpen) return;
+
+        RosterLayout l = rosterLayout(screen);
         if (inside(mx, my, l.searchX, l.searchY, l.searchW, l.searchH)) {
             searchFocused = true;
             event.setCanceled(true);
@@ -148,44 +173,44 @@ public final class ManualRoleOverlay {
         }
         searchFocused = false;
 
-        if (inside(mx, my, l.countMinusX, l.countY, l.countButtonW, l.countButtonH)) {
-            if (isHost()) setManiacCount(screen, 1);
-            else notify(mc, "Изменять состав может только хост.");
+        if (inside(mx, my, l.minusX, l.countY, l.countButtonW, l.countButtonH)) {
+            if (isHost() && !isGameActive()) setManiacCount(screen, 1);
+            else notify(mc, "Изменять состав может только хост до начала игры.");
             event.setCanceled(true);
             return;
         }
-        if (inside(mx, my, l.countPlusX, l.countY, l.countButtonW, l.countButtonH)) {
-            if (isHost()) setManiacCount(screen, 2);
-            else notify(mc, "Изменять состав может только хост.");
+        if (inside(mx, my, l.plusX, l.countY, l.countButtonW, l.countButtonH)) {
+            if (isHost() && !isGameActive()) setManiacCount(screen, 2);
+            else notify(mc, "Изменять состав может только хост до начала игры.");
             event.setCanceled(true);
             return;
         }
 
         if (inside(mx, my, l.upX, l.headerY, l.arrowW, l.arrowH)) {
-            scrollOffset = Math.max(0, scrollOffset - MAX_VISIBLE_ROWS);
+            scrollOffset = Math.max(0, scrollOffset - MAX_ROWS);
             event.setCanceled(true);
             return;
         }
         if (inside(mx, my, l.downX, l.headerY, l.arrowW, l.arrowH)) {
-            scrollOffset = Math.min(maxScroll(mc), scrollOffset + MAX_VISIBLE_ROWS);
+            scrollOffset = Math.min(maxScroll(mc), scrollOffset + MAX_ROWS);
             event.setCanceled(true);
             return;
         }
 
-        List<PlayerInfo> shown = filteredPlayers(mc);
-        int first = Math.min(scrollOffset, Math.max(0, shown.size() - 1));
         if (isHost() && !isGameActive()) {
-            for (int row = 0; row < l.visibleRows; row++) {
+            List<PlayerInfo> shown = filteredPlayers(mc);
+            int first = Math.min(scrollOffset, Math.max(0, shown.size() - 1));
+            for (int row = 0; row < MAX_ROWS; row++) {
                 int index = first + row;
                 if (index >= shown.size()) break;
                 PlayerInfo info = shown.get(index);
-                int rowY = l.listY + row * l.rowH;
-                if (inside(mx, my, l.redX, rowY + l.buttonOffsetY, l.roleW, l.roleH)) {
+                int y = l.listY + row * l.rowH;
+                if (inside(mx, my, l.redX, y + l.buttonOffsetY, l.roleW, l.roleH)) {
                     changeRole(mc, info, 1);
                     event.setCanceled(true);
                     return;
                 }
-                if (inside(mx, my, l.greenX, rowY + l.buttonOffsetY, l.roleW, l.roleH)) {
+                if (inside(mx, my, l.greenX, y + l.buttonOffsetY, l.roleW, l.roleH)) {
                     changeRole(mc, info, 2);
                     event.setCanceled(true);
                     return;
@@ -194,29 +219,15 @@ public final class ManualRoleOverlay {
         } else if (inside(mx, my, l.listX, l.listY, l.listW, l.listH)) {
             notify(mc, "Назначать роли может только хост до начала игры.");
             event.setCanceled(true);
-            return;
-        }
-
-        if (inside(mx, my, l.right + scale(screen, 12), l.saveY, l.actionW, l.actionH)) {
-            invokeNoArgs(screen, "saveAllSettings");
-            saveRoleFile(mc);
-            notify(mc, "Настройки и ручной состав сохранены.");
-            event.setCanceled(true);
-            return;
-        }
-        if (inside(mx, my, l.right + scale(screen, 12), l.clearY, l.actionW, l.actionH)) {
-            if (isHost() && !isGameActive()) clearRoles(mc);
-            event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
     public static void onMouseScrolled(ScreenEvent.MouseScrolled.Pre event) {
         Object screen = event.getScreen();
-        if (!isSettingsScreen(screen) || !isManualMode()
-                || readIntField(screen, "selected", -1) != MODE_CATEGORY) return;
+        if (!isSettingsScreen(screen) || !rosterPageOpen) return;
 
-        Layout l = layout(screen);
+        RosterLayout l = rosterLayout(screen);
         if (inside(event.getMouseX(), event.getMouseY(), l.listX, l.listY, l.listW, l.listH)) {
             scrollOffset = Math.max(0, Math.min(maxScroll(Minecraft.getInstance()),
                     scrollOffset + (event.getScrollDelta() < 0 ? 1 : -1)));
@@ -226,7 +237,7 @@ public final class ManualRoleOverlay {
 
     @SubscribeEvent
     public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
-        if (!searchFocused || !isSettingsScreen(event.getScreen())) return;
+        if (!searchFocused || !isSettingsScreen(event.getScreen()) || !rosterPageOpen) return;
         int key = event.getKeyCode();
         if (key == GLFW.GLFW_KEY_BACKSPACE) {
             if (!searchText.isEmpty()) searchText = searchText.substring(0, searchText.length() - 1);
@@ -241,108 +252,188 @@ public final class ManualRoleOverlay {
 
     @SubscribeEvent
     public static void onCharacterTyped(ScreenEvent.CharacterTyped.Pre event) {
-        if (!searchFocused || !isSettingsScreen(event.getScreen())) return;
-        int codePoint = event.getCodePoint();
-        if (Character.isISOControl(codePoint) || searchText.codePointCount(0, searchText.length()) >= 24) {
+        if (!searchFocused || !rosterPageOpen || !isSettingsScreen(event.getScreen())) return;
+        int cp = event.getCodePoint();
+        if (Character.isISOControl(cp) || searchText.codePointCount(0, searchText.length()) >= 24) {
             event.setCanceled(true);
             return;
         }
-        searchText += new String(Character.toChars(codePoint));
+        searchText += new String(Character.toChars(cp));
         scrollOffset = 0;
         event.setCanceled(true);
     }
 
-    private static void drawManualRoster(Object screen, GuiGraphics g, int mouseX, int mouseY) {
-        Minecraft mc = Minecraft.getInstance();
-        Layout l = layout(screen);
+    private static void drawManualNavigation(Object screen, GuiGraphics g, int mouseX, int mouseY) {
+        int left = invokeInt(screen, "left", 0);
+        int top = invokeInt(screen, "top", 0);
+        float s = invokeFloat(screen, "uiScale", 1.0F);
+        int sx = scaled(screen, 1);
+        int navTop = top + scaled(screen, 48);
+        int rowStep = scaled(screen, NAV_ROW_STEP);
+        int itemH = scaled(screen, 24);
+        int panelW = scaled(screen, 153);
+        int backY = top + scaled(screen, invokeInt(screen, "panelHeightForLayout", 282) - 35);
+        int areaX = left + scaled(screen, 7);
+        int areaY = navTop - scaled(screen, 5);
+        int areaW = panelW - scaled(screen, 14);
+        int areaH = backY + scaled(screen, 25) - areaY;
 
-        // The same liquid-glass panel renderer used by the original settings page.
-        invokeGlassPanel(screen, g, l.right, l.top, l.panelW, l.panelH);
-        drawText(mc, g, "НАСТРОЙКИ РЕЖИМА",
-                l.right + scale(screen, 18), l.top + scale(screen, 15), 0xFFF1F3F4, l.uiScale);
+        // Opaque-enough glass wash clears the old six-item list before drawing
+        // the new seven-item navigation; this prevents doubled labels.
+        fillRounded(g, areaX, areaY, areaW, areaH, 0xD90D151D);
+        g.fill(areaX + scaled(screen, 2), areaY, areaX + areaW - scaled(screen, 2),
+                areaY + Math.max(1, scaled(screen, 1)), 0x426C8792);
 
-        // Keep the original mode toggle and its original click geometry.
-        invokeDrawGameModeRow(screen, g, l.right, l.top + scale(screen, 43), l.panelW, mouseX, mouseY);
+        int selected = readIntField(screen, "selected", 2);
+        int selectedNav = rosterPageOpen ? 3 : selected <= 2 ? selected : selected + 1;
 
-        drawCountControl(mc, g, l);
-        drawSearchBox(mc, g, l);
-        drawRoster(mc, g, l, mouseX, mouseY);
-        drawAssistant(mc, g, l);
+        for (int i = 0; i < NAV_LABELS.length; i++) {
+            int y = navTop + i * rowStep;
+            boolean hover = inside(mouseX, mouseY, left + scaled(screen, 10), y,
+                    panelW - scaled(screen, 20), itemH);
+            if (i == selectedNav) {
+                fillRounded(g, left + scaled(screen, 10), y, panelW - scaled(screen, 20),
+                        itemH, 0x3A4B555D);
+                g.fill(left + scaled(screen, 10), y + scaled(screen, 4),
+                        left + scaled(screen, 12), y + itemH - scaled(screen, 4), 0xCBE9F0F2);
+            } else if (hover) {
+                fillRounded(g, left + scaled(screen, 10), y, panelW - scaled(screen, 20),
+                        itemH, 0x272B3942);
+            }
 
-        drawActionButton(mc, g, "СОХРАНИТЬ НАСТРОЙКИ",
-                l.right + scale(screen, 12), l.saveY, l.actionW, l.actionH,
-                mouseX, mouseY, 0x3B28543D);
-        drawActionButton(mc, g, "СБРОСИТЬ НАЗНАЧЕНИЯ",
-                l.right + scale(screen, 12), l.clearY, l.actionW, l.actionH,
-                mouseX, mouseY, 0x3B59323A);
-    }
+            int iconX = left + scaled(screen, 20);
+            int centerY = y + itemH / 2;
+            if (i == 3) {
+                drawPlayersIcon(g, iconX, centerY, 0xFFE1E7EA, s);
+            } else {
+                int originalIndex = i < 3 ? i : i - 1;
+                invokeCategoryIcon(screen, g, iconX, centerY, originalIndex, 0xFFD9DEDF);
+            }
 
-    private static void drawCountControl(Minecraft mc, GuiGraphics g, Layout l) {
-        drawCard(g, l.right + scale(l.screen, 12), l.countY,
-                l.panelW - scale(l.screen, 24), scale(l.screen, 27), 0x30232D33);
-        drawText(mc, g, "МАНЬЯКОВ В РАУНДЕ",
-                l.right + scale(l.screen, 22), l.countY + scale(l.screen, 8),
-                0xFFE5E9EB, l.uiScale * 0.82F);
-        int count = currentCount(l.screen);
-        drawCard(g, l.valueX, l.countY + scale(l.screen, 3),
-                scale(l.screen, 38), scale(l.screen, 21), 0x4A172128);
-        String value = Integer.toString(count);
-        drawText(mc, g, value, l.valueX + scale(l.screen, 15),
-                l.countY + scale(l.screen, 8), 0xFFF4F8FA, l.uiScale * 0.88F);
-        drawCard(g, l.countMinusX, l.countY + scale(l.screen, 3),
-                l.countButtonW, l.countButtonH, 0x4B3F4850);
-        drawText(mc, g, "−", l.countMinusX + scale(l.screen, 9),
-                l.countY + scale(l.screen, 6), 0xFFFFFFFF, l.uiScale);
-        drawCard(g, l.countPlusX, l.countY + scale(l.screen, 3),
-                l.countButtonW, l.countButtonH, 0x4B3F4850);
-        drawText(mc, g, "+", l.countPlusX + scale(l.screen, 9),
-                l.countY + scale(l.screen, 6), 0xFFFFFFFF, l.uiScale);
-    }
-
-    private static void drawSearchBox(Minecraft mc, GuiGraphics g, Layout l) {
-        drawCard(g, l.searchX, l.searchY, l.searchW, l.searchH,
-                searchFocused ? 0x641C343F : 0x42131D23);
-        g.fill(l.searchX + 1, l.searchY + 1, l.searchX + l.searchW - 1,
-                l.searchY + 2, 0x346D96A5);
-        String value = searchText.isEmpty() ? "ПОИСК ИГРОКА ПО НИКУ" : searchText;
-        drawText(mc, g, value, l.searchX + scale(l.screen, 10),
-                l.searchY + scale(l.screen, 7),
-                searchText.isEmpty() ? 0xFF9DAAB0 : 0xFFF1F5F7,
-                l.uiScale * 0.78F);
-        if (searchFocused) {
-            int caretX = l.searchX + scale(l.screen, 10)
-                    + Math.round(mc.font.width(searchText) * l.uiScale * 0.78F) + scale(l.screen, 2);
-            g.fill(caretX, l.searchY + scale(l.screen, 6),
-                    caretX + 1, l.searchY + l.searchH - scale(l.screen, 6), 0xFFD8F4FF);
+            float labelScale = s * (i == 3 ? 0.86F : 0.82F);
+            drawText(g, NAV_LABELS[i], left + scaled(screen, 39),
+                    y + scaled(screen, 8), i == selectedNav ? 0xFFFFFFFF : 0xFFE2E7E9, labelScale);
         }
+
+        // Repaint the existing Back row so it sits cleanly beneath the new
+        // category list and is not hidden by the navigation wash.
+        if (inside(mouseX, mouseY, left + scaled(screen, 10), backY,
+                panelW - scaled(screen, 20), itemH)) {
+            fillRounded(g, left + scaled(screen, 10), backY, panelW - scaled(screen, 20),
+                    itemH, 0x272B3942);
+        }
+        invokeBackIcon(screen, g, left + scaled(screen, 20), backY + itemH / 2, 0xFFD9DEDF);
+        drawText(g, "НАЗАД", left + scaled(screen, 39), backY + scaled(screen, 8), 0xFFE2E7E9, s * 0.86F);
     }
 
-    private static void drawRoster(Minecraft mc, GuiGraphics g, Layout l, int mouseX, int mouseY) {
-        List<PlayerInfo> all = onlinePlayers(mc);
+    private static boolean handleNavigationClick(Object screen, double mx, double my) {
+        if (!isManualMode()) return false;
+        int left = invokeInt(screen, "left", 0);
+        int top = invokeInt(screen, "top", 0);
+        int panelW = scaled(screen, 153);
+        int navTop = top + scaled(screen, 48);
+        int rowStep = scaled(screen, NAV_ROW_STEP);
+        int itemH = scaled(screen, 24);
+        int x = left + scaled(screen, 10);
+        int w = panelW - scaled(screen, 20);
+
+        for (int i = 0; i < NAV_LABELS.length; i++) {
+            int y = navTop + i * rowStep;
+            if (!inside(mx, my, x, y, w, itemH)) continue;
+
+            searchFocused = false;
+            searchText = "";
+            scrollOffset = 0;
+
+            if (i == 3) {
+                rosterPageOpen = true;
+                writeIntField(screen, "selected", MODE_CATEGORY);
+            } else {
+                rosterPageOpen = false;
+                int category = i < 3 ? i : i - 1;
+                writeIntField(screen, "selected", category);
+            }
+            playClickSound();
+            return true;
+        }
+        return false;
+    }
+
+    private static void drawRosterPage(Object screen, GuiGraphics g, int mouseX, int mouseY) {
+        Minecraft mc = Minecraft.getInstance();
+        RosterLayout l = rosterLayout(screen);
+
+        // Replace the entire right-hand page with one solid translucent glass
+        // surface. The previous mode rows/save/reset text are fully covered.
+        invokeGlassPanel(screen, g, l.right, l.top, l.panelW, l.panelH);
+        fillRounded(g, l.right + 2, l.top + 2, l.panelW - 4, l.panelH - 4, 0xF0131B23);
+        g.fill(l.right + scaled(screen, 12), l.top + scaled(screen, 39),
+                l.right + l.panelW - scaled(screen, 12), l.top + scaled(screen, 40), 0x2AFFFFFF);
+
+        drawText(g, "ИГРОКИ СЕРВЕРА", l.right + scaled(screen, 18),
+                l.top + scaled(screen, 14), 0xFFF2F5F6, l.uiScale);
+        drawText(g, "РУЧНОЕ НАЗНАЧЕНИЕ РОЛЕЙ",
+                l.right + scaled(screen, 18), l.top + scaled(screen, 29),
+                0xFF9FAEB7, l.uiScale * 0.66F);
+
+        drawCountRow(g, l, mouseX, mouseY);
+        drawSearch(g, l);
+        drawPlayerList(mc, g, l);
+        drawAssistant(mc, g, l);
+    }
+
+    private static void drawCountRow(GuiGraphics g, RosterLayout l, int mouseX, int mouseY) {
+        int y = l.countY;
+        fillRounded(g, l.right + scaled(l.screen, 12), y,
+                l.panelW - scaled(l.screen, 24), scaled(l.screen, 25), 0x3A202B33);
+        drawText(g, "МАНЬЯКОВ В РАУНДЕ", l.right + scaled(l.screen, 21),
+                y + scaled(l.screen, 8), 0xFFE1E7EA, l.uiScale * 0.75F);
+
+        int count = Math.max(1, Math.min(2, getManiacCount()));
+        fillRounded(g, l.valueX, y + scaled(l.screen, 3),
+                scaled(l.screen, 36), scaled(l.screen, 19), 0x4A25343D);
+        drawText(g, count + " / 2", l.valueX + scaled(l.screen, 4),
+                y + scaled(l.screen, 8), 0xFFF4F7F8, l.uiScale * 0.72F);
+
+        drawSmallButton(g, l.minusX, y + scaled(l.screen, 3),
+                l.countButtonW, l.countButtonH, "−", mouseX, mouseY, 0x4A3D474E);
+        drawSmallButton(g, l.plusX, y + scaled(l.screen, 3),
+                l.countButtonW, l.countButtonH, "+", mouseX, mouseY, 0x4A3D474E);
+    }
+
+    private static void drawSearch(GuiGraphics g, RosterLayout l) {
+        fillRounded(g, l.searchX, l.searchY, l.searchW, l.searchH,
+                searchFocused ? 0x6A1E3440 : 0x4A111B22);
+        g.fill(l.searchX + 1, l.searchY + 1, l.searchX + l.searchW - 1,
+                l.searchY + scaled(l.screen, 2), 0x3C91BAC8);
+        String value = searchText.isEmpty() ? "ПОИСК ПО НИКУ" : searchText;
+        drawText(g, value, l.searchX + scaled(l.screen, 10),
+                l.searchY + scaled(l.screen, 7),
+                searchText.isEmpty() ? 0xFF9EADB5 : 0xFFF1F5F7, l.uiScale * 0.78F);
+    }
+
+    private static void drawPlayerList(Minecraft mc, GuiGraphics g, RosterLayout l) {
+        List<PlayerInfo> online = onlinePlayers(mc);
         List<PlayerInfo> shown = filteredPlayers(mc);
-        String countLabel = shown.size() + " / " + all.size();
-        drawText(mc, g, "ИГРОКИ СЕРВЕРА", l.listX,
-                l.headerY + scale(l.screen, 4), 0xFFE4EAED, l.uiScale * 0.78F);
-        drawText(mc, g, countLabel,
-                (l.upX - scale(l.screen, 9)) - Math.round(mc.font.width(countLabel) * l.uiScale * 0.7F),
-                l.headerY + scale(l.screen, 4), 0xFF9EABB2, l.uiScale * 0.7F);
+        String count = shown.size() + " / " + online.size();
+        drawText(g, "ИГРОКИ", l.listX, l.headerY + scaled(l.screen, 3),
+                0xFFE7ECEF, l.uiScale * 0.75F);
+        drawText(g, count, l.counterX, l.headerY + scaled(l.screen, 3),
+                0xFF9AAAB2, l.uiScale * 0.68F);
 
-        drawText(mc, g, "▲", l.upX + scale(l.screen, 5),
-                l.headerY + scale(l.screen, 2),
-                scrollOffset > 0 ? 0xFFDCEAF0 : 0xFF59666D, l.uiScale * 0.72F);
-        drawText(mc, g, "▼", l.downX + scale(l.screen, 5),
-                l.headerY + scale(l.screen, 2),
-                scrollOffset < maxScroll(mc) ? 0xFFDCEAF0 : 0xFF59666D, l.uiScale * 0.72F);
+        drawText(g, "▲", l.upX + scaled(l.screen, 5), l.headerY + scaled(l.screen, 1),
+                scrollOffset > 0 ? 0xFFE3EBEF : 0xFF65747B, l.uiScale * 0.7F);
+        drawText(g, "▼", l.downX + scaled(l.screen, 5), l.headerY + scaled(l.screen, 1),
+                scrollOffset < maxScroll(mc) ? 0xFFE3EBEF : 0xFF65747B, l.uiScale * 0.7F);
 
-        drawCard(g, l.listX - scale(l.screen, 4), l.listY - scale(l.screen, 3),
-                l.listW + scale(l.screen, 8), l.listH + scale(l.screen, 6), 0x2510171B);
+        fillRounded(g, l.listX - scaled(l.screen, 4), l.listY - scaled(l.screen, 3),
+                l.listW + scaled(l.screen, 8), l.listH + scaled(l.screen, 6), 0x25212C33);
 
         int first = Math.min(scrollOffset, Math.max(0, shown.size() - 1));
-        boolean hostCanEdit = isHost() && !isGameActive();
-        for (int row = 0; row < l.visibleRows; row++) {
+        boolean editable = isHost() && !isGameActive();
+        for (int row = 0; row < MAX_ROWS; row++) {
             int index = first + row;
             if (index >= shown.size()) break;
-
             PlayerInfo info = shown.get(index);
             UUID id = info.getProfile().getId();
             String name = info.getProfile().getName();
@@ -350,100 +441,66 @@ public final class ManualRoleOverlay {
             int y = l.listY + row * l.rowH;
 
             if ((row & 1) == 0) {
-                g.fill(l.listX, y, l.listX + l.listW, y + l.rowH - 1, 0x1F243039);
+                g.fill(l.listX, y, l.listX + l.listW, y + l.rowH - 1, 0x242A363E);
             } else {
-                g.fill(l.listX, y, l.listX + l.listW, y + l.rowH - 1, 0x1710181D);
+                g.fill(l.listX, y, l.listX + l.listW, y + l.rowH - 1, 0x17202A31);
             }
 
-            int availableNameWidth = Math.max(scale(l.screen, 42),
-                    l.redX - l.listX - scale(l.screen, 14));
-            String fittedName = fitName(mc, name, availableNameWidth,
-                    l.uiScale * 0.76F);
-            drawText(mc, g, fittedName, l.listX + scale(l.screen, 7),
-                    y + scale(l.screen, 6), 0xFFE6ECEF, l.uiScale * 0.76F);
-
-            drawRoleButton(mc, g, l.redX, y + l.buttonOffsetY, l.roleW, l.roleH,
-                    role == 1, 0xFFB83B48, "М", l.uiScale, hostCanEdit);
-            drawRoleButton(mc, g, l.greenX, y + l.buttonOffsetY, l.roleW, l.roleH,
-                    role == 2, 0xFF278D5D, "В", l.uiScale, hostCanEdit);
+            drawText(g, fitName(mc, name, l.redX - l.listX - scaled(l.screen, 12), l.uiScale * 0.78F),
+                    l.listX + scaled(l.screen, 8), y + scaled(l.screen, 6),
+                    0xFFE8EEF0, l.uiScale * 0.78F);
+            drawRoleButton(g, l.redX, y + l.buttonOffsetY, l.roleW, l.roleH,
+                    role == 1, "М", 0xFFB73A48, l.uiScale, editable);
+            drawRoleButton(g, l.greenX, y + l.buttonOffsetY, l.roleW, l.roleH,
+                    role == 2, "В", 0xFF258D5B, l.uiScale, editable);
         }
 
-        if (all.isEmpty()) {
-            drawText(mc, g, "Ожидание игроков на сервере…",
-                    l.listX + scale(l.screen, 8), l.listY + scale(l.screen, 10),
-                    0xFF9EABB2, l.uiScale * 0.75F);
+        if (online.isEmpty()) {
+            drawText(g, "Ожидание игроков на сервере…", l.listX + scaled(l.screen, 8),
+                    l.listY + scaled(l.screen, 9), 0xFF9FAEB5, l.uiScale * 0.76F);
         }
     }
 
-    private static void drawAssistant(Minecraft mc, GuiGraphics g, Layout l) {
+    private static void drawAssistant(Minecraft mc, GuiGraphics g, RosterLayout l) {
         List<PlayerInfo> online = onlinePlayers(mc);
-        int target = currentCount(l.screen);
+        int wanted = Math.max(1, Math.min(2, getManiacCount()));
         int maniacs = countRoles(online, 1);
-        int survivors = countRoles(online, 2);
-        int unassigned = Math.max(0, online.size() - maniacs - survivors);
+        int unassigned = Math.max(0, online.size() - countAssigned(online));
 
         String status;
-        String advice;
-        int statusColor = 0xFFFFD28B;
-
+        String hint;
+        int statusColor;
         if (!isHost()) {
             status = "ОЖИДАНИЕ ХОСТА";
-            advice = "Просмотр состава доступен, менять роли может только хост.";
-        } else if (online.isEmpty()) {
-            status = "ИГРОКИ НЕ НАЙДЕНЫ";
-            advice = "Подключитесь к серверу, чтобы увидеть список игроков.";
-        } else if (maniacs > target) {
-            status = "СЛИШКОМ МНОГО МАНЬЯКОВ";
-            advice = "Выбрано " + maniacs + ", допустимое количество — " + target + ".";
-        } else if (maniacs < target) {
-            status = "НАЗНАЧЬ МАНЬЯКА";
-            advice = "Нужно назначить ещё " + (target - maniacs) + ".";
+            hint = "Назначать роли может только хост.";
+            statusColor = 0xFFFFD08B;
+        } else if (maniacs < wanted) {
+            status = "НУЖНО НАЗНАЧИТЬ МАНЬЯКА";
+            hint = "Осталось: " + (wanted - maniacs) + ".";
+            statusColor = 0xFFFFD08B;
+        } else if (maniacs > wanted) {
+            status = "ПРОВЕРЬТЕ КОЛИЧЕСТВО МАНЬЯКОВ";
+            hint = "Назначено больше выбранного лимита.";
+            statusColor = 0xFFFFB1B1;
         } else if (unassigned > 0) {
-            status = "НЕ ВСЕ ИГРОКИ РАСПРЕДЕЛЕНЫ";
-            advice = "Осталось назначить роль: " + unassigned + ".";
-        } else if (target == 2 && online.size() < 5) {
-            status = "СОСТАВ РАСПРЕДЕЛЁН";
-            advice = "Для двух Маньяков рекомендуется минимум 5 игроков.";
-            statusColor = 0xFF9BD8B0;
+            status = "ЕСТЬ ИГРОКИ БЕЗ РОЛИ";
+            hint = "Осталось распределить: " + unassigned + ".";
+            statusColor = 0xFFFFD08B;
         } else {
             status = "СОСТАВ ГОТОВ";
-            advice = "Роли распределены. Можно сохранять настройки и начинать раунд.";
-            statusColor = 0xFF9DE1B5;
+            hint = "Роли назначены. Изменения сохранены автоматически.";
+            statusColor = 0xFF9DE0B4;
         }
 
-        drawCard(g, l.aiX, l.aiY, l.aiW, l.aiH, 0x3B10242B);
-        g.fill(l.aiX, l.aiY, l.aiX + scale(l.screen, 2), l.aiY + l.aiH, 0xFF62CBE4);
-        drawText(mc, g, "MANIAC AI  ·  ПОМОЩНИК",
-                l.aiX + scale(l.screen, 10), l.aiY + scale(l.screen, 6),
-                0xFF9BE8F6, l.uiScale * 0.72F);
-        drawText(mc, g, status,
-                l.aiX + scale(l.screen, 10), l.aiY + scale(l.screen, 19),
-                statusColor, l.uiScale * 0.72F);
-        drawText(mc, g, advice,
-                l.aiX + scale(l.screen, 10), l.aiY + scale(l.screen, 32),
-                0xFFC5D3DA, l.uiScale * 0.64F);
-    }
-
-    private static void drawRoleButton(Minecraft mc, GuiGraphics g, int x, int y, int w, int h,
-                                       boolean active, int activeColor, String roleText,
-                                       float scale, boolean enabled) {
-        int background = !enabled ? 0x30333C40 : active ? activeColor : 0x4A333D42;
-        drawCard(g, x, y, w, h, background);
-        if (active) {
-            g.fill(x + 1, y + 1, x + w - 1, y + Math.max(2, h / 4), 0x40FFFFFF);
-        }
-        String label = active ? "✓" : roleText;
-        drawText(mc, g, label, x + w / 2 - scaleX(scale, label.length() == 1 ? 3 : 5),
-                y + scaleY(scale, 3), enabled ? 0xFFFFFFFF : 0xFF879198, scale * 0.8F);
-    }
-
-    private static void drawActionButton(Minecraft mc, GuiGraphics g, String text,
-                                         int x, int y, int w, int h,
-                                         int mouseX, int mouseY, int color) {
-        boolean hover = inside(mouseX, mouseY, x, y, w, h);
-        drawCard(g, x, y, w, h, hover ? color + 0x06000000 : color);
-        drawText(mc, g, text, x + 10,
-                y + Math.max(2, (h - 9) / 2), 0xFFE8EEF0, 0.8F);
+        fillRounded(g, l.aiX, l.aiY, l.aiW, l.aiH, 0x3B142831);
+        g.fill(l.aiX, l.aiY + scaled(l.screen, 4),
+                l.aiX + scaled(l.screen, 2), l.aiY + l.aiH - scaled(l.screen, 4), 0xFF65CDE5);
+        drawText(g, "MANIAC AI", l.aiX + scaled(l.screen, 10),
+                l.aiY + scaled(l.screen, 5), 0xFF9BE7F5, l.uiScale * 0.7F);
+        drawText(g, status, l.aiX + scaled(l.screen, 82),
+                l.aiY + scaled(l.screen, 5), statusColor, l.uiScale * 0.68F);
+        drawText(g, hint, l.aiX + scaled(l.screen, 10),
+                l.aiY + scaled(l.screen, 19), 0xFFCBD7DC, l.uiScale * 0.64F);
     }
 
     private static void changeRole(Minecraft mc, PlayerInfo info, int requestedRole) {
@@ -458,9 +515,9 @@ public final class ManualRoleOverlay {
         int nextRole = oldRole == requestedRole ? 0 : requestedRole;
 
         if (nextRole == 1 && oldRole != 1) {
-            int targetCount = Math.min(MAX_MANIACS, currentCountOnClient());
-            if (countRoles(onlinePlayers(mc), 1) >= targetCount) {
-                notify(mc, "Лимит Маньяков уже достигнут: " + targetCount + ".");
+            int max = Math.max(1, Math.min(MAX_MANIACS, getManiacCount()));
+            if (countRoles(onlinePlayers(mc), 1) >= max) {
+                notify(mc, "Лимит Маньяков уже достигнут: " + max + ".");
                 return;
             }
         }
@@ -478,36 +535,8 @@ public final class ManualRoleOverlay {
             ROLES.remove(id);
         }
 
-        APPLIED_ON_CONNECTION.add(id);
-        saveRoleFile(mc);
-    }
-
-    private static void clearRoles(Minecraft mc) {
-        if (!isHost() || isGameActive()) return;
-        for (PlayerInfo info : onlinePlayers(mc)) {
-            UUID id = info.getProfile().getId();
-            int role = ROLES.getOrDefault(id, 0);
-            String name = info.getProfile().getName();
-            if (role == 1) sendCommand(mc, "maniac remove " + name);
-            if (role == 2) sendCommand(mc, "surv remove " + name);
-        }
-        ROLES.clear();
-        APPLIED_ON_CONNECTION.clear();
-        saveRoleFile(mc);
-        notify(mc, "Назначения ролей очищены.");
-    }
-
-    private static void setManiacCount(Object screen, int count) {
-        int safeCount = Math.max(1, Math.min(MAX_MANIACS, count));
-        writeIntField(screen, "maniacCount", safeCount);
-        invokeStatic(CLIENT_API_CLASS, "setManiacCountFromClient",
-                new Class<?>[]{int.class}, safeCount);
-    }
-
-    private static void enforceManiacCountLimit(Object screen, Minecraft mc) {
-        if (!isHost() || isGameActive()) return;
-        int count = readIntField(screen, "maniacCount", currentCountOnClient());
-        if (count > MAX_MANIACS) setManiacCount(screen, MAX_MANIACS);
+        APPLIED.add(id);
+        saveRoles(mc);
     }
 
     private static void applySavedRolesWhenRosterChanges(Minecraft mc) {
@@ -515,27 +544,39 @@ public final class ManualRoleOverlay {
         if (connection == null) return;
         if (connection != activeConnection) {
             activeConnection = connection;
-            APPLIED_ON_CONNECTION.clear();
+            APPLIED.clear();
             rosterFingerprint = "";
         }
 
         List<PlayerInfo> players = onlinePlayers(mc);
         StringBuilder fingerprint = new StringBuilder();
-        for (PlayerInfo info : players) fingerprint.append(info.getProfile().getId()).append(';');
-        String currentFingerprint = fingerprint.toString();
-        if (!currentFingerprint.equals(rosterFingerprint)) {
-            rosterFingerprint = currentFingerprint;
-            APPLIED_ON_CONNECTION.clear();
+        for (PlayerInfo player : players) fingerprint.append(player.getProfile().getId()).append(';');
+        String current = fingerprint.toString();
+        if (!current.equals(rosterFingerprint)) {
+            rosterFingerprint = current;
+            APPLIED.clear();
         }
 
-        for (PlayerInfo info : players) {
-            UUID id = info.getProfile().getId();
+        for (PlayerInfo player : players) {
+            UUID id = player.getProfile().getId();
             int role = ROLES.getOrDefault(id, 0);
-            if (role == 0 || APPLIED_ON_CONNECTION.contains(id)) continue;
-            String command = (role == 1 ? "maniac add " : "surv add ") + info.getProfile().getName();
+            if (role == 0 || APPLIED.contains(id)) continue;
+            String command = (role == 1 ? "maniac add " : "surv add ") + player.getProfile().getName();
             sendCommand(mc, command);
-            APPLIED_ON_CONNECTION.add(id);
+            APPLIED.add(id);
         }
+    }
+
+    private static void clearRoles(Minecraft mc) {
+        if (!isHost() || isGameActive()) return;
+        for (PlayerInfo player : onlinePlayers(mc)) {
+            int role = ROLES.getOrDefault(player.getProfile().getId(), 0);
+            if (role == 1) sendCommand(mc, "maniac remove " + player.getProfile().getName());
+            if (role == 2) sendCommand(mc, "surv remove " + player.getProfile().getName());
+        }
+        ROLES.clear();
+        APPLIED.clear();
+        saveRoles(mc);
     }
 
     private static void sendCommand(Minecraft mc, String command) {
@@ -544,70 +585,29 @@ public final class ManualRoleOverlay {
         }
     }
 
-    private static boolean isManualMode() {
-        return invokeStaticBoolean(CLIENT_EVENTS_CLASS, "isManualMode", false);
+    private static void setManiacCount(Object screen, int count) {
+        int safe = Math.max(1, Math.min(MAX_MANIACS, count));
+        writeIntField(screen, "maniacCount", safe);
+        invokeStatic(API_CLASS, "setManiacCountFromClient", new Class<?>[]{int.class}, safe);
     }
 
-    private static boolean isHost() {
-        return invokeStaticBoolean(CLIENT_EVENTS_CLASS, "isHost", false);
+    private static void clampManiacCount(Object screen) {
+        int count = readIntField(screen, "maniacCount", getManiacCount());
+        if (count > MAX_MANIACS) setManiacCount(screen, MAX_MANIACS);
     }
 
-    private static boolean isGameActive() {
-        return invokeStaticBoolean(CLIENT_EVENTS_CLASS, "isGameActiveClient", false);
-    }
-
-    private static int currentCountOnClient() {
-        return invokeStaticInt(CLIENT_EVENTS_CLASS, "getManiacCount", 1);
-    }
-
-    private static int currentCount(Object screen) {
-        return Math.max(1, Math.min(MAX_MANIACS,
-                readIntField(screen, "maniacCount", currentCountOnClient())));
-    }
-
-    private static List<PlayerInfo> onlinePlayers(Minecraft mc) {
-        if (mc.getConnection() == null) return List.of();
-        List<PlayerInfo> result = new ArrayList<>(mc.getConnection().getOnlinePlayers());
-        result.sort(Comparator.comparing(
-                info -> info.getProfile().getName(), String.CASE_INSENSITIVE_ORDER));
-        return result;
-    }
-
-    private static List<PlayerInfo> filteredPlayers(Minecraft mc) {
-        List<PlayerInfo> all = onlinePlayers(mc);
-        if (searchText.isBlank()) return all;
-        String query = searchText.toLowerCase(Locale.ROOT);
-        List<PlayerInfo> filtered = new ArrayList<>();
-        for (PlayerInfo info : all) {
-            if (info.getProfile().getName().toLowerCase(Locale.ROOT).contains(query)) {
-                filtered.add(info);
-            }
-        }
-        return filtered;
-    }
-
-    private static int countRoles(List<PlayerInfo> players, int role) {
-        int count = 0;
-        for (PlayerInfo info : players) {
-            if (ROLES.getOrDefault(info.getProfile().getId(), 0) == role) count++;
-        }
-        return count;
-    }
-
-    private static void ensureRoleFileLoaded(Minecraft mc) {
+    private static void ensureRolesLoaded(Minecraft mc) {
         String key = serverKey(mc);
         if (key.equals(loadedServerKey)) return;
-
         loadedServerKey = key;
         ROLES.clear();
-        APPLIED_ON_CONNECTION.clear();
+        APPLIED.clear();
         scrollOffset = 0;
         searchText = "";
         searchFocused = false;
 
         Path path = roleFilePath(mc);
         if (!Files.isRegularFile(path)) return;
-
         Properties properties = new Properties();
         try (InputStream input = Files.newInputStream(path)) {
             properties.load(input);
@@ -621,24 +621,22 @@ public final class ManualRoleOverlay {
                 }
             }
         } catch (Exception ignored) {
-            // An unreadable local role file must not prevent the settings screen opening.
         }
     }
 
-    private static void saveRoleFile(Minecraft mc) {
+    private static void saveRoles(Minecraft mc) {
         Properties properties = new Properties();
         for (Map.Entry<UUID, Integer> entry : ROLES.entrySet()) {
             properties.setProperty("role." + entry.getKey(), Integer.toString(entry.getValue()));
         }
-
         Path path = roleFilePath(mc);
         try {
             Files.createDirectories(path.getParent());
             try (OutputStream output = Files.newOutputStream(path)) {
-                properties.store(output, "MANIAC manual roles for " + serverKey(mc));
+                properties.store(output, "MANIAC manual role roster: " + serverKey(mc));
             }
         } catch (Exception ignored) {
-            notify(mc, "Не удалось сохранить список ролей.");
+            notify(mc, "Не удалось сохранить ручной состав.");
         }
     }
 
@@ -647,9 +645,9 @@ public final class ManualRoleOverlay {
         try {
             byte[] hash = MessageDigest.getInstance("SHA-256")
                     .digest(serverKey(mc).getBytes(StandardCharsets.UTF_8));
-            StringBuilder text = new StringBuilder();
-            for (int i = 0; i < 8; i++) text.append(String.format("%02x", hash[i]));
-            suffix = text.toString();
+            StringBuilder value = new StringBuilder();
+            for (int i = 0; i < 8; i++) value.append(String.format("%02x", hash[i]));
+            suffix = value.toString();
         } catch (Exception ignored) {
             suffix = Integer.toHexString(serverKey(mc).hashCode());
         }
@@ -658,30 +656,161 @@ public final class ManualRoleOverlay {
     }
 
     private static String serverKey(Minecraft mc) {
-        if (mc.getCurrentServer() != null) {
-            return "multiplayer:" + mc.getCurrentServer().ip;
-        }
+        if (mc.getCurrentServer() != null) return "mp:" + mc.getCurrentServer().ip;
         if (mc.getSingleplayerServer() != null) {
-            return "singleplayer:" + mc.getSingleplayerServer().getWorldData().getLevelName();
+            return "sp:" + mc.getSingleplayerServer().getWorldData().getLevelName();
         }
         return "unknown";
     }
 
-    private static void notify(Minecraft mc, String value) {
-        if (mc.player != null) mc.player.displayClientMessage(Component.literal(value), false);
+    private static List<PlayerInfo> onlinePlayers(Minecraft mc) {
+        if (mc.getConnection() == null) return List.of();
+        List<PlayerInfo> players = new ArrayList<>(mc.getConnection().getOnlinePlayers());
+        players.sort(Comparator.comparing(
+                p -> p.getProfile().getName(), String.CASE_INSENSITIVE_ORDER));
+        return players;
     }
 
-    private static void drawCard(GuiGraphics g, int x, int y, int w, int h, int color) {
+    private static List<PlayerInfo> filteredPlayers(Minecraft mc) {
+        List<PlayerInfo> all = onlinePlayers(mc);
+        if (searchText.isBlank()) return all;
+        String q = searchText.toLowerCase(Locale.ROOT);
+        List<PlayerInfo> result = new ArrayList<>();
+        for (PlayerInfo p : all) {
+            if (p.getProfile().getName().toLowerCase(Locale.ROOT).contains(q)) result.add(p);
+        }
+        return result;
+    }
+
+    private static int countRoles(List<PlayerInfo> players, int role) {
+        int count = 0;
+        for (PlayerInfo p : players) if (ROLES.getOrDefault(p.getProfile().getId(), 0) == role) count++;
+        return count;
+    }
+
+    private static int countAssigned(List<PlayerInfo> players) {
+        int count = 0;
+        for (PlayerInfo p : players) if (ROLES.getOrDefault(p.getProfile().getId(), 0) != 0) count++;
+        return count;
+    }
+
+    private static int maxScroll(Minecraft mc) {
+        return Math.max(0, filteredPlayers(mc).size() - MAX_ROWS);
+    }
+
+    private static int getManiacCount() {
+        return Math.max(1, Math.min(MAX_MANIACS,
+                invokeStaticInt(EVENTS_CLASS, "getManiacCount", 1)));
+    }
+
+    private static boolean isManualMode() {
+        return invokeStaticBoolean(EVENTS_CLASS, "isManualMode", false);
+    }
+
+    private static boolean isHost() {
+        return invokeStaticBoolean(EVENTS_CLASS, "isHost", false);
+    }
+
+    private static boolean isGameActive() {
+        try {
+            Class<?> type = Class.forName(EVENTS_CLASS);
+            Field field = type.getDeclaredField("gameActive");
+            field.setAccessible(true);
+            return field.getBoolean(null);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isSettingsScreen(Object screen) {
+        return screen != null && SCREEN_CLASS.equals(screen.getClass().getName());
+    }
+
+    private static RosterLayout rosterLayout(Object screen) {
+        int right = invokeInt(screen, "right", 0);
+        int top = invokeInt(screen, "top", 0);
+        float s = Math.max(0.2F, invokeFloat(screen, "uiScale", 1.0F));
+        int panelW = scaled(screen, 350);
+        int panelH = scaled(screen, 282);
+
+        int countY = top + scaled(screen, 47);
+        int countButtonW = scaled(screen, 24);
+        int countButtonH = scaled(screen, 19);
+        int minusX = right + panelW - scaled(screen, 65);
+        int plusX = right + panelW - scaled(screen, 35);
+        int valueX = right + panelW - scaled(screen, 104);
+
+        int searchX = right + scaled(screen, 12);
+        int searchY = top + scaled(screen, 80);
+        int searchW = panelW - scaled(screen, 24);
+        int searchH = scaled(screen, 25);
+
+        int headerY = top + scaled(screen, 113);
+        int listX = right + scaled(screen, 14);
+        int listY = top + scaled(screen, 132);
+        int listW = panelW - scaled(screen, 28);
+        int rowH = scaled(screen, 21);
+        int listH = rowH * MAX_ROWS;
+
+        int buttonW = scaled(screen, 26);
+        int buttonH = scaled(screen, 17);
+        int greenX = right + panelW - scaled(screen, 14) - buttonW;
+        int redX = greenX - scaled(screen, 33);
+
+        int aiX = right + scaled(screen, 12);
+        int aiY = top + scaled(screen, 244);
+        int aiW = panelW - scaled(screen, 24);
+        int aiH = scaled(screen, 33);
+
+        int upX = right + panelW - scaled(screen, 78);
+        int downX = right + panelW - scaled(screen, 44);
+        int counterX = right + panelW - scaled(screen, 123);
+
+        return new RosterLayout(screen, right, top, panelW, panelH, s,
+                countY, countButtonW, countButtonH, minusX, plusX, valueX,
+                searchX, searchY, searchW, searchH, headerY,
+                listX, listY, listW, listH, rowH, scaled(screen, 2),
+                redX, greenX, buttonW, buttonH,
+                aiX, aiY, aiW, aiH, upX, downX, scaled(screen, 25),
+                counterX);
+    }
+
+    private static void drawSmallButton(GuiGraphics g, int x, int y, int w, int h,
+                                        String label, int mx, int my, int color) {
+        boolean hover = inside(mx, my, x, y, w, h);
+        fillRounded(g, x, y, w, h, hover ? color + 0x08000000 : color);
+        // Caller draws text in a separate layer for consistent scaling.
+        g.fill(x + 1, y + 1, x + w - 1, y + 2, 0x27FFFFFF);
+    }
+
+    private static void drawRoleButton(GuiGraphics g, int x, int y, int w, int h,
+                                       boolean active, String label, int color,
+                                       float scale, boolean enabled) {
+        int base = enabled ? (active ? color : 0x49364149) : 0x30323B40;
+        fillRounded(g, x, y, w, h, base);
+        if (active) g.fill(x + 1, y + 1, x + w - 1, y + 3, 0x55FFFFFF);
+        drawText(g, active ? "✓" : label, x + w / 2 - scaledStatic(scale, 4),
+                y + scaledStatic(scale, 3), enabled ? 0xFFFFFFFF : 0xFF818E95, scale * 0.82F);
+    }
+
+    private static void drawPlayersIcon(GuiGraphics g, int x, int cy, int color, float scale) {
+        int unit = Math.max(1, Math.round(scale * 2.0F));
+        int head = Math.max(3, Math.round(scale * 4.0F));
+        g.fill(x + unit * 3, cy - head, x + unit * 3 + head, cy - head + head, color);
+        g.fill(x + unit, cy + unit, x + unit * 3 + head, cy + unit * 4, color);
+        g.fill(x + unit * 6, cy - head / 2, x + unit * 6 + head / 2, cy, 0xFF9DB0B8);
+        g.fill(x + unit * 5, cy + unit * 2, x + unit * 7 + head / 2, cy + unit * 4, 0xFF9DB0B8);
+    }
+
+    private static void fillRounded(GuiGraphics g, int x, int y, int w, int h, int color) {
         if (w <= 0 || h <= 0) return;
-        int radius = Math.max(2, Math.min(5, Math.min(w, h) / 3));
-        g.fill(x + radius, y, x + w - radius, y + h, color);
-        g.fill(x, y + radius, x + w, y + h - radius, color);
-        g.fill(x + radius, y, x + w - radius, y + 1, 0x22FFFFFF);
-        g.fill(x + 1, y + radius, x + w - 1, y + h - 1, color);
+        int r = Math.max(1, Math.min(Math.min(w, h) / 4, 5));
+        g.fill(x + r, y, x + w - r, y + h, color);
+        g.fill(x, y + r, x + w, y + h - r, color);
     }
 
-    private static void drawText(Minecraft mc, GuiGraphics g, String text,
-                                 int x, int y, int color, float scale) {
+    private static void drawText(GuiGraphics g, String text, int x, int y, int color, float scale) {
+        Minecraft mc = Minecraft.getInstance();
         g.pose().pushPose();
         g.pose().translate(x, y, 0.0D);
         g.pose().scale(scale, scale, 1.0F);
@@ -692,64 +821,50 @@ public final class ManualRoleOverlay {
     private static String fitName(Minecraft mc, String name, int available, float scale) {
         int maxWidth = Math.max(16, (int)(available / Math.max(0.2F, scale)));
         if (mc.font.width(name) <= maxWidth) return name;
-        String value = name;
-        while (value.length() > 2 && mc.font.width(value + "…") > maxWidth) {
-            value = value.substring(0, value.length() - 1);
+        String result = name;
+        while (result.length() > 2 && mc.font.width(result + "…") > maxWidth) {
+            result = result.substring(0, result.length() - 1);
         }
-        return value + "…";
+        return result + "…";
     }
 
-    private static boolean inside(double mx, double my, int x, int y, int w, int h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
+    private static void notify(Minecraft mc, String text) {
+        if (mc.player != null) mc.player.displayClientMessage(Component.literal(text), false);
     }
 
-    private static int maxScroll(Minecraft mc) {
-        return Math.max(0, filteredPlayers(mc).size() - MAX_VISIBLE_ROWS);
+    private static void playClickSound() {
+        try {
+            Class<?> type = Class.forName("com.maniacgamemod.client.UISounds");
+            Method method = type.getDeclaredMethod("click");
+            method.setAccessible(true);
+            method.invoke(null);
+        } catch (Exception ignored) {
+        }
     }
 
-    private static boolean isSettingsScreen(Object screen) {
-        return screen != null && SCREEN_CLASS.equals(screen.getClass().getName());
+    private static void invokeCategoryIcon(Object screen, GuiGraphics g, int x, int cy, int index, int color) {
+        invoke(screen, "drawFixedCategoryIcon",
+                new Class<?>[]{GuiGraphics.class, int.class, int.class, int.class, int.class},
+                g, x, cy, index, color);
+    }
+
+    private static void invokeBackIcon(Object screen, GuiGraphics g, int x, int cy, int color) {
+        invoke(screen, "drawFixedBackIcon",
+                new Class<?>[]{GuiGraphics.class, int.class, int.class, int.class},
+                g, x, cy, color);
     }
 
     private static void invokeGlassPanel(Object screen, GuiGraphics g, int x, int y, int w, int h) {
-        try {
-            Method method = screen.getClass().getDeclaredMethod(
-                    "glassPanel", GuiGraphics.class, int.class, int.class, int.class, int.class);
-            method.setAccessible(true);
-            method.invoke(screen, g, x, y, w, h);
-        } catch (Exception ignored) {
-            g.fill(x, y, x + w, y + h, 0xE011171C);
-        }
+        invoke(screen, "glassPanel",
+                new Class<?>[]{GuiGraphics.class, int.class, int.class, int.class, int.class},
+                g, x, y, w, h);
     }
 
-    private static void invokeDrawGameModeRow(Object screen, GuiGraphics g,
-                                              int x, int y, int w, int mx, int my) {
+    private static void invoke(Object instance, String name, Class<?>[] types, Object... args) {
         try {
-            Method method = screen.getClass().getDeclaredMethod(
-                    "drawGameModeRow", GuiGraphics.class,
-                    int.class, int.class, int.class, int.class, int.class);
+            Method method = instance.getClass().getDeclaredMethod(name, types);
             method.setAccessible(true);
-            method.invoke(screen, g, x, y, w, mx, my);
-        } catch (Exception ignored) {
-            drawCard(g, x + 10, y, w - 20, 30, 0x3B1F2A30);
-        }
-    }
-
-    private static boolean invokeBoolean(Object instance, String name, double x, double y) {
-        try {
-            Method method = instance.getClass().getDeclaredMethod(name, double.class, double.class);
-            method.setAccessible(true);
-            return (boolean)method.invoke(instance, x, y);
-        } catch (Exception ignored) {
-            return false;
-        }
-    }
-
-    private static void invokeNoArgs(Object instance, String name) {
-        try {
-            Method method = instance.getClass().getDeclaredMethod(name);
-            method.setAccessible(true);
-            method.invoke(instance);
+            method.invoke(instance, args);
         } catch (Exception ignored) {
         }
     }
@@ -766,13 +881,53 @@ public final class ManualRoleOverlay {
     }
 
     private static boolean invokeStaticBoolean(String className, String name, boolean fallback) {
-        Object value = invokeStatic(className, name, new Class<?>[0]);
-        return value instanceof Boolean result ? result : fallback;
+        Object result = invokeStatic(className, name, new Class<?>[0]);
+        return result instanceof Boolean value ? value : fallback;
     }
 
     private static int invokeStaticInt(String className, String name, int fallback) {
-        Object value = invokeStatic(className, name, new Class<?>[0]);
-        return value instanceof Number number ? number.intValue() : fallback;
+        Object result = invokeStatic(className, name, new Class<?>[0]);
+        return result instanceof Number value ? value.intValue() : fallback;
+    }
+
+    private static boolean invokeBoolean(Object instance, String name, double x, double y) {
+        try {
+            Method method = instance.getClass().getDeclaredMethod(name, double.class, double.class);
+            method.setAccessible(true);
+            return (boolean) method.invoke(instance, x, y);
+        } catch (Exception ignored) {
+            return false;
+        }
+    }
+
+    private static int invokeInt(Object instance, String name, int fallback) {
+        try {
+            Method method = instance.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            return ((Number) method.invoke(instance)).intValue();
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    private static float invokeFloat(Object instance, String name, float fallback) {
+        try {
+            Method method = instance.getClass().getDeclaredMethod(name);
+            method.setAccessible(true);
+            return ((Number) method.invoke(instance)).floatValue();
+        } catch (Exception ignored) {
+            return fallback;
+        }
+    }
+
+    private static int scaled(Object screen, int value) {
+        try {
+            Method method = screen.getClass().getDeclaredMethod("scaled", int.class);
+            method.setAccessible(true);
+            return ((Number) method.invoke(screen, value)).intValue();
+        } catch (Exception ignored) {
+            return value;
+        }
     }
 
     private static int readIntField(Object instance, String name, int fallback) {
@@ -794,125 +949,90 @@ public final class ManualRoleOverlay {
         }
     }
 
-    private static int invokeInt(Object instance, String name, int fallback) {
-        try {
-            Method method = instance.getClass().getDeclaredMethod(name);
-            method.setAccessible(true);
-            return ((Number)method.invoke(instance)).intValue();
-        } catch (Exception ignored) {
-            return fallback;
-        }
+    private static boolean inside(double x, double y, int rx, int ry, int rw, int rh) {
+        return x >= rx && x < rx + rw && y >= ry && y < ry + rh;
     }
 
-    private static float invokeFloat(Object instance, String name, float fallback) {
-        try {
-            Method method = instance.getClass().getDeclaredMethod(name);
-            method.setAccessible(true);
-            return ((Number)method.invoke(instance)).floatValue();
-        } catch (Exception ignored) {
-            return fallback;
-        }
+    private static int scaledStatic(float scale, int value) {
+        return Math.max(1, Math.round(scale * value));
     }
 
-    private static int scaled(Object screen, int value) {
-        try {
-            Method method = screen.getClass().getDeclaredMethod("scaled", int.class);
-            method.setAccessible(true);
-            return (int)method.invoke(screen, value);
-        } catch (Exception ignored) {
-            return value;
-        }
-    }
-
-    private static int staticInt(Object screen, String name, int fallback) {
-        try {
-            Field field = screen.getClass().getDeclaredField(name);
-            field.setAccessible(true);
-            return field.getInt(null);
-        } catch (Exception ignored) {
-            return fallback;
-        }
-    }
-
-    private static Layout layout(Object screen) {
+    private static RosterLayout rosterLayout(Object screen) {
         int right = invokeInt(screen, "right", 0);
         int top = invokeInt(screen, "top", 0);
-        float uiScale = Math.max(0.2F, invokeFloat(screen, "uiScale", 1.0F));
-        int panelWBase = staticInt(screen, "RIGHT_W", 350);
-        int panelW = scaled(screen, panelWBase);
+        float s = Math.max(0.2F, invokeFloat(screen, "uiScale", 1.0F));
+        int panelW = scaled(screen, 350);
+        int panelH = scaled(screen, 282);
 
-        int screenHeight = screen instanceof Screen minecraftScreen ? minecraftScreen.height : 720;
-        int availableBase = (int)((screenHeight - top - scaled(screen, 12)) / uiScale);
-        int panelHBase = Math.max(350, Math.min(478, availableBase));
-        int panelH = scaled(screen, panelHBase);
-
-        int countY = top + scaled(screen, 80);
-        int searchY = top + scaled(screen, 114);
-        int headerY = top + scaled(screen, 146);
-        int listY = top + scaled(screen, 167);
-
-        int aiYBase = Math.max(235, panelHBase - 139);
-        int visibleRows = Math.max(3, Math.min(MAX_VISIBLE_ROWS, (aiYBase - 171) / 22));
-        int rowH = scaled(screen, 22);
-        int listH = visibleRows * rowH;
-
-        int buttonW = scaled(screen, 27);
-        int buttonH = scaled(screen, 17);
-        int greenX = right + panelW - scaled(screen, 15) - buttonW;
-        int redX = greenX - scaled(screen, 35);
+        int countY = top + scaled(screen, 47);
+        int countButtonW = scaled(screen, 24);
+        int countButtonH = scaled(screen, 19);
+        int minusX = right + panelW - scaled(screen, 65);
+        int plusX = right + panelW - scaled(screen, 35);
+        int valueX = right + panelW - scaled(screen, 104);
 
         int searchX = right + scaled(screen, 12);
+        int searchY = top + scaled(screen, 80);
         int searchW = panelW - scaled(screen, 24);
-        int listX = right + scaled(screen, 14);
-        int listW = panelW - scaled(screen, 28);
+        int searchH = scaled(screen, 25);
 
-        int countButtonW = scaled(screen, 24);
-        int countButtonH = scaled(screen, 20);
-        int countMinusX = right + panelW - scaled(screen, 65);
-        int countPlusX = right + panelW - scaled(screen, 35);
-        int valueX = right + panelW - scaled(screen, 102);
+        int headerY = top + scaled(screen, 113);
+        int listX = right + scaled(screen, 14);
+        int listY = top + scaled(screen, 132);
+        int listW = panelW - scaled(screen, 28);
+        int rowH = scaled(screen, 21);
+        int listH = rowH * MAX_ROWS;
+
+        int buttonW = scaled(screen, 26);
+        int buttonH = scaled(screen, 17);
+        int greenX = right + panelW - scaled(screen, 14) - buttonW;
+        int redX = greenX - scaled(screen, 33);
 
         int aiX = right + scaled(screen, 12);
+        int aiY = top + scaled(screen, 244);
         int aiW = panelW - scaled(screen, 24);
-        int aiY = top + scaled(screen, aiYBase);
-        int aiH = scaled(screen, 46);
-        int saveY = top + scaled(screen, panelHBase - 86);
-        int clearY = top + scaled(screen, panelHBase - 48);
-        int actionW = panelW - scaled(screen, 24);
-        int actionH = scaled(screen, 29);
+        int aiH = scaled(screen, 33);
 
-        return new Layout(screen, right, top, panelW, panelH, uiScale,
-                countY, countButtonW, countButtonH, countMinusX, countPlusX, valueX,
-                searchX, searchY, searchW, scaled(screen, 25),
-                headerY, redX, greenX, buttonW, buttonH, listX, listY, listW, listH,
-                rowH, scaled(screen, 2), visibleRows,
-                right + panelW - scaled(screen, 102), right + panelW - scaled(screen, 62),
-                scaled(screen, 26), scaled(screen, 22),
-                aiX, aiY, aiW, aiH, saveY, clearY, actionW, actionH);
+        int upX = right + panelW - scaled(screen, 78);
+        int downX = right + panelW - scaled(screen, 44);
+        int counterX = right + panelW - scaled(screen, 123);
+
+        return new RosterLayout(screen, right, top, panelW, panelH, s,
+                countY, countButtonW, countButtonH, minusX, plusX, valueX,
+                searchX, searchY, searchW, searchH, headerY,
+                listX, listY, listW, listH, rowH, scaled(screen, 2),
+                redX, greenX, buttonW, buttonH,
+                aiX, aiY, aiW, aiH, upX, downX, scaled(screen, 25),
+                counterX);
     }
 
-    private static int scale(Object screen, int value) {
-        return scaled(screen, value);
-    }
+    private static final class RosterLayout {
+        final Object screen;
+        final int right, top, panelW, panelH;
+        final float uiScale;
+        final int countY, countButtonW, countButtonH, minusX, plusX, valueX;
+        final int searchX, searchY, searchW, searchH;
+        final int headerY, listX, listY, listW, listH, rowH, buttonOffsetY;
+        final int redX, greenX, roleW, roleH;
+        final int aiX, aiY, aiW, aiH, upX, downX, arrowW, counterX;
 
-    private static int scaleX(float scale, int value) {
-        return Math.max(2, Math.round(value * scale));
-    }
-
-    private static int scaleY(float scale, int value) {
-        return Math.max(2, Math.round(value * scale));
-    }
-
-    private record Layout(Object screen,
-                          int right, int top, int panelW, int panelH, float uiScale,
-                          int countY, int countButtonW, int countButtonH,
-                          int countMinusX, int countPlusX, int valueX,
-                          int searchX, int searchY, int searchW, int searchH,
-                          int headerY, int redX, int greenX, int roleW, int roleH,
-                          int listX, int listY, int listW, int listH,
-                          int rowH, int buttonOffsetY, int visibleRows,
-                          int upX, int downX, int arrowW, int arrowH,
-                          int aiX, int aiY, int aiW, int aiH,
-                          int saveY, int clearY, int actionW, int actionH) {
+        RosterLayout(Object screen, int right, int top, int panelW, int panelH, float uiScale,
+                     int countY, int countButtonW, int countButtonH, int minusX, int plusX, int valueX,
+                     int searchX, int searchY, int searchW, int searchH,
+                     int headerY, int listX, int listY, int listW, int listH, int rowH, int buttonOffsetY,
+                     int redX, int greenX, int roleW, int roleH,
+                     int aiX, int aiY, int aiW, int aiH, int upX, int downX, int arrowW, int counterX) {
+            this.screen = screen;
+            this.right = right; this.top = top; this.panelW = panelW; this.panelH = panelH;
+            this.uiScale = uiScale;
+            this.countY = countY; this.countButtonW = countButtonW; this.countButtonH = countButtonH;
+            this.minusX = minusX; this.plusX = plusX; this.valueX = valueX;
+            this.searchX = searchX; this.searchY = searchY; this.searchW = searchW; this.searchH = searchH;
+            this.headerY = headerY; this.listX = listX; this.listY = listY; this.listW = listW;
+            this.listH = listH; this.rowH = rowH; this.buttonOffsetY = buttonOffsetY;
+            this.redX = redX; this.greenX = greenX; this.roleW = roleW; this.roleH = roleH;
+            this.aiX = aiX; this.aiY = aiY; this.aiW = aiW; this.aiH = aiH;
+            this.upX = upX; this.downX = downX; this.arrowW = arrowW; this.counterX = counterX;
+        }
     }
 }

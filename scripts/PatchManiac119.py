@@ -91,7 +91,7 @@ with zipfile.ZipFile(BASE) as base_zip, zipfile.ZipFile(OUT) as out_zip:
 digest = hashlib.sha256(OUT.read_bytes()).hexdigest()
 pathlib.Path(str(OUT) + ".sha256").write_text(f"{digest}  {OUT.name}\n", encoding="utf-8")
 
-report = f"""MANIAC 1.0.119 — RESTORE TRANSPARENT LIQUID GLASS
+report = f"""MANIAC 1.0.119 — RESTORE TRANSPARENT LIQUID GLASS (BASE HASH REFRESH)
 Base: MANIAC 1.0.118
 SHA-256: {digest}
 

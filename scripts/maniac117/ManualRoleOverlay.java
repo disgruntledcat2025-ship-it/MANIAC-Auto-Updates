@@ -196,14 +196,14 @@ public final class ManualRoleOverlay {
             return;
         }
 
-        if (inside(mx, my, l.saveX, l.saveY, l.actionW, l.actionH)) {
+        if (inside(mx, my, l.right + scale(screen, 12), l.saveY, l.actionW, l.actionH)) {
             invokeNoArgs(screen, "saveAllSettings");
             saveRoleFile(mc);
             notify(mc, "Настройки и ручной состав сохранены.");
             event.setCanceled(true);
             return;
         }
-        if (inside(mx, my, l.clearX, l.clearY, l.actionW, l.actionH)) {
+        if (inside(mx, my, l.right + scale(screen, 12), l.clearY, l.actionW, l.actionH)) {
             if (isHost() && !isGameActive()) clearRoles(mc);
             event.setCanceled(true);
         }
@@ -323,7 +323,7 @@ public final class ManualRoleOverlay {
         drawText(mc, g, "ИГРОКИ СЕРВЕРА", l.listX,
                 l.headerY + scale(l.screen, 4), 0xFFE4EAED, l.uiScale * 0.78F);
         drawText(mc, g, countLabel,
-                l.headerRightX - Math.round(mc.font.width(countLabel) * l.uiScale * 0.7F),
+                (l.upX - scale(l.screen, 9)) - Math.round(mc.font.width(countLabel) * l.uiScale * 0.7F),
                 l.headerY + scale(l.screen, 4), 0xFF9EABB2, l.uiScale * 0.7F);
 
         drawText(mc, g, "▲", l.upX + scale(l.screen, 5),
@@ -441,7 +441,7 @@ public final class ManualRoleOverlay {
                                          int mouseX, int mouseY, int color) {
         boolean hover = inside(mouseX, mouseY, x, y, w, h);
         drawCard(g, x, y, w, h, hover ? color + 0x06000000 : color);
-        drawText(mc, g, text, x + scale(Minecraft.getInstance(), 0) + 10,
+        drawText(mc, g, text, x + 10,
                 y + Math.max(2, (h - 9) / 2), 0xFFE8EEF0, 0.8F);
     }
 

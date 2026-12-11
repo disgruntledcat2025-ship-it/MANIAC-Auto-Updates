@@ -1,1 +1,1 @@
-Build and publish MANIAC Updater 1.0.11 with standard .minecraft path support and a strict two-mod allowlist.
+Rebuild MANIAC Updater v1.0.11 in place: disable automatic self-download on startup, begin mod update immediately, keep self-update manual, and compress the self-contained EXE.

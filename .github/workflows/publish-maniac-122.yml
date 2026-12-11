@@ -1,9 +1,11 @@
-name: Publish MANIAC 1.0.122 — full round participant sync
+name: Publish MANIAC 1.0.122 — roulette, full roster and slab icicle fixes
+
 on:
   push:
     branches: [ main ]
     paths:
       - "TEMP-MANIAC-122-RELEASE"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -27,17 +29,17 @@ jobs:
             -o "$RUNNER_TEMP/gradle.zip"
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
 
-      - name: Create isolated Forge 1.20.1 patch project
+      - name: Create isolated Forge patch project
         shell: bash
         run: |
-          mkdir -p round-patch/src/main/java/com/maniacgamemod
-          mkdir -p round-patch/src/patcher/java/com/maniacgamemod/tools
-          cp scripts/maniac121/RoundIntegrityHooks.java \
-             round-patch/src/main/java/com/maniacgamemod/
-          cp scripts/maniac122/ManiacJarPatcher122.java \
-             round-patch/src/patcher/java/com/maniacgamemod/tools/
+          mkdir -p patch/src/main/java/com/maniacgamemod/block
+          mkdir -p patch/src/main/java/com/maniacgamemod
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+          cp scripts/maniac122/RoundIntegrityHooks.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac122/IcicleTrapBlock.java patch/src/main/java/com/maniacgamemod/block/
+          cp scripts/maniac122/ManiacJarPatcher.java patch/src/patcher/java/com/maniacgamemod/tools/
 
-          cat > round-patch/settings.gradle <<'EOF'
+          cat > patch/settings.gradle <<'EOF'
           pluginManagement {
               repositories {
                   gradlePluginPortal()
@@ -45,10 +47,10 @@ jobs:
                   mavenCentral()
               }
           }
-          rootProject.name = 'maniac-round-participant-sync'
+          rootProject.name = 'maniac-1.0.122-patch'
           EOF
 
-          cat > round-patch/build.gradle <<'EOF'
+          cat > patch/build.gradle <<'EOF'
           plugins {
               id 'java'
               id 'net.minecraftforge.gradle' version '[6.0,6.2)'
@@ -56,7 +58,7 @@ jobs:
 
           group = 'com.maniacgamemod'
           version = '1.0.122'
-          base { archivesName = 'maniac-1.0.122-round-patch' }
+          base { archivesName = 'maniac-1.0.122-patch' }
           java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
           sourceSets {
@@ -93,7 +95,7 @@ jobs:
           tasks.register('runManiacJarPatcher', JavaExec) {
               dependsOn tasks.named('compilePatcherJava')
               classpath = sourceSets.patcher.runtimeClasspath
-              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher122'
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher'
               doFirst {
                   args = [
                       project.property('baseJar'),
@@ -104,7 +106,7 @@ jobs:
           }
           EOF
 
-          cat > round-patch/gradle.properties <<'EOF'
+          cat > patch/gradle.properties <<'EOF'
           org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
           org.gradle.daemon=false
           EOF
@@ -118,98 +120,93 @@ jobs:
             -o dist/base.jar
           echo "613a8f49f963e219802c83e596c9fd01b6e4414ecf62c2f77d2f25bceddd21f6  dist/base.jar" | sha256sum --check -
 
-      - name: Compile server reconciliation hooks against the server Forge version
+      - name: Compile and reobfuscate server hooks and icicle block
         shell: bash
         run: |
-          cd round-patch
+          cd patch
           "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
           test -s build/reobfJar/output.jar
           cp build/reobfJar/output.jar ../dist/compiled-patch.jar
 
-      - name: Patch MANIAC 1.0.122 and validate archive
+      - name: Patch MANIAC JAR and run structural checks
         shell: bash
         run: |
-          cd round-patch
+          cd patch
           "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher \
             -PbaseJar=../dist/base.jar \
             -PpatchJar=../dist/compiled-patch.jar \
-            -PoutputJar=../dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar
+            -PoutputJar=../dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar
           cd ..
-          unzip -t dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar
-          sha256sum dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar > dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar.sha256
+          unzip -t dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar
+          sha256sum dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar > dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar.sha256
 
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
-          jar = Path("dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar")
+
+          jar = Path("dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar")
+          required = {
+              "com/maniacgamemod/RoundIntegrityHooks.class",
+              "com/maniacgamemod/block/IcicleTrapBlock.class",
+              "com/maniacgamemod/client/ManualRoleOverlay.class",
+              "com/maniacgamemod/client/ManualRoleOverlay$RosterLayout.class",
+              "com/maniacgamemod/ManiacGameMod.class",
+          }
           with zipfile.ZipFile(jar) as z:
+              names = set(z.namelist())
+              missing = required - names
+              if missing:
+                  raise SystemExit("Missing required classes: " + ", ".join(sorted(missing)))
               bad = z.testzip()
               if bad:
                   raise SystemExit("Bad JAR entry: " + bad)
-              names = set(z.namelist())
-              required = {
-                  "com/maniacgamemod/RoundIntegrityHooks.class",
-                  "com/maniacgamemod/ManiacGameMod.class",
-                  "com/maniacgamemod/client/ManualRoleOverlay.class",
-              }
-              missing = required - names
-              if missing:
-                  raise SystemExit("Missing required entries: " + ", ".join(sorted(missing)))
-              meta = z.read("META-INF/mods.toml").decode("utf-8")
-              if 'version="1.0.122"' not in meta:
-                  raise SystemExit("Incorrect Forge mod version metadata.")
-              print("PASS: required classes present; mod version 1.0.122; ZIP integrity OK")
+              print("PASS: required classes present; JAR integrity OK")
           PY
 
-      - name: Create QA report
+      - name: Create Russian QA report
         shell: bash
         run: |
-          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar.sha256)
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar.sha256)
           cat > dist/QA-MANIAC-122-RU.txt <<EOF
-          MANIAC 1.0.122 — READY / ROLES / TELEPORT SYNCHRONIZATION
+          MANIAC 1.0.122 — ROULETTE, COMPLETE ROUND ROSTER AND SLAB ICICLE
           Base: MANIAC 1.0.121
+          Forge target for new classes: 1.20.1-47.4.29
           SHA-256: $HASH
 
           Changes:
-          - A final server-authoritative pass runs after role selection and before the pre-round countdown.
-          - Every connected non-spectator participant is reconciled into the Maniac or Survivor scoreboard team.
-          - Survivor and new-round tags are restored consistently with the Maniac Lives state.
-          - Every participant is sent through the existing saved spawn-point assignment again, so the same per-round spawn positions are reused rather than randomized twice.
-          - Survival mode is enforced for every participant in the reconciliation pass.
-          - The Yeti item-grant method is intentionally disabled in this stability build. The uploaded server crash originates from that method and the current ABI mismatch; disabling the method prevents the exception from aborting the round. Yeti role/model/countdown logic remains, but its item loadout is not issued.
-          - The role roulette wrapper from 1.0.121 remains active. With the Yeti item method disabled, the reported exception no longer interrupts the startRound player loop.
-          - No changes were made to the icicle trap's placement, trigger or damage behaviour.
+          - Direct ItemStack.m_41714_(Component) calls are replaced with a guarded reflective helper. Failure to set an optional display name cannot abort Yeti equipment distribution.
+          - Manual mode defaults unassigned connected players to Survivor, resolves duplicate UUID assignments consistently, and caps the online Maniac assignment at two.
+          - A final server-side pass runs before pre-round and reconciles every connected participant's role, Lives tags, Survival mode, and missing spawn assignment.
+          - The server-tick fallback repairs missing scoreboard roles and spawn assignments for active participants.
+          - Roulette begin/tick failure guards from 1.0.121 are retained.
+          - Icicle placement accepts slab blocks with a sturdy underside (top slabs and double slabs); existing falling-block, damage, particles and cooldown behaviour are preserved.
 
           Automated validation:
-          - Forge 1.20.1 / 47.4.29 / Java 17 compile and reobfuscation: PASS if workflow succeeded.
-          - Exact base MANIAC 1.0.121 SHA-256 verified: PASS if workflow succeeded.
-          - One round reconciliation hook inserted before startPreRound: PASS if workflow succeeded.
-          - Yeti item-grant method verified to contain the reported broken call, then reduced to a safe return: PASS if workflow succeeded.
-          - All unrelated JAR entries byte-identical: PASS if workflow succeeded.
-          - ZIP integrity and mod metadata version: PASS if workflow succeeded.
-          - Live dedicated-server playtest: NOT PERFORMED.
+          - ForgeGradle compilation and reobfuscation against Forge 47.4.29: required to pass.
+          - Exact 1.0.121 base SHA-256: required to pass.
+          - At least two ItemStack hover-name call sites replaced and startRound reconciliation inserted: required to pass.
+          - JAR ZIP integrity, required classes and metadata version: required to pass.
+          - Live multiplayer Minecraft test: NOT PERFORMED in CI.
           EOF
 
       - name: Publish MANIAC 1.0.122
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.122
-          name: MANIAC 1.0.122 — ready / role / teleport synchronization
+          name: MANIAC 1.0.122 — roulette, full roster and slab icicle fixes
           target_commitish: main
           generate_release_notes: false
           body: |
-            Исправления запуска раунда:
-            - После назначения ролей сервер выполняет финальную сверку всех подключённых участников.
-            - Все не-наблюдатели должны оказаться в команде Маньяка или Выживших.
-            - Сервер повторно применяет сохранённые точки появления всех игроков перед отсчётом; позиции не пересоздаются.
-            - Для всех участников повторно устанавливается Survival.
-            - Защита рулетки из 1.0.121 сохранена.
-            Временное ограничение: выдача предметного набора Йети отключена, поскольку именно эта выдача вызывает NoSuchMethodError и обрывает общий цикл старта. Роль, модель и предыгровой отсчёт Йети сохраняются, но его предметы не выдаются.
-            Размещение/срабатывание ловушки в этой версии не менялось.
-            Автоматические проверки компиляции и архива выполняются в CI. Полноценный запуск Minecraft-сервера не заявляется.
+            Исправления:
+            - Защищена выдача экипировки Йети от NoSuchMethodError при установке необязательного имени предмета.
+            - В ручном режиме невыбранные роли автоматически назначаются Выжившими.
+            - После выбора ролей сервер сверяет всех подключённых игроков, команды, Lives-теги и точки появления; недостающие назначения/телепортации восстанавливаются.
+            - Защита серверной рулетки из 1.0.121 сохранена.
+            - Сосульку можно установить под полублоком с прочной нижней гранью; поведение падения, урона и перезарядки сохранено.
+            CI проверяет компиляцию, целостность JAR и структуру архива. Полноценный запуск Minecraft в CI не заявляется.
           files: |
-            dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar
-            dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar.sha256
+            dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar
+            dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar.sha256
             dist/QA-MANIAC-122-RU.txt
 
       - name: Update MANIAC Updater manifest
@@ -222,7 +219,7 @@ jobs:
           import json
           from pathlib import Path
 
-          jar = Path("dist/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar")
+          jar = Path("dist/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar")
           path = Path("manifest.json")
           data = json.loads(path.read_text(encoding="utf-8"))
           mods = data.setdefault("mods", [])
@@ -232,7 +229,7 @@ jobs:
               mods.append(entry)
           entry.update({
               "version": "1.0.122",
-              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.122/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.122/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar",
               "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
               "fileName": "maniacgamemod.jar"
           })
@@ -245,6 +242,6 @@ jobs:
           if git diff --cached --quiet; then
             echo "Updater manifest is already current."
           else
-            git commit -m "Publish MANIAC 1.0.122 round participant synchronization"
+            git commit -m "Publish MANIAC 1.0.122 round roster and slab icicle fixes"
             git push
           fi

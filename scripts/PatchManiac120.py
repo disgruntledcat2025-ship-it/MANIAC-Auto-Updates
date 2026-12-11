@@ -96,7 +96,7 @@ with zipfile.ZipFile(BASE) as base_zip, zipfile.ZipFile(OUT) as out_zip:
 digest = hashlib.sha256(OUT.read_bytes()).hexdigest()
 pathlib.Path(str(OUT) + ".sha256").write_text(f"{digest}  {OUT.name}\n", encoding="utf-8")
 
-report = f"""MANIAC 1.0.120 — REMOVE DUPLICATE PLAYERS PAGE LAYER
+report = f"""MANIAC 1.0.120 — REMOVE DUPLICATE PLAYERS PAGE LAYER (SINGLE-PASS RENDER)
 Base: MANIAC 1.0.119
 SHA-256: {digest}
 

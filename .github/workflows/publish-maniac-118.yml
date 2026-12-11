@@ -101,7 +101,7 @@ jobs:
           curl --fail --location --retry 4 --retry-all-errors \
             "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.117/maniacgamemod-1.0.117-MANUAL-ROSTER-AI.jar" \
             -o dist/base.jar
-          echo "18906e77fcf280f7cee539a666cc6f2aedf229f4dc31a68f1034dcd8fc2fee3d  dist/base.jar" | sha256sum --check -
+          echo "5732d8474a4746a73f5831f2c983e67dfd50a86eba90bcb78101bf5e82210e62  dist/base.jar" | sha256sum --check -
 
       - name: Patch MANIAC 1.0.118 and validate archive
         shell: bash

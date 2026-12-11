@@ -186,12 +186,12 @@ public final class ManualRoleOverlay {
             return;
         }
 
-        if (inside(mx, my, l.upX, l.headerY, l.arrowW, l.arrowH)) {
+        if (inside(mx, my, l.upX, l.headerY, l.arrowW, scaled(screen, 22))) {
             scrollOffset = Math.max(0, scrollOffset - MAX_ROWS);
             event.setCanceled(true);
             return;
         }
-        if (inside(mx, my, l.downX, l.headerY, l.arrowW, l.arrowH)) {
+        if (inside(mx, my, l.downX, l.headerY, l.arrowW, scaled(screen, 22))) {
             scrollOffset = Math.min(maxScroll(mc), scrollOffset + MAX_ROWS);
             event.setCanceled(true);
             return;

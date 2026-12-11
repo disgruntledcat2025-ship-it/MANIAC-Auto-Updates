@@ -38,7 +38,7 @@ jobs:
         run: |
           : > dist/yeti110_bundle.tar.gz.b64
           for part in scripts/yeti110_bundle_chunks/part_*.b64; do
-            tr -d '\\r\\n' < "$part" >> dist/yeti110_bundle.tar.gz.b64
+            tr -d '\r\n' < "$part" >> dist/yeti110_bundle.tar.gz.b64
           done
           test "$(wc -c < dist/yeti110_bundle.tar.gz.b64)" -eq 16616
           base64 --decode dist/yeti110_bundle.tar.gz.b64 > dist/yeti110_bundle.tar.gz

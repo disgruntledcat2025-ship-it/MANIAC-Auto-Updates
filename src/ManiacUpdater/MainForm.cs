@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
@@ -15,7 +16,7 @@ public sealed class MainForm : Form
     private readonly TextBox output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 650, Height = 210 };
     private readonly Button updateButton = new() { Text = "Обновить MANIAC + Maniac Lives", AutoSize = true };
     private readonly Button logButton = new() { Text = "Проверить логи", AutoSize = true };
-    private readonly Button launchButton = new() { Text = "Открыть TLauncher", AutoSize = true };
+    private readonly Button launchButton = new() { Text = "Открыть лаунчер", AutoSize = true };
     private readonly Button checkAppUpdateButton = new() { Text = "Проверить обновления программы", AutoSize = true };
     private readonly Button installAppUpdateButton = new() { Text = "Обновить программу", AutoSize = true, Enabled = false };
     private readonly Button startPostUpdateTestButton = new() { Text = "Начать проверку", AutoSize = true, Visible = false };
@@ -33,11 +34,11 @@ public sealed class MainForm : Form
 
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9 };
         Controls.Add(layout);
-        layout.Controls.Add(new Label { Text = "Папка mods выбранной тестовой сборки TLauncher:", AutoSize = true });
+        layout.Controls.Add(new Label { Text = "Папка mods Minecraft (обычный лаунчер или TLauncher):", AutoSize = true });
         layout.Controls.Add(PathRow(modsBox, "Выбрать…", SelectMods));
         layout.Controls.Add(new Label { Text = "Папка игры (Game Directory) — для чтения логов:", AutoSize = true, Padding = new Padding(0, 10, 0, 0) });
         layout.Controls.Add(PathRow(gameBox, "Выбрать…", SelectGame));
-        layout.Controls.Add(new Label { Text = "TLauncher.exe (необязательно):", AutoSize = true, Padding = new Padding(0, 10, 0, 0) });
+        layout.Controls.Add(new Label { Text = "Лаунчер Minecraft.exe (необязательно):", AutoSize = true, Padding = new Padding(0, 10, 0, 0) });
         layout.Controls.Add(PathRow(launcherBox, "Выбрать…", SelectLauncher));
         var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
         buttons.Controls.Add(updateButton); buttons.Controls.Add(logButton); buttons.Controls.Add(launchButton);
@@ -74,7 +75,7 @@ public sealed class MainForm : Form
             // UpdateMod validates the dedicated folder, HTTPS URL and SHA-256, and backs up the exact target JAR.
             if (Directory.Exists(modsBox.Text))
             {
-                Write("Автоматическая проверка MANIAC для сохранённого тестового профиля…");
+                Write("Проверяю только MANIAC и Maniac Lives в выбранной папке mods…");
                 await UpdateMod();
             }
         };
@@ -193,7 +194,7 @@ public sealed class MainForm : Form
 
     private void SelectMods()
     {
-        using var d = new FolderBrowserDialog { Description = "Выбери папку mods именно тестовой сборки MANIAC" };
+        using var d = new FolderBrowserDialog { Description = "Выбери папку mods нужной установки Minecraft (обычно .minecraft\\mods)" };
         if (d.ShowDialog() == DialogResult.OK)
         {
             modsBox.Text = d.SelectedPath;
@@ -221,33 +222,66 @@ public sealed class MainForm : Form
     }
     private void SelectGame()
     {
-        using var d = new FolderBrowserDialog { Description = "Выбери корневую папку тестовой игры (там должна быть папка logs)" };
+        using var d = new FolderBrowserDialog { Description = "Выбери корневую папку Minecraft (там находятся mods и logs)" };
         if (d.ShowDialog() == DialogResult.OK) { gameBox.Text = d.SelectedPath; SaveSettings(); }
     }
     private void SelectLauncher()
     {
-        using var d = new OpenFileDialog { Filter = "TLauncher|TLauncher.exe|Программы|*.exe" };
+        using var d = new OpenFileDialog { Filter = "Программы (*.exe)|*.exe|Все файлы (*.*)|*.*" };
         if (d.ShowDialog() == DialogResult.OK) { launcherBox.Text = d.FileName; SaveSettings(); }
     }
 
-    private string SettingsPath => Path.Combine(AppContext.BaseDirectory, "settings.json");
+    private string SettingsDirectory =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MANIAC Updater");
+
+    private string SettingsPath => Path.Combine(SettingsDirectory, "settings.json");
+
     private void LoadSettings()
     {
         try
         {
-            if (!File.Exists(SettingsPath)) return;
-            var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath));
-            if (s is null) return;
-            modsBox.Text = s.ModsDirectory ?? "";
-            gameBox.Text = s.GameDirectory ?? "";
-            launcherBox.Text = s.LauncherPath ?? "";
-            NormalizeGameDirectoryFromMods();
+            if (File.Exists(SettingsPath))
+            {
+                var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath));
+                if (s is not null)
+                {
+                    modsBox.Text = s.ModsDirectory ?? "";
+                    gameBox.Text = s.GameDirectory ?? "";
+                    launcherBox.Text = s.LauncherPath ?? "";
+                    NormalizeGameDirectoryFromMods();
+                    return;
+                }
+            }
+
+            // Each Windows user gets independent settings. When the EXE is shared with
+            // friends, never reuse a settings.json copied beside the executable.
+            var defaultGame = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+                ".minecraft");
+            if (Directory.Exists(defaultGame))
+            {
+                gameBox.Text = defaultGame;
+                modsBox.Text = Path.Combine(defaultGame, "mods");
+                Write("Найдена стандартная папка Minecraft: " + defaultGame);
+            }
         }
-        catch { }
+        catch (Exception ex)
+        {
+            Write("Не удалось прочитать настройки: " + ex.Message);
+        }
     }
+
     private void SaveSettings()
     {
-        try { File.WriteAllText(SettingsPath, JsonSerializer.Serialize(new Settings(modsBox.Text, gameBox.Text, launcherBox.Text), new JsonSerializerOptions { WriteIndented = true })); }
+        try
+        {
+            Directory.CreateDirectory(SettingsDirectory);
+            File.WriteAllText(
+                SettingsPath,
+                JsonSerializer.Serialize(
+                    new Settings(modsBox.Text, gameBox.Text, launcherBox.Text),
+                    new JsonSerializerOptions { WriteIndented = true }));
+        }
         catch (Exception ex) { Write("Не удалось сохранить настройки: " + ex.Message); }
     }
 
@@ -259,11 +293,64 @@ public sealed class MainForm : Form
                fullCandidate.StartsWith(fullParent + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
     }
 
-    private void EnsureNotNormalMinecraft(string path, string description)
+    private static string ExpectedModId(string name) =>
+        name.Trim().ToUpperInvariant() switch
+        {
+            "MANIAC" => "maniacgamemod",
+            "MANIAC LIVES" => "maniaclives",
+            _ => throw new InvalidOperationException(
+                $"Мод «{name}» не входит в разрешённый список. Updater изменяет только MANIAC и Maniac Lives.")
+        };
+
+    private static HashSet<string> ReadForgeModIds(string jarPath)
     {
-        var normal = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".minecraft");
-        if (IsInside(path, normal))
-            throw new InvalidOperationException($"{description} указывает на обычную папку .minecraft. Выбери отдельную папку профиля MANIAC TEST — обычная игра защищена от изменений.");
+        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        try
+        {
+            using var archive = ZipFile.OpenRead(jarPath);
+            var entry = archive.GetEntry("META-INF/mods.toml") ??
+                        archive.Entries.FirstOrDefault(e =>
+                            string.Equals(e.FullName, "META-INF/mods.toml", StringComparison.OrdinalIgnoreCase));
+            if (entry is null) return ids;
+
+            using var reader = new StreamReader(entry.Open());
+            var text = reader.ReadToEnd();
+            foreach (var line in text.Split('\n'))
+            {
+                var trimmed = line.Trim();
+                if (!trimmed.StartsWith("modId", StringComparison.OrdinalIgnoreCase)) continue;
+                var equals = trimmed.IndexOf('=');
+                if (equals < 0) continue;
+
+                var value = trimmed[(equals + 1)..].Trim();
+                var firstQuote = value.IndexOf('"');
+                var lastQuote = firstQuote >= 0 ? value.IndexOf('"', firstQuote + 1) : -1;
+                if (firstQuote >= 0 && lastQuote > firstQuote)
+                {
+                    var id = value[(firstQuote + 1)..lastQuote].Trim();
+                    if (!string.IsNullOrWhiteSpace(id)) ids.Add(id);
+                }
+            }
+        }
+        catch
+        {
+            // An unreadable or non-Forge JAR is never treated as one of our mods.
+        }
+
+        return ids;
+    }
+
+    private static string? FindExistingManagedJar(string modsRoot, string modId)
+    {
+        var matches = Directory.EnumerateFiles(modsRoot, "*.jar", SearchOption.TopDirectoryOnly)
+            .Where(path => ReadForgeModIds(path).Contains(modId))
+            .ToArray();
+
+        if (matches.Length > 1)
+            throw new InvalidOperationException(
+                $"В папке mods найдено несколько JAR-файлов мода {modId}. Ничего не менял, чтобы случайно не удалить или не заменить не ту версию.");
+
+        return matches.SingleOrDefault();
     }
 
     private async Task UpdateMod()
@@ -271,18 +358,25 @@ public sealed class MainForm : Form
         var plans = new List<ModInstallPlan>();
         var installed = new List<ModInstallPlan>();
         var temporaryFiles = new List<string>();
-        if (!Directory.Exists(modsBox.Text))
+        var temporaryDirectory = Path.Combine(Path.GetTempPath(), "MANIAC-ModUpdate-" + Guid.NewGuid().ToString("N"));
+
+        if (string.IsNullOrWhiteSpace(modsBox.Text) || !Directory.Exists(modsBox.Text))
         {
-            MessageBox.Show("Сначала выбери папку mods тестовой сборки TLauncher.", "Не выбрана папка");
+            MessageBox.Show(
+                "Папка mods не найдена. Запусти Minecraft Forge один раз или выбери папку mods вручную.",
+                "Не выбрана папка mods");
             return;
         }
 
         updateButton.Enabled = false;
         try
         {
-            EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
-            status.Text = "Получаю список модов из GitHub…";
-            // Bypass intermediary caches so the updater never validates an older manifest.
+            var modsRoot = Path.GetFullPath(modsBox.Text);
+            if (!string.Equals(Path.GetFileName(modsRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
+                    "mods", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Нужно выбрать именно папку mods, а не корневую папку Minecraft.");
+
+            status.Text = "Получаю список разрешённых модов…";
             using var request = new HttpRequestMessage(HttpMethod.Get,
                 ManifestUrl + "?cache=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
@@ -296,8 +390,6 @@ public sealed class MainForm : Form
             using var manifestDocument = JsonDocument.Parse(manifestJson.TrimStart('\uFEFF'));
             var root = manifestDocument.RootElement;
 
-            // Parse property names explicitly (case-insensitive) and accept both the
-            // current mods[] format and the legacy single-mod root format.
             static string ReadString(JsonElement element, string name, string fallback = "")
             {
                 foreach (var property in element.EnumerateObject())
@@ -339,28 +431,39 @@ public sealed class MainForm : Form
                     Version = ReadString(root, "version"),
                     JarUrl = ReadString(root, "jarUrl"),
                     Sha256 = ReadString(root, "sha256"),
-                    FileName = ReadString(root, "fileName", "MANIAC.jar")
+                    FileName = ReadString(root, "fileName", "maniacgamemod.jar")
                 });
 
             if (entries.Count == 0)
-                throw new Exception("manifest.json прочитан, но в нём нет ни одной записи мода.");
-            if (entries.Count is < 1 or > 10)
-                throw new Exception("В списке должно быть от 1 до 10 модов.");
+                throw new InvalidOperationException("manifest.json не содержит разрешённых модов.");
+            if (entries.Count > 2)
+                throw new InvalidOperationException("В манифесте может быть не больше двух модов: MANIAC и Maniac Lives.");
 
-            var modsRoot = Path.GetFullPath(modsBox.Text);
+            var seenModIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var uniqueTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            Directory.CreateDirectory(temporaryDirectory);
+
             foreach (var mod in entries)
             {
                 ValidateModEntry(mod);
-                var target = Path.GetFullPath(Path.Combine(modsRoot, mod.FileName));
+                var modId = ExpectedModId(mod.Name);
+                if (!seenModIds.Add(modId))
+                    throw new InvalidOperationException($"Мод {mod.Name} указан в манифесте больше одного раза.");
+
+                var existingTarget = FindExistingManagedJar(modsRoot, modId);
+                var target = existingTarget ?? Path.GetFullPath(Path.Combine(modsRoot, mod.FileName));
                 if (!IsInside(target, modsRoot) ||
                     !string.Equals(Path.GetDirectoryName(target), modsRoot, StringComparison.OrdinalIgnoreCase))
-                    throw new Exception($"Недопустимый путь файла для мода {mod.Name}.");
+                    throw new InvalidOperationException($"Недопустимый путь файла для мода {mod.Name}.");
                 if (!uniqueTargets.Add(target))
-                    throw new Exception($"В манифесте повторяется имя файла: {mod.FileName}.");
+                    throw new InvalidOperationException($"Повторяется целевой файл: {Path.GetFileName(target)}.");
 
                 if (File.Exists(target))
                 {
+                    var existingIds = ReadForgeModIds(target);
+                    if (!existingIds.Contains(modId))
+                        throw new InvalidOperationException(
+                            $"Файл {Path.GetFileName(target)} уже существует, но внутри нет modId={modId}. Я не буду его перезаписывать.");
                     await using var installedStream = File.OpenRead(target);
                     var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
                     if (string.Equals(installedHash, mod.Sha256, StringComparison.OrdinalIgnoreCase))
@@ -370,9 +473,8 @@ public sealed class MainForm : Form
                     }
                 }
 
-                var temp = target + ".download";
+                var temp = Path.Combine(temporaryDirectory, mod.FileName + ".download");
                 temporaryFiles.Add(temp);
-                if (File.Exists(temp)) File.Delete(temp);
                 status.Text = $"Скачиваю {mod.Name} {mod.Version}…";
                 await using (var input = await Http.GetStreamAsync(mod.JarUrl))
                 await using (var file = File.Create(temp))
@@ -383,36 +485,39 @@ public sealed class MainForm : Form
                     var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
                     if (!CryptographicOperations.FixedTimeEquals(
                         Convert.FromHexString(actualHash), Convert.FromHexString(mod.Sha256)))
-                    {
-                        File.Delete(temp);
-                        throw new Exception($"SHA-256 для {mod.Name} не совпал. Ни один мод ещё не заменён.");
-                    }
+                        throw new InvalidOperationException($"SHA-256 для {mod.Name} не совпал. Ни один мод не заменён.");
                 }
+
+                if (!ReadForgeModIds(temp).Contains(modId))
+                    throw new InvalidOperationException(
+                        $"Скачанный файл не содержит ожидаемый Forge modId={modId}. Ничего не устанавливал.");
+
                 plans.Add(new ModInstallPlan(mod, target, temp));
             }
 
             if (plans.Count == 0)
             {
-                status.Text = "Оба мода уже актуальны.";
-                Write("Все моды из манифеста уже установлены. Никаких файлов не менял.");
+                status.Text = "Оба разрешённых мода уже актуальны.";
+                Write("Все моды из манифеста уже установлены. Папка mods не изменялась.");
                 return;
             }
 
-            var backupDir = Path.Combine(modsRoot, "maniac-backups");
-            Directory.CreateDirectory(backupDir);
+            var backupRoot = Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "MANIAC Updater",
+                "backups",
+                DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
+            Directory.CreateDirectory(backupRoot);
 
-            // Back up every old file before replacing either mod.
+            // Keep backups outside .minecraft/mods so that the mods directory receives
+            // only the intended MANIAC / Maniac Lives JAR replacements.
             foreach (var plan in plans)
             {
                 if (!File.Exists(plan.Target)) continue;
-                plan.Backup = Path.Combine(backupDir,
-                    Path.GetFileNameWithoutExtension(plan.Target) + "-" +
-                    DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + Path.GetExtension(plan.Target));
+                plan.Backup = Path.Combine(backupRoot, Path.GetFileName(plan.Target));
                 File.Copy(plan.Target, plan.Backup, false);
             }
 
-            // Install only after all downloads and hashes have passed. If one replacement
-            // fails, restore every file already replaced in this update batch.
             try
             {
                 foreach (var plan in plans)
@@ -437,7 +542,7 @@ public sealed class MainForm : Form
             status.Text = $"Обновлено модов: {installed.Count}.";
             foreach (var plan in installed)
                 Write($"Установлен {plan.Mod.Name} {plan.Mod.Version}. Резервная копия: {(plan.Backup ?? "не требовалась")}.");
-            Write("Пакетное обновление завершено: все файлы проверены по SHA-256 до начала замены.");
+            Write("Готово. Проверены SHA-256 и Forge modId. Остальные моды и файлы Minecraft не менялись.");
         }
         catch (Exception ex)
         {
@@ -451,37 +556,54 @@ public sealed class MainForm : Form
             {
                 try { if (File.Exists(temp)) File.Delete(temp); } catch { }
             }
+            try { if (Directory.Exists(temporaryDirectory)) Directory.Delete(temporaryDirectory, true); } catch { }
             updateButton.Enabled = true;
         }
     }
 
     private static void ValidateModEntry(ModManifest mod)
     {
-        if (string.IsNullOrWhiteSpace(mod.Name) || string.IsNullOrWhiteSpace(mod.Version) ||
-            string.IsNullOrWhiteSpace(mod.JarUrl) || string.IsNullOrWhiteSpace(mod.Sha256) ||
+        var modId = ExpectedModId(mod.Name);
+        var canonicalFileName = modId switch
+        {
+            "maniacgamemod" => "maniacgamemod.jar",
+            "maniaclives" => "maniaclives.jar",
+            _ => throw new InvalidOperationException("Неизвестный разрешённый modId.")
+        };
+
+        if (string.IsNullOrWhiteSpace(mod.Version) ||
+            string.IsNullOrWhiteSpace(mod.JarUrl) ||
+            string.IsNullOrWhiteSpace(mod.Sha256) ||
             string.IsNullOrWhiteSpace(mod.FileName))
-            throw new Exception("В записи мода должны быть заполнены name, version, jarUrl, sha256 и fileName.");
-        if (!Uri.TryCreate(mod.JarUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-            throw new Exception($"Ссылка для {mod.Name} должна использовать HTTPS.");
+            throw new InvalidOperationException("В записи мода должны быть заполнены version, jarUrl, sha256 и fileName.");
+
+        if (!Uri.TryCreate(mod.JarUrl, UriKind.Absolute, out var uri) ||
+            uri.Scheme != Uri.UriSchemeHttps ||
+            !string.Equals(uri.Host, "github.com", StringComparison.OrdinalIgnoreCase) ||
+            !uri.AbsolutePath.StartsWith(
+                "/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/",
+                StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException($"Ссылка для {mod.Name} должна вести на официальный GitHub Releases репозитория MANIAC.");
+
         if (mod.Sha256.Length != 64 || !mod.Sha256.All(Uri.IsHexDigit))
-            throw new Exception($"SHA-256 для {mod.Name} должен содержать 64 шестнадцатеричных символа.");
-        if (!string.Equals(Path.GetFileName(mod.FileName), mod.FileName, StringComparison.Ordinal) ||
+            throw new InvalidOperationException($"SHA-256 для {mod.Name} должен содержать 64 шестнадцатеричных символа.");
+
+        var expectedPrefix = modId + "-";
+        var permittedFileName =
+            string.Equals(mod.FileName, canonicalFileName, StringComparison.OrdinalIgnoreCase) ||
+            mod.FileName.StartsWith(expectedPrefix, StringComparison.OrdinalIgnoreCase);
+        if (!permittedFileName ||
+            !string.Equals(Path.GetFileName(mod.FileName), mod.FileName, StringComparison.Ordinal) ||
             !mod.FileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
-            throw new Exception($"Для {mod.Name} указано недопустимое имя JAR-файла.");
+            throw new InvalidOperationException(
+                $"Для {mod.Name} разрешён только файл {canonicalFileName} или его версионное имя.");
     }
 
     private void CheckLogs()
     {
-        try
-        {
-            EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
-            EnsureNotNormalMinecraft(gameBox.Text, "Папка игры");
-        }
-        catch (Exception ex) { Write(ex.Message); return; }
-
         if (string.IsNullOrWhiteSpace(modsBox.Text) || !Directory.Exists(modsBox.Text))
         {
-            Write("Сначала выбери существующую папку mods тестовой сборки.");
+            Write("Сначала выбери существующую папку mods Minecraft.");
             return;
         }
 
@@ -536,7 +658,7 @@ public sealed class MainForm : Form
     private void LaunchTLauncher()
     {
         if (!File.Exists(launcherBox.Text)) { MessageBox.Show("Укажи путь к TLauncher.exe."); return; }
-        try { Process.Start(new ProcessStartInfo(launcherBox.Text) { UseShellExecute = true }); Write("TLauncher открыт. Выбери профиль MANIAC TEST и запусти его."); }
+        try { Process.Start(new ProcessStartInfo(launcherBox.Text) { UseShellExecute = true }); Write("Лаунчер открыт."); }
         catch (Exception ex) { Write("Не удалось открыть TLauncher: " + ex.Message); }
     }
 

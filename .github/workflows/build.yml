@@ -29,7 +29,7 @@ jobs:
         run: |
           $version = "${{ inputs.release_version }}"
           if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.11" }
-          dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$version -o publish
+          dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish
       - uses: actions/upload-artifact@v4
         with:
           name: MANIAC-Updater-win-x64
@@ -53,7 +53,10 @@ jobs:
           tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.11' }}
           name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.11' }}
           target_commitish: main
-          generate_release_notes: true
+          generate_release_notes: false
+          overwrite_files: true
+          body: |
+            Исправлено поведение запуска: Updater больше не скачивает собственный EXE автоматически при старте. Проверка игровых модов начинается сразу; обновление самой программы доступно вручную по кнопке. EXE собран с компрессией single-file, чтобы уменьшить размер загрузки.
           files: |
             dist/MANIAC-Updater.exe
             dist/MANIAC-Updater.exe.sha256

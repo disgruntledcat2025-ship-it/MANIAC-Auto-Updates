@@ -1,0 +1,85 @@
+name: Publish MANIAC mod 1.0.109
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/publish-maniac-109.yml"
+      - "scripts/PatchStamina109.java"
+      - "scripts/build_maniac_109.py"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.108 base
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.108/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar" \
+            --output dist/base.jar
+          echo "a95631ded1a255aeef30a176f9873974b3acdf18833f022d555bf042b711e499  dist/base.jar" | sha256sum --check -
+
+      - name: Build and verify MANIAC 1.0.109 stamina
+        run: |
+          python3 scripts/build_maniac_109.py \
+            dist/base.jar \
+            dist/maniacgamemod-1.0.109-SURVIVOR-STAMINA.jar
+          unzip -t dist/maniacgamemod-1.0.109-SURVIVOR-STAMINA.jar
+
+      - name: Ensure target release does not exist
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0.109 >/dev/null 2>&1; then
+            echo "Release v1.0.109 already exists; refusing to overwrite it."
+            exit 1
+          fi
+
+      - name: Publish JAR release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.109 \
+            dist/maniacgamemod-1.0.109-SURVIVOR-STAMINA.jar \
+            --title "MANIAC 1.0.109 — Survivor Stamina HUD" \
+            --target "$GITHUB_SHA" \
+            --notes "Обновлена существующая выносливость выживших: быстрый бег требует одновременно удерживать CTRL + SPACE; после 9 секунд непрерывного спринта скорость спринта блокируется на 16 секунд; восстановление показывается зелёной полоской под сердцами. Клиентская и серверная шкалы синхронизированы, включая стартовое значение нового состояния. Изменены только stamina-классы и версия мода."
+
+      - name: Update MANIAC Updater manifest
+        env:
+          MOD_JAR: dist/maniacgamemod-1.0.109-SURVIVOR-STAMINA.jar
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          jar = Path(os.environ["MOD_JAR"])
+          manifest = {
+              "version": "1.0.109",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.109/maniacgamemod-1.0.109-SURVIVOR-STAMINA.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar"
+          }
+          Path("manifest.json").write_text(
+              json.dumps(manifest, ensure_ascii=False, indent=2) + chr(10),
+              encoding="utf-8"
+          )
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish MANIAC mod manifest 1.0.109"
+          git push

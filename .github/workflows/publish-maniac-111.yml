@@ -45,19 +45,21 @@ jobs:
             dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar
           unzip -t dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar
 
+      - name: Create SHA-256 checksum
+        run: cd dist && sha256sum maniacgamemod-1.0.111-STAMINA-CTRL-W.jar > maniacgamemod-1.0.111-STAMINA-CTRL-W.jar.sha256
+
       - name: Publish MANIAC JAR
-        env:
-          GH_TOKEN: \${{ github.token }}
-        run: |
-          if gh release view v1.0.111 >/dev/null 2>&1; then
-            echo "Release v1.0.111 already exists; refusing to overwrite it."
-            exit 1
-          fi
-          gh release create v1.0.111 \
-            dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar \
-            --title "MANIAC 1.0.111 — CTRL+W stamina" \
-            --target "$GITHUB_SHA" \
-            --notes "Стамина тратится при беге с CTRL+W. Удержание SPACE во время бега повышает расход до 1.5x. Базовый запас 9 секунд и восстановление 16 секунд сохранены. Отдельная отрисовка полосы из MANIAC отключена: значение отдаётся в HUD Maniac Lives."
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.111
+          name: MANIAC 1.0.111 — CTRL+W stamina
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            Стамина тратится при беге с CTRL+W. Удержание SPACE во время бега повышает расход в среднем до 1.5x. Базовый запас 9 секунд и восстановление за 16 секунд сохранены. Отдельная отрисовка полосы из MANIAC отключена: значение отдаётся в HUD Maniac Lives.
+          files: |
+            dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar
+            dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar.sha256
 
       - name: Update combined mod manifest
         env:

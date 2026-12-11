@@ -27,7 +27,9 @@ jobs:
             com/maniacgamemod/block/IcicleTrapBlock.class; do
             mkdir -p "classes/$(dirname "$c")"
             unzip -p current.jar "$c" > "classes/$c"
-            javap -classpath current.jar -p -c "\${c%.class}" >> registered_classes.txt 2>&1
+            class_name="\${c%.class}"
+            class_name="\${class_name//\\//.}"
+            javap -classpath current.jar -p -c "$class_name" >> registered_classes.txt 2>&1
           done
           for r in \
             assets/maniacgamemod/textures/block/icicle_trap_block.png \

@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.118",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.118/maniacgamemod-1.0.118-MANUAL-ROSTER-NAV-FIX.jar",
-      "sha256": "0df25402d9f7212bde035ec8cad4f5a038ec5fa1abb47a58a46de3d79a91b6e3",
+      "version": "1.0.119",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.119/maniacgamemod-1.0.119-TRANSPARENT-ROSTER-GLASS.jar",
+      "sha256": "7169d00fb1f11b50e7858f79e9a49928171bac1c6bd3b583bba3d4b75bd7ab0a",
       "fileName": "maniacgamemod.jar"
     }
   ]

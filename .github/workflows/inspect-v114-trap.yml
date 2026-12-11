@@ -28,6 +28,11 @@ jobs:
           done < likely_classes.txt
           find classes -type f -name '*.class' -print0 | xargs -0 -r javap -p -c > javap.txt
           strings base.jar | grep -Ei 'icicle|сосул|перезар|cooldown|trap' > strings.txt || true
+          for res in assets/maniacgamemod/blockstates/icicle_trap_block.json assets/maniacgamemod/models/block/icicle_trap_block.json assets/maniacgamemod/models/item/icicle_trap.json assets/maniacgamemod/textures/item/icicle_trap.png assets/maniacgamemod/textures/block/icicle_trap_block.png; do
+            mkdir -p "resources/$(dirname "$res")"
+            unzip -p base.jar "$res" > "resources/$res"
+          done
+          cp base.jar resources-base.jar
       - uses: actions/upload-artifact@v4
         with:
           name: MANIAC-114-TRAP-DIAGNOSTICS
@@ -36,4 +41,6 @@ jobs:
             inspect/likely_classes.txt
             inspect/javap.txt
             inspect/strings.txt
+            inspect/resources/**
+            inspect/resources-base.jar
           if-no-files-found: error

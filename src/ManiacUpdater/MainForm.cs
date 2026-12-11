@@ -166,7 +166,7 @@ public sealed class MainForm : Form
         Write($"MANIAC Updater {version} запущен после обновления. Нажми «Начать проверку», чтобы проверить новую версию.");
     }
 
-    private void RunPostUpdateTest()
+    internal void RunPostUpdateTest()
     {
         startPostUpdateTestButton.Enabled = false;
         try

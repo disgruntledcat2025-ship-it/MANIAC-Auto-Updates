@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.116",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.116/maniacgamemod-1.0.116-ICICLE-FALLING-TRAP.jar",
-      "sha256": "ba3e5d3f6113304bd329bcf050abd69bf14a96256ed4280f2f073cabecd66e77",
+      "version": "1.0.117",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.117/maniacgamemod-1.0.117-MANUAL-ROSTER-AI.jar",
+      "sha256": "18906e77fcf280f7cee539a666cc6f2aedf229f4dc31a68f1034dcd8fc2fee3d",
       "fileName": "maniacgamemod.jar"
     }
   ]

@@ -1,0 +1,88 @@
+name: Publish MANIAC 1.0.111 stamina update
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "scripts/PatchStamina111.java"
+      - ".github/workflows/publish-maniac-111.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.110 base
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.110/maniacgamemod-1.0.110-YETI-MODEL-ICICLE-OWN-ID.jar" \
+            --output dist/base.jar
+          echo "c6aa440ad257a8ed572dd8f4d53dbd3a065b0e1419955f3f2e38bdecebe5c9e0  dist/base.jar" | sha256sum --check -
+
+      - name: Patch controls and build MANIAC 1.0.111
+        run: |
+          javac \
+            --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
+            --add-exports java.base/jdk.internal.org.objectweb.asm.tree=ALL-UNNAMED \
+            scripts/PatchStamina111.java
+          java \
+            --add-exports java.base/jdk.internal.org.objectweb.asm=ALL-UNNAMED \
+            --add-exports java.base/jdk.internal.org.objectweb.asm.tree=ALL-UNNAMED \
+            -cp scripts PatchStamina111 \
+            dist/base.jar \
+            dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar
+          unzip -t dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar
+
+      - name: Publish MANIAC JAR
+        env:
+          GH_TOKEN: \${{ github.token }}
+        run: |
+          if gh release view v1.0.111 >/dev/null 2>&1; then
+            echo "Release v1.0.111 already exists; refusing to overwrite it."
+            exit 1
+          fi
+          gh release create v1.0.111 \
+            dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar \
+            --title "MANIAC 1.0.111 — CTRL+W stamina" \
+            --target "$GITHUB_SHA" \
+            --notes "Стамина тратится при беге с CTRL+W. Удержание SPACE во время бега повышает расход до 1.5x. Базовый запас 9 секунд и восстановление 16 секунд сохранены. Отдельная отрисовка полосы из MANIAC отключена: значение отдаётся в HUD Maniac Lives."
+
+      - name: Update combined mod manifest
+        env:
+          MOD_JAR: dist/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          jar = Path(os.environ["MOD_JAR"])
+          manifest = {
+              "mods": [
+                  {
+                      "name": "MANIAC",
+                      "version": "1.0.111",
+                      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.111/maniacgamemod-1.0.111-STAMINA-CTRL-W.jar",
+                      "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+                      "fileName": "maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar"
+                  }
+              ]
+          }
+          Path("manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish combined mod manifest 1.0.111"
+          git push

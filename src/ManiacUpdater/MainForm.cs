@@ -13,7 +13,7 @@ public sealed class MainForm : Form
     private readonly TextBox launcherBox = new() { Width = 480 };
     private readonly Label status = new() { AutoSize = true, Text = "Готово к работе." };
     private readonly TextBox output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 650, Height = 210 };
-    private readonly Button updateButton = new() { Text = "Проверить и установить MANIAC", AutoSize = true };
+    private readonly Button updateButton = new() { Text = "Обновить MANIAC + Maniac Lives", AutoSize = true };
     private readonly Button logButton = new() { Text = "Проверить логи", AutoSize = true };
     private readonly Button launchButton = new() { Text = "Открыть TLauncher", AutoSize = true };
     private readonly Button checkAppUpdateButton = new() { Text = "Проверить обновления программы", AutoSize = true };
@@ -268,7 +268,8 @@ public sealed class MainForm : Form
 
     private async Task UpdateMod()
     {
-        string? temp = null;
+        var plans = new List<ModInstallPlan>();
+        var installed = new List<ModInstallPlan>();
         if (!Directory.Exists(modsBox.Text))
         {
             MessageBox.Show("Сначала выбери папку mods тестовой сборки TLauncher.", "Не выбрана папка");
@@ -279,84 +280,120 @@ public sealed class MainForm : Form
         try
         {
             EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
-            status.Text = "Получаю манифест GitHub…";
-            using var manifestResponse = await Http.GetAsync(ManifestUrl);
-            if (manifestResponse.StatusCode == System.Net.HttpStatusCode.NotFound)
-            {
-                status.Text = "Обновления MANIAC пока не опубликованы.";
-                Write("В репозитории ещё нет manifest.json. Установка не выполнялась; папка mods и существующие моды не изменены. Манифест добавим после подготовки актуального JAR.");
-                return;
-            }
-            manifestResponse.EnsureSuccessStatusCode();
-            var manifest = await manifestResponse.Content.ReadFromJsonAsync<Manifest>() ?? throw new Exception("Пустой manifest.json");
-            if (string.IsNullOrWhiteSpace(manifest.Version) || string.IsNullOrWhiteSpace(manifest.JarUrl) ||
-                string.IsNullOrWhiteSpace(manifest.Sha256) || string.IsNullOrWhiteSpace(manifest.FileName))
-                throw new Exception("В manifest.json не заполнены version, jarUrl, sha256 или fileName.");
-            if (!Uri.TryCreate(manifest.JarUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
-                throw new Exception("Ссылка на JAR должна быть HTTPS.");
-            if (manifest.Sha256.Length != 64 || !manifest.Sha256.All(Uri.IsHexDigit))
-                throw new Exception("SHA-256 в manifest.json должен содержать ровно 64 шестнадцатеричных символа.");
-            if (!string.Equals(Path.GetFileName(manifest.FileName), manifest.FileName, StringComparison.Ordinal) ||
-                !manifest.FileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
-                throw new Exception("В manifest.json указано недопустимое имя JAR-файла.");
+            status.Text = "Получаю список модов из GitHub…";
+            using var response = await Http.GetAsync(ManifestUrl);
+            response.EnsureSuccessStatusCode();
+            var manifest = await response.Content.ReadFromJsonAsync<Manifest>()
+                ?? throw new Exception("Пустой manifest.json");
+
+            // New manifests can list both MANIAC and Maniac Lives. The old single-mod
+            // format remains supported so existing releases continue to install safely.
+            var entries = manifest.Mods is { Count: > 0 }
+                ? manifest.Mods
+                : new List<ModManifest>
+                {
+                    new()
+                    {
+                        Name = "MANIAC",
+                        Version = manifest.Version,
+                        JarUrl = manifest.JarUrl,
+                        Sha256 = manifest.Sha256,
+                        FileName = manifest.FileName
+                    }
+                };
+            if (entries.Count is < 1 or > 10)
+                throw new Exception("В списке должно быть от 1 до 10 модов.");
 
             var modsRoot = Path.GetFullPath(modsBox.Text);
-            var target = Path.GetFullPath(Path.Combine(modsRoot, manifest.FileName));
-            if (!IsInside(target, modsRoot) || !string.Equals(Path.GetDirectoryName(target), modsRoot, StringComparison.OrdinalIgnoreCase))
-                throw new Exception("Недопустимый путь файла в манифесте.");
-
-            // Avoid downloading and creating another backup when the selected profile already has this exact build.
-            if (File.Exists(target))
+            var uniqueTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var mod in entries)
             {
-                await using var installedStream = File.OpenRead(target);
-                var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
-                if (string.Equals(installedHash, manifest.Sha256, StringComparison.OrdinalIgnoreCase))
+                ValidateModEntry(mod);
+                var target = Path.GetFullPath(Path.Combine(modsRoot, mod.FileName));
+                if (!IsInside(target, modsRoot) ||
+                    !string.Equals(Path.GetDirectoryName(target), modsRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception($"Недопустимый путь файла для мода {mod.Name}.");
+                if (!uniqueTargets.Add(target))
+                    throw new Exception($"В манифесте повторяется имя файла: {mod.FileName}.");
+
+                if (File.Exists(target))
                 {
-                    status.Text = $"MANIAC {manifest.Version} уже установлен.";
-                    Write($"MANIAC {manifest.Version} уже установлен в выбранном тестовом профиле. Изменений не требуется.");
-                    return;
+                    await using var installedStream = File.OpenRead(target);
+                    var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
+                    if (string.Equals(installedHash, mod.Sha256, StringComparison.OrdinalIgnoreCase))
+                    {
+                        Write($"{mod.Name} {mod.Version} уже установлен; пропускаю.");
+                        continue;
+                    }
                 }
+
+                var temp = target + ".download";
+                if (File.Exists(temp)) File.Delete(temp);
+                status.Text = $"Скачиваю {mod.Name} {mod.Version}…";
+                await using (var input = await Http.GetStreamAsync(mod.JarUrl))
+                await using (var file = File.Create(temp))
+                    await input.CopyToAsync(file);
+
+                await using (var stream = File.OpenRead(temp))
+                {
+                    var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
+                    if (!CryptographicOperations.FixedTimeEquals(
+                        Convert.FromHexString(actualHash), Convert.FromHexString(mod.Sha256)))
+                    {
+                        File.Delete(temp);
+                        throw new Exception($"SHA-256 для {mod.Name} не совпал. Ни один мод ещё не заменён.");
+                    }
+                }
+                plans.Add(new ModInstallPlan(mod, target, temp));
             }
 
-            temp = target + ".download";
-            status.Text = $"Скачиваю MANIAC {manifest.Version}…";
-            await using (var input = await Http.GetStreamAsync(uri))
-            await using (var file = File.Create(temp))
-                await input.CopyToAsync(file);
-
-            await using (var stream = File.OpenRead(temp))
+            if (plans.Count == 0)
             {
-                var actualHash = Convert.ToHexString(await SHA256.HashDataAsync(stream)).ToLowerInvariant();
-                var expectedHash = Convert.FromHexString(manifest.Sha256);
-                if (!CryptographicOperations.FixedTimeEquals(Convert.FromHexString(actualHash), expectedHash))
-                    throw new Exception("SHA-256 не совпал. Файл не установлен; текущая версия сохранена.");
+                status.Text = "Оба мода уже актуальны.";
+                Write("Все моды из манифеста уже установлены. Никаких файлов не менял.");
+                return;
             }
 
             var backupDir = Path.Combine(modsRoot, "maniac-backups");
             Directory.CreateDirectory(backupDir);
-            string? backup = null;
-            if (File.Exists(target))
+
+            // Back up every old file before replacing either mod.
+            foreach (var plan in plans)
             {
-                backup = Path.Combine(backupDir, Path.GetFileNameWithoutExtension(target) + "-" +
-                    DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + Path.GetExtension(target));
-                File.Copy(target, backup, false);
+                if (!File.Exists(plan.Target)) continue;
+                plan.Backup = Path.Combine(backupDir,
+                    Path.GetFileNameWithoutExtension(plan.Target) + "-" +
+                    DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + Path.GetExtension(plan.Target));
+                File.Copy(plan.Target, plan.Backup, false);
             }
 
+            // Install only after all downloads and hashes have passed. If one replacement
+            // fails, restore every file already replaced in this update batch.
             try
             {
-                File.Move(temp, target, true);
-                temp = null;
+                foreach (var plan in plans)
+                {
+                    File.Move(plan.Temp, plan.Target, true);
+                    plan.Installed = true;
+                    installed.Add(plan);
+                }
             }
             catch
             {
-                if (backup is not null && File.Exists(backup))
-                    File.Copy(backup, target, true);
+                foreach (var plan in installed.AsEnumerable().Reverse())
+                {
+                    if (plan.Backup is not null && File.Exists(plan.Backup))
+                        File.Copy(plan.Backup, plan.Target, true);
+                    else if (File.Exists(plan.Target))
+                        File.Delete(plan.Target);
+                }
                 throw;
             }
 
-            status.Text = $"Установлена версия {manifest.Version}.";
-            Write($"Успешно установлена MANIAC {manifest.Version}. Резервная копия: {(backup ?? "не требовалась")}.");
-            Write("Обновлён только файл " + manifest.FileName + "; остальные моды в папке не затрагивались.");
+            status.Text = $"Обновлено модов: {installed.Count}.";
+            foreach (var plan in installed)
+                Write($"Установлен {plan.Mod.Name} {plan.Mod.Version}. Резервная копия: {(plan.Backup ?? "не требовалась")}.");
+            Write("Пакетное обновление завершено: все файлы проверены по SHA-256 до начала замены.");
         }
         catch (Exception ex)
         {
@@ -366,12 +403,27 @@ public sealed class MainForm : Form
         }
         finally
         {
-            if (temp is not null)
+            foreach (var plan in plans)
             {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                try { if (File.Exists(plan.Temp)) File.Delete(plan.Temp); } catch { }
             }
             updateButton.Enabled = true;
         }
+    }
+
+    private static void ValidateModEntry(ModManifest mod)
+    {
+        if (string.IsNullOrWhiteSpace(mod.Name) || string.IsNullOrWhiteSpace(mod.Version) ||
+            string.IsNullOrWhiteSpace(mod.JarUrl) || string.IsNullOrWhiteSpace(mod.Sha256) ||
+            string.IsNullOrWhiteSpace(mod.FileName))
+            throw new Exception("В записи мода должны быть заполнены name, version, jarUrl, sha256 и fileName.");
+        if (!Uri.TryCreate(mod.JarUrl, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps)
+            throw new Exception($"Ссылка для {mod.Name} должна использовать HTTPS.");
+        if (mod.Sha256.Length != 64 || !mod.Sha256.All(Uri.IsHexDigit))
+            throw new Exception($"SHA-256 для {mod.Name} должен содержать 64 шестнадцатеричных символа.");
+        if (!string.Equals(Path.GetFileName(mod.FileName), mod.FileName, StringComparison.Ordinal) ||
+            !mod.FileName.EndsWith(".jar", StringComparison.OrdinalIgnoreCase))
+            throw new Exception($"Для {mod.Name} указано недопустимое имя JAR-файла.");
     }
 
     private void CheckLogs()
@@ -452,5 +504,22 @@ public sealed class MainForm : Form
         public string JarUrl { get; set; } = "";
         public string Sha256 { get; set; } = "";
         public string FileName { get; set; } = "MANIAC.jar";
+        public List<ModManifest>? Mods { get; set; }
+    }
+    private sealed class ModManifest
+    {
+        public string Name { get; set; } = "";
+        public string Version { get; set; } = "";
+        public string JarUrl { get; set; } = "";
+        public string Sha256 { get; set; } = "";
+        public string FileName { get; set; } = "";
+    }
+    private sealed class ModInstallPlan(ModManifest mod, string target, string temp)
+    {
+        public ModManifest Mod { get; } = mod;
+        public string Target { get; } = target;
+        public string Temp { get; } = temp;
+        public string? Backup { get; set; }
+        public bool Installed { get; set; }
     }
 }

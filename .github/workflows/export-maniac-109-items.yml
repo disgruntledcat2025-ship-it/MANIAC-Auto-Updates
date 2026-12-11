@@ -1,0 +1,28 @@
+name: Export MANIAC 1.0.109 item inspection base
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/export-maniac-109-items.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify exact MANIAC 1.0.109
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.109/maniacgamemod-1.0.109-SURVIVOR-STAMINA.jar" \
+            --output maniac-1.0.109.jar
+          echo "5f72e712ffd87eb1b9b9e166ea370ab344652077e724d0cef0407f2fd4625cd9  maniac-1.0.109.jar" | sha256sum --check -
+      - name: Upload inspection base
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-1.0.109-item-base
+          path: maniac-1.0.109.jar
+          if-no-files-found: error
+          retention-days: 1

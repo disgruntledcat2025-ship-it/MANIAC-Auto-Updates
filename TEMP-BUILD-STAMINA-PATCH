@@ -1,1 +1,1 @@
-Retry stamina patch build after removing optional Pillow dependency.
+Build and publish MANIAC 1.0.114: 15s stationary / 19s walking stamina recovery; exhausted sprint lockout; green HUD bar aligned with the Maniac Lives health panel.

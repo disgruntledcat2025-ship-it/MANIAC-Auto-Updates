@@ -1,0 +1,68 @@
+name: Inspect MANIAC 1.0.120 current bytecode sources
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-120"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download exact published MANIAC 1.0.120
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.120/maniacgamemod-1.0.120-SINGLE-RENDER-PLAYERS-PAGE.jar" \
+            -o inspect/maniac-1.0.120.jar
+          echo "45fbb44926e74bfaa57aa1c58b03cb213842591953ae642f5967cad803154baf  inspect/maniac-1.0.120.jar" | sha256sum -c -
+          unzip -l inspect/maniac-1.0.120.jar > inspect/jar-entries.txt
+      - name: Decompile current mod classes
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          mkdir -p inspect/decompiled
+          java -jar inspect/cfr.jar inspect/maniac-1.0.120.jar \
+            --outputdir inspect/decompiled \
+            --silent true \
+            --caseinsensitivefs true
+          find inspect/decompiled -type f -name '*.java' -print > inspect/decompiled-files.txt
+      - name: Extract important source fragments and scan for Roulette/Yeti/icicle/manual mode
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("inspect/decompiled")
+          out = Path("inspect/relevant-source.txt")
+          patterns = re.compile(r"roulette|rulett|рулет|yeti|йети|icicle|pointed_dripstone|manual|MANUAL_MANIACS|MANUAL_SURVIVORS|preRound|startRound|startGame", re.I)
+          with out.open("w", encoding="utf-8") as target:
+              for p in root.rglob("*.java"):
+                  try:
+                      text = p.read_text(encoding="utf-8", errors="replace")
+                  except Exception:
+                      continue
+                  if patterns.search(text) or p.name in {"ManiacGameMod.java","ManiacSettingsScreen.java"}:
+                      target.write("\n" + "="*100 + "\nFILE: " + str(p) + "\n" + "="*100 + "\n")
+                      lines=text.splitlines()
+                      hits=[i for i,s in enumerate(lines) if patterns.search(s)]
+                      selected=set()
+                      for i in hits:
+                          selected.update(range(max(0,i-8),min(len(lines),i+18)))
+                      if len(selected)>10000:
+                          selected=set(range(min(len(lines),10000)))
+                      for i in sorted(selected):
+                          target.write(f"{i+1:5}: {lines[i]}\n")
+          print("decompiled files:", len(list(root.rglob("*.java"))))
+          print("relevant fragments:", out.stat().st_size)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-1.0.120-DECOMPILED-INSPECTION
+          path: |
+            inspect/jar-entries.txt
+            inspect/decompiled-files.txt
+            inspect/relevant-source.txt
+            inspect/decompiled/com/maniacgamemod/**
+          if-no-files-found: error

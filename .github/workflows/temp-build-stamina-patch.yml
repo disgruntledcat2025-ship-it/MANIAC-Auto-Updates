@@ -1,5 +1,4 @@
-name: TEMP build MANIAC stamina patch
-
+name: Publish MANIAC 1.0.114 — stamina and Lives-aligned HUD
 on:
   push:
     branches: [ main ]
@@ -7,10 +6,10 @@ on:
       - "TEMP-BUILD-STAMINA-PATCH"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
-  build-patch:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -20,7 +19,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Download Gradle
+      - name: Download Gradle 8.8
         shell: bash
         run: |
           curl --fail --location --retry 4 --retry-all-errors \
@@ -28,7 +27,7 @@ jobs:
             -o "$RUNNER_TEMP/gradle.zip"
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
 
-      - name: Create compile-only Forge patch project
+      - name: Create isolated Forge compile project
         shell: bash
         run: |
           mkdir -p stamina-patch/src/main/java/com/maniacgamemod/stamina
@@ -55,17 +54,12 @@ jobs:
           group = 'com.maniacgamemod'
           version = '1.0.114-stamina'
           base { archivesName = 'stamina-patch' }
-
-          java {
-              toolchain.languageVersion = JavaLanguageVersion.of(17)
-          }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
           minecraft {
               mappings channel: 'official', version: '1.20.1'
               runs {
-                  configureEach {
-                      workingDirectory project.file('run')
-                  }
+                  configureEach { workingDirectory project.file('run') }
                   client {}
                   server { args '--nogui' }
               }
@@ -94,8 +88,7 @@ jobs:
           cat > stamina-patch/src/main/java/com/maniacgamemod/ManiacGameMod.java <<'EOF'
           package com.maniacgamemod;
 
-          // Compile-only API stubs. These classes are deliberately not copied
-          // into the final MANIAC JAR. The real 1.0.113 class supplies these methods.
+          // Compile-only API stubs. These are not inserted into the published JAR.
           public final class ManiacGameMod {
               public static boolean isRoundActiveForChat() { return false; }
               public static final class ClientEvents {
@@ -142,10 +135,8 @@ jobs:
 
                   State state = STATES.computeIfAbsent(id, ignored -> new State());
                   if (player.isSprinting()) {
-                      if (state.staminaTicks > 0) {
-                          state.staminaTicks--;
-                          state.regenRemainder = 0;
-                      }
+                      if (state.staminaTicks > 0) state.staminaTicks--;
+                      state.regenRemainder = 0;
                       if (state.staminaTicks <= 0) {
                           state.staminaTicks = 0;
                           player.setSprinting(false);
@@ -160,9 +151,7 @@ jobs:
 
               @SubscribeEvent
               public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
-                  if (event.getEntity() != null) {
-                      STATES.remove(event.getEntity().getUUID());
-                  }
+                  if (event.getEntity() != null) STATES.remove(event.getEntity().getUUID());
               }
 
               private static boolean isSurvivor(ServerPlayer player) {
@@ -177,8 +166,8 @@ jobs:
                       return;
                   }
 
-                  // 57/95 stamina per tick = 180 units in exactly 300 ticks (15 s).
-                  // 45/95 stamina per tick = 180 units in exactly 380 ticks (19 s).
+                  // 180 stamina units in 300 ticks (15 s) while still,
+                  // or 380 ticks (19 s) while walking.
                   state.regenRemainder += standingStill ? 57 : 45;
                   if (state.regenRemainder >= 95) {
                       state.staminaTicks++;
@@ -198,9 +187,9 @@ jobs:
 
               private static final class State {
                   private int staminaTicks = MAX_STAMINA_TICKS;
-                  // Retained for binary compatibility with the previous nested state shape.
-                  private int recoveryTicks = 0;
-                  private int regenRemainder = 0;
+                  // Keep the previous field name in the nested class shape.
+                  private int recoveryTicks;
+                  private int regenRemainder;
               }
           }
           EOF
@@ -212,29 +201,34 @@ jobs:
           import net.minecraft.client.Minecraft;
           import net.minecraft.client.gui.GuiGraphics;
           import net.minecraft.client.player.LocalPlayer;
-          import net.minecraft.resources.ResourceLocation;
           import net.minecraft.world.effect.MobEffectInstance;
           import net.minecraft.world.effect.MobEffects;
           import net.minecraft.world.scores.Team;
           import net.minecraftforge.api.distmarker.Dist;
           import net.minecraftforge.client.event.RenderGuiEvent;
           import net.minecraftforge.event.TickEvent;
+          import net.minecraftforge.eventbus.api.EventPriority;
           import net.minecraftforge.eventbus.api.SubscribeEvent;
           import net.minecraftforge.fml.common.Mod;
+
+          import java.lang.reflect.Field;
 
           @Mod.EventBusSubscriber(modid = "maniacgamemod", value = Dist.CLIENT)
           public final class SurvivorStaminaClientEvents {
               private static final int MAX_STAMINA_TICKS = 180;
               private static int staminaTicks = MAX_STAMINA_TICKS;
               private static int regenRemainder;
-              private static boolean wasSurvivorRound;
 
-              private static final ResourceLocation FULL_HEART =
-                  new ResourceLocation("maniacgamemod", "textures/gui/stamina_heart_full.png");
-              private static final ResourceLocation HALF_HEART =
-                  new ResourceLocation("maniacgamemod", "textures/gui/stamina_heart_half.png");
-              private static final ResourceLocation EMPTY_HEART =
-                  new ResourceLocation("maniacgamemod", "textures/gui/stamina_heart_empty.png");
+              // Maniac Lives owns the health panel. Read its current geometry so this
+              // green bar stays directly below the red bar, including custom scale/position.
+              private static boolean livesHudResolved;
+              private static Class<?> livesHudClass;
+              private static Field livesHudEnabledField;
+              private static Field livesPositionField;
+              private static Field livesScaleField;
+              private static Field baseHudScaleField;
+              private static Field downedField;
+              private static Field deathOverlayField;
 
               private SurvivorStaminaClientEvents() {}
 
@@ -257,9 +251,8 @@ jobs:
                       return;
                   }
 
-                  wasSurvivorRound = true;
                   boolean controlsEnabled = minecraft.screen == null;
-                  boolean moving = controlsEnabled && (
+                  boolean movingKey = controlsEnabled && (
                       minecraft.options.keyUp.isDown()
                       || minecraft.options.keyDown.isDown()
                       || minecraft.options.keyLeft.isDown()
@@ -267,20 +260,20 @@ jobs:
                   );
                   boolean sprintRequested = controlsEnabled
                       && minecraft.options.keySprint.isDown()
-                      && (moving || minecraft.options.keyJump.isDown());
+                      && (movingKey || minecraft.options.keyJump.isDown());
 
                   if (sprintRequested) {
                       if (staminaTicks <= 0) {
                           staminaTicks = 0;
-                          player.setSprinting(false);
+                          // Keep sending the sprint request so the server can reject it
+                          // authoritatively and apply Slowness III while the key is held.
+                          player.setSprinting(true);
                           applyExhaustedSlow(player);
                           regenRemainder = 0;
                           return;
                       }
 
-                      if (minecraft.options.keyUp.isDown()) {
-                          player.setSprinting(true);
-                      }
+                      if (minecraft.options.keyUp.isDown()) player.setSprinting(true);
                       if (player.isSprinting()) {
                           staminaTicks = Math.max(0, staminaTicks - 1);
                           regenRemainder = 0;
@@ -289,17 +282,18 @@ jobs:
                               applyExhaustedSlow(player);
                           }
                       } else {
-                          // Holding sprint without actually moving never restores stamina.
+                          // Holding sprint controls never restores stamina.
                           regenRemainder = 0;
                       }
                       return;
                   }
 
                   if (player.isSprinting()) player.setSprinting(false);
-                  regenerate(!moving);
+                  boolean standingStill = player.getDeltaMovement().horizontalDistanceSqr() < 0.0004D;
+                  regenerate(standingStill);
               }
 
-              @SubscribeEvent
+              @SubscribeEvent(priority = EventPriority.LOWEST)
               public static void onRenderGui(RenderGuiEvent.Post event) {
                   Minecraft minecraft = Minecraft.getInstance();
                   LocalPlayer player = minecraft.player;
@@ -308,18 +302,91 @@ jobs:
 
                   Team team = player.getTeam();
                   if (team == null || !"survivors".equalsIgnoreCase(team.getName())) return;
+                  renderStaminaUnderLivesHud(event.getGuiGraphics());
+              }
 
-                  GuiGraphics graphics = event.getGuiGraphics();
-                  int x = graphics.guiWidth() / 2 - 91;
-                  int y = graphics.guiHeight() - 30;
+              private static void renderStaminaUnderLivesHud(GuiGraphics g) {
+                  if (!resolveLivesHudFields()) return;
+                  try {
+                      if (!livesHudEnabledField.getBoolean(null)
+                              || downedField.getBoolean(null)
+                              || deathOverlayField.getBoolean(null)) return;
 
-                  // One green heart row, same 9 px icon size and 8 px spacing as vanilla health.
-                  int halfHearts = Math.max(0, Math.min(20, staminaTicks / 9));
-                  for (int i = 0; i < 10; i++) {
-                      int amount = Math.max(0, Math.min(2, halfHearts - i * 2));
-                      ResourceLocation texture = amount >= 2 ? FULL_HEART
-                          : amount == 1 ? HALF_HEART : EMPTY_HEART;
-                      graphics.blit(texture, x + i * 8, y, 0, 0, 9, 9, 9, 9);
+                      float baseScale = baseHudScaleField.getFloat(null);
+                      if (!(baseScale > 0.0F)) return;
+                      float panelScale = Math.max(0.5F,
+                          Math.min(1.5F, livesScaleField.getInt(null) / 100.0F));
+                      int position = Math.max(0, Math.min(3, livesPositionField.getInt(null)));
+
+                      int guiWidth = Math.round(g.guiWidth() / baseScale);
+                      int guiHeight = Math.round(g.guiHeight() / baseScale);
+                      int w = Math.min(350, guiWidth / 3);
+                      int h = 42;
+                      int panelWidth = w + 132;
+                      int scaledWidth = Math.round(panelWidth * panelScale);
+                      int scaledHeight = Math.round((h + 10) * panelScale);
+                      int x = (position == 1 || position == 3)
+                          ? guiWidth - scaledWidth - 22 : 22;
+                      int y = (position == 2 || position == 3)
+                          ? guiHeight - scaledHeight - 22 : 22;
+
+                      g.pose().pushPose();
+                      g.pose().scale(baseScale, baseScale, 1.0F);
+                      g.pose().translate(x, y, 0.0F);
+                      g.pose().scale(panelScale, panelScale, 1.0F);
+
+                      // Same inner width and 14 px height as the Lives health fill.
+                      roundedFill(g, 8, 27, w, 14, 5, 0xA0111923);
+                      int fill = Math.max(0, Math.min(w - 4,
+                          Math.round((w - 4) * (staminaTicks / (float) MAX_STAMINA_TICKS))));
+                      if (fill > 0) {
+                          roundedFill(g, 10, 27, fill, 14, 5, 0xE735C56D);
+                          roundedFill(g, 12, 27, Math.max(0, fill - 4), 2, 1, 0x756EFFA6);
+                      }
+                      g.pose().popPose();
+                  } catch (ReflectiveOperationException | RuntimeException ignored) {
+                      // If the optional Lives HUD is unavailable, do not draw a detached bar.
+                  }
+              }
+
+              private static boolean resolveLivesHudFields() {
+                  if (livesHudResolved) return livesHudClass != null;
+                  livesHudResolved = true;
+                  try {
+                      livesHudClass = Class.forName("com.nikita.maniaclives.ManiacLivesClientHud");
+                      livesHudEnabledField = accessibleField("hudEnabled");
+                      livesPositionField = accessibleField("livesPosition");
+                      livesScaleField = accessibleField("livesScale");
+                      baseHudScaleField = accessibleField("SCALE");
+                      downedField = accessibleField("downed");
+                      deathOverlayField = accessibleField("deathOverlay");
+                      return true;
+                  } catch (ReflectiveOperationException | RuntimeException ignored) {
+                      livesHudClass = null;
+                      return false;
+                  }
+              }
+
+              private static Field accessibleField(String name) throws NoSuchFieldException {
+                  Field field = livesHudClass.getDeclaredField(name);
+                  if (!field.trySetAccessible()) throw new IllegalStateException("Cannot access Lives HUD field: " + name);
+                  return field;
+              }
+
+              private static void roundedFill(GuiGraphics g, int x, int y, int w, int h, int radius, int color) {
+                  if (w <= 0 || h <= 0) return;
+                  radius = Math.max(0, Math.min(radius, Math.min(w, h) / 2));
+                  if (radius == 0) {
+                      g.fill(x, y, x + w, y + h, color);
+                      return;
+                  }
+                  g.fill(x + radius, y, x + w - radius, y + h, color);
+                  g.fill(x, y + radius, x + w, y + h - radius, color);
+                  for (int row = 0; row < radius; row++) {
+                      double dy = radius - row - 0.5D;
+                      int inset = (int) Math.ceil(radius - Math.sqrt(Math.max(0.0D, radius * radius - dy * dy)));
+                      g.fill(x + inset, y + row, x + w - inset, y + row + 1, color);
+                      g.fill(x + inset, y + h - row - 1, x + w - inset, y + h - row, color);
                   }
               }
 
@@ -330,7 +397,7 @@ jobs:
                       return;
                   }
 
-                  // 15 seconds while stationary, 19 seconds while walking.
+                  // 15 seconds standing still; 19 seconds while walking.
                   regenRemainder += standingStill ? 57 : 45;
                   if (regenRemainder >= 95) {
                       staminaTicks++;
@@ -343,7 +410,6 @@ jobs:
               }
 
               private static void applyExhaustedSlow(LocalPlayer player) {
-                  // Slowness III is refreshed only while the player keeps trying to sprint.
                   player.addEffect(new MobEffectInstance(
                       MobEffects.MOVEMENT_SLOWDOWN, 3, 2, false, false, false
                   ));
@@ -352,192 +418,187 @@ jobs:
               private static void reset() {
                   staminaTicks = MAX_STAMINA_TICKS;
                   regenRemainder = 0;
-                  wasSurvivorRound = false;
               }
 
               public static int getStaminaTicks() {
                   return staminaTicks;
               }
-
-              public static int getRecoveryTicks() {
-                  return 0;
-              }
           }
           EOF
 
-      - name: Compile and reobfuscate stamina classes
+      - name: Compile and reobfuscate stamina events
         shell: bash
         run: |
           cd stamina-patch
           "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar
-          find build -type f -name '*.jar' -print
+          test -s build/reobfJar/output.jar
+          mkdir -p ../dist
+          cp build/reobfJar/output.jar ../dist/stamina-patch-reobf.jar
 
-      - name: Patch current MANIAC 1.0.113 JAR
+      - name: Download and verify current MANIAC 1.0.113
         shell: bash
         run: |
           mkdir -p dist
           curl --fail --location --retry 4 --retry-all-errors \
             "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.113/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar" \
-            -o dist/maniacgamemod-1.0.113-base.jar
-          echo "6a536f4c50bb506debe1f4c5ff7c8f696e6104c941583198814c7763f5101a4f  dist/maniacgamemod-1.0.113-base.jar" | sha256sum -c -
+            --output dist/base.jar
+          echo "6a536f4c50bb506debe1f4c5ff7c8f696e6104c941583198814c7763f5101a4f  dist/base.jar" | sha256sum --check -
 
+      - name: Build MANIAC 1.0.114 and run archive checks
+        shell: bash
+        run: |
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_DEFLATED
-                    import hashlib, json, os, shutil
+          import hashlib
+          import re
+          import struct
 
           root = Path.cwd()
-          base = root / "dist/maniacgamemod-1.0.113-base.jar"
-          candidates = list((root / "stamina-patch/build").rglob("output.jar"))
-          if not candidates:
-              candidates = [p for p in (root / "stamina-patch/build").rglob("*.jar")
-                            if "stamina-patch" in p.name]
-          if not candidates:
-              raise SystemExit("Cannot find reobfuscated stamina patch JAR")
-          patch = candidates[-1]
+          base = root / "dist/base.jar"
+          patch = root / "dist/stamina-patch-reobf.jar"
+          output = root / "dist/maniacgamemod-1.0.114-STAMINA-LIVES-HUD.jar"
 
           required = [
               "com/maniacgamemod/client/SurvivorStaminaClientEvents.class",
               "com/maniacgamemod/stamina/SurvivorStaminaServerEvents.class",
               "com/maniacgamemod/stamina/SurvivorStaminaServerEvents$State.class",
           ]
-          with ZipFile(patch) as z:
+
+          with ZipFile(patch) as patch_zip:
+              patch_names = set(patch_zip.namelist())
               patch_entries = {}
-              names = set(z.namelist())
               for name in required:
-                  if name not in names:
+                  if name not in patch_names:
                       raise SystemExit(f"Missing reobfuscated class: {name}")
-                  patch_entries[name] = z.read(name)
+                  data = patch_zip.read(name)
+                  if data[:4] != b"\xca\xfe\xba\xbe":
+                      raise SystemExit(f"Invalid class file: {name}")
+                  major = struct.unpack(">H", data[6:8])[0]
+                  if major > 61:
+                      raise SystemExit(f"Class is newer than Java 17: {name}, major={major}")
+                  patch_entries[name] = data
 
-          def heart(kind):
-              width = height = 9
-              transparent = (0, 0, 0, 0)
-              pixels = [[transparent for _ in range(width)] for _ in range(height)]
-              mask = [
-                  0b00100100,
-                  0b01111110,
-                  0b11111111,
-                  0b11111111,
-                  0b01111110,
-                  0b00111100,
-                  0b00011000,
-                  0b00001000,
-                  0b00000000,
-              ]
-              for y, row in enumerate(mask):
-                  for x in range(8):
-                      if not (row & (1 << (7-x))):
-                          continue
-                      edge = False
-                      for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)):
-                          nx, ny = x + dx, y + dy
-                          if nx < 0 or nx >= 8 or ny < 0 or ny >= 9 or not (mask[ny] & (1 << (7-nx))):
-                              edge = True
-                              break
-                      if kind == "empty":
-                          color = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
-                      elif kind == "full":
-                          color = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
-                          if y <= 2 and x in (1,2,3,4):
-                              color = (142, 246, 178, 255)
-                      else:
-                          if x < 4:
-                              color = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
-                              if y <= 2 and x in (1,2,3):
-                                  color = (142, 246, 178, 255)
-                          else:
-                              color = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
-                      pixels[y][x] = color
-
-              import struct, zlib
-              raw = bytearray()
-              for row in pixels:
-                  raw.append(0)
-                  for pixel in row:
-                      raw.extend(pixel)
-
-              def chunk(tag, data):
-                  body = tag + data
-                  return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
-
-              return (
-                  b"\x89PNG\r\n\x1a\n"
-                  + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
-                  + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
-                  + chunk(b"IEND", b"")
-              )
-
-          resources = {
-              "assets/maniacgamemod/textures/gui/stamina_heart_full.png": heart("full"),
-              "assets/maniacgamemod/textures/gui/stamina_heart_half.png": heart("half"),
-              "assets/maniacgamemod/textures/gui/stamina_heart_empty.png": heart("empty"),
-          }
-
-          out = root / "dist/maniacgamemod-1.0.114-STAMINA-HUD-FIX.jar"
-          with ZipFile(base) as zin, ZipFile(out, "w", ZIP_DEFLATED) as zout:
+          with ZipFile(base) as base_zip, ZipFile(output, "w", ZIP_DEFLATED) as out_zip:
               seen = set()
-              for item in zin.infolist():
-                  name = item.filename
-                  if name in patch_entries or name in resources:
+              for info in base_zip.infolist():
+                  name = info.filename
+                  if name in patch_entries:
                       continue
-                  data = zin.read(name)
+                  data = base_zip.read(name)
                   if name == "META-INF/mods.toml":
-                      text = data.decode("utf-8")
-                      text = text.replace('version="1.0.113"', 'version="1.0.114"')
-                      text = text.replace('version = "1.0.113"', 'version = "1.0.114"')
-                      data = text.encode("utf-8")
-                  zout.writestr(item, data)
+                      metadata = data.decode("utf-8")
+                      metadata, count = re.subn(
+                          r'(version\s*=\s*")1\.0\.113(")',
+                          r'\g<1>1.0.114\2',
+                          metadata,
+                          count=1
+                      )
+                      if count != 1:
+                          raise SystemExit("Could not update MANIAC version in META-INF/mods.toml")
+                      data = metadata.encode("utf-8")
+                  out_zip.writestr(info, data)
                   seen.add(name)
+
               for name, data in patch_entries.items():
-                  zout.writestr(name, data)
-              for name, png_data in resources.items():
-                  zout.writestr(name, png_data)
+                  out_zip.writestr(name, data)
 
-          with ZipFile(out) as z:
-              bad = z.testzip()
+          with ZipFile(base) as base_zip, ZipFile(output) as out_zip:
+              bad = out_zip.testzip()
               if bad:
-                  raise SystemExit(f"JAR integrity failure at {bad}")
-              jar_names = set(z.namelist())
-              for name in required:
-                  if name not in jar_names:
-                      raise SystemExit(f"Patched class missing: {name}")
-              for name in resources:
-                  if name not in jar_names:
-                      raise SystemExit(f"HUD texture missing: {name}")
-              mods = z.read("META-INF/mods.toml").decode("utf-8")
-              if "version=\"1.0.114\"" not in mods and 'version = "1.0.114"' not in mods:
-                  raise SystemExit("mods.toml version was not updated")
+                  raise SystemExit(f"JAR integrity error: {bad}")
+              out_names = set(out_zip.namelist())
+              base_names = set(base_zip.namelist())
+              if out_names != base_names:
+                  raise SystemExit("Unexpected JAR entry list change")
+              for name in base_names:
+                  if name in required or name == "META-INF/mods.toml":
+                      continue
+                  if hashlib.sha256(base_zip.read(name)).digest() != hashlib.sha256(out_zip.read(name)).digest():
+                      raise SystemExit(f"Unintended file change: {name}")
 
-          digest = hashlib.sha256(out.read_bytes()).hexdigest()
-          Path(str(out) + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8")
-          report = f"""MANIAC 1.0.114 — STAMINA / HUD PATCH
-          Base: MANIAC 1.0.113
+              metadata = out_zip.read("META-INF/mods.toml").decode("utf-8")
+              if 'modId="maniacgamemod"' not in metadata or 'version="1.0.114"' not in metadata:
+                  raise SystemExit("Forge mod metadata check failed")
+
+          digest = hashlib.sha256(output.read_bytes()).hexdigest()
+          Path(str(output) + ".sha256").write_text(f"{digest}  {output.name}\n", encoding="utf-8")
+
+          report = f"""MANIAC 1.0.114 — STAMINA + LIVES HUD ALIGNMENT
+          Base JAR: MANIAC 1.0.113
           SHA-256: {digest}
 
           Changes:
-          - Sprint stamina drains only while sprinting.
-          - With no stamina, holding sprint controls blocks regeneration and applies hidden Slowness III.
-          - Releasing sprint allows gradual recovery.
-          - Full recovery: 15 s while stationary (300 ticks); 19 s while walking (380 ticks).
-          - HUD: 10 green Minecraft-style heart icons below the vanilla health row.
+          - Sprint reserve remains 180 ticks (9 seconds), same as 1.0.113.
+          - At zero stamina, holding CTRL+W or CTRL+SPACE keeps sprint blocked and applies Slowness III.
+          - Recovery is 15 seconds while standing still and 19 seconds while walking.
+          - Green stamina bar is drawn directly below the Lives health bar.
+          - Stamina bar matches the health fill width/height and follows Lives HUD position/scale.
+          - No separate panel, no new HUD window.
 
           Automated checks:
-          - Source classes compiled with Forge 1.20.1 / 47.3.5 mappings.
-          - Reobfuscated stamina classes inserted into the unmodified 1.0.113 JAR.
-          - JAR archive integrity: PASS.
-          - Required event classes and three heart textures: PASS.
-          - Full Minecraft client/server runtime test: NOT PERFORMED in this workflow.
+          - Forge patch classes compiled and reobfuscated for Minecraft 1.20.1.
+          - JAR ZIP integrity: PASS.
+          - Forge metadata id/version: PASS.
+          - All non-stamina JAR entries unchanged from 1.0.113: PASS.
+          - Full Minecraft client/server runtime test: NOT PERFORMED by this workflow.
           """
-          (root / "dist/QA-STAMINA-HUD-RU.txt").write_text(report, encoding="utf-8")
-          print("PATCHED:", out)
+          Path("dist/QA-STAMINA-LIVES-HUD-RU.txt").write_text(report, encoding="utf-8")
+          print("OUTPUT:", output)
           print("SHA256:", digest)
           PY
 
-      - uses: actions/upload-artifact@v4
+      - name: Publish MANIAC 1.0.114
+        uses: softprops/action-gh-release@v2
         with:
-          name: MANIAC-1.0.114-STAMINA-HUD-FIX
-          path: |
-            dist/maniacgamemod-1.0.114-STAMINA-HUD-FIX.jar
-            dist/maniacgamemod-1.0.114-STAMINA-HUD-FIX.jar.sha256
-            dist/QA-STAMINA-HUD-RU.txt
-          if-no-files-found: error
+          tag_name: v1.0.114
+          name: MANIAC 1.0.114 — stamina recovery and aligned HUD
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            Обновление выносливости:
+            - Полное восстановление за 15 секунд стоя на месте или за 19 секунд при ходьбе.
+            - При нулевой выносливости попытка спринта блокируется и замедляет игрока сильнее обычной ходьбы.
+            - Зелёная полоска находится непосредственно под полосой здоровья Maniac Lives, имеет такую же ширину и высоту и следует за положением/масштабом панели.
+            - Остальные файлы MANIAC 1.0.113 сохранены без изменений.
+            Примечание: автоматические проверки архива и метаданных выполнены; полный игровой тест не выполнялся.
+          files: |
+            dist/maniacgamemod-1.0.114-STAMINA-LIVES-HUD.jar
+            dist/maniacgamemod-1.0.114-STAMINA-LIVES-HUD.jar.sha256
+            dist/QA-STAMINA-LIVES-HUD-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          jar = Path("dist/maniacgamemod-1.0.114-STAMINA-LIVES-HUD.jar")
+          manifest_path = Path("manifest.json")
+          data = json.loads(manifest_path.read_text(encoding="utf-8"))
+          mods = data.setdefault("mods", [])
+          entry = next((m for m in mods if m.get("name") == "MANIAC"), None)
+          if entry is None:
+              entry = {"name": "MANIAC"}
+              mods.append(entry)
+
+          entry.update({
+              "version": "1.0.114",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.114/maniacgamemod-1.0.114-STAMINA-LIVES-HUD.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod.jar"
+          })
+          manifest_path.write_text(
+              json.dumps(data, ensure_ascii=False, indent=2) + "\n",
+              encoding="utf-8"
+          )
+          print(manifest_path.read_text(encoding="utf-8"))
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish MANIAC 1.0.114 in updater manifest"
+          git push

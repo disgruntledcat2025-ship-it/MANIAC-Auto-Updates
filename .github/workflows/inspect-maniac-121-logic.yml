@@ -1,0 +1,57 @@
+name: Inspect MANIAC 1.0.121 round, ready and icicle logic
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-121-LOGIC"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact MANIAC 1.0.121
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.121/maniacgamemod-1.0.121-ROUND-INTEGRITY-FIX.jar" \
+            -o inspect/base.jar
+          echo "613a8f49f963e219802c83e596c9fd01b6e4414ecf62c2f77d2f25bceddd21f6  inspect/base.jar" | sha256sum -c -
+      - name: Decompile exact JAR
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/base.jar --outputdir inspect/src --silent true
+      - name: Print ready/start/teleport/roulette and icicle source
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("inspect/src")
+          out=Path("inspect/logic.txt")
+          patterns=re.compile(r"ready|isReady|allReady|MANUAL_MANIACS|MANUAL_SURVIVORS|manualMode|startRound|startGame|teleport|roleRoulette|giveYetiEquipment|isSurvivor|canSurvive|getStateForPlacement|isFaceSturdy|SlabBlock|slab",re.I)
+          with out.open("w",encoding="utf-8") as dst:
+              for p in root.rglob("*.java"):
+                  text=p.read_text(encoding="utf-8",errors="replace")
+                  lines=text.splitlines()
+                  if not patterns.search(text): continue
+                  important = ("ManiacGameMod.java" in p.name or "IcicleTrapBlock.java" in p.name)
+                  hits=[i for i,line in enumerate(lines) if patterns.search(line)]
+                  if not important and not hits: continue
+                  selected=set()
+                  if important and len(lines)<10000:
+                      # Show complete primary control class and the full icicle implementation.
+                      selected.update(range(len(lines)))
+                  else:
+                      for i in hits:
+                          selected.update(range(max(0,i-12),min(len(lines),i+24)))
+                  dst.write("\n"+"="*90+"\nFILE "+str(p)+" ("+str(len(lines))+" lines)\n"+"="*90+"\n")
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\n")
+          print(out.read_text(encoding="utf-8")[:45000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-121-LOGIC-INSPECTION
+          path: inspect/logic.txt
+          if-no-files-found: error

@@ -4,14 +4,13 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "src/ManiacUpdater/**"
       - "MANIAC-UPDATER-RELEASE-TRIGGER"
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Версия для публикации релиза (например, 1.0.9). Оставь пустым только для тестовой сборки."
+        description: "Версия для публикации релиза (например, 1.0.10). Оставь пустым только для тестовой сборки."
         required: false
-        default: "1.0.9"
+        default: "1.0.10"
         type: string
 
 permissions:
@@ -29,7 +28,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ inputs.release_version }}"
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.9" }
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.10" }
           dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:Version=$version -o publish
       - uses: actions/upload-artifact@v4
         with:
@@ -51,7 +50,7 @@ jobs:
       - name: Publish updater release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.9' }}
+          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.10' }}
           name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.9' }}
           target_commitish: main
           generate_release_notes: true

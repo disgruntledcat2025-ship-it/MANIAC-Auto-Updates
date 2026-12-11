@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Версия для публикации релиза (например, 1.0.7). Оставь пустым только для тестовой сборки."
+        description: "Версия для публикации релиза (например, 1.0.9). Оставь пустым только для тестовой сборки."
         required: false
         default: "1.0.9"
         type: string
@@ -51,7 +51,7 @@ jobs:
       - name: Publish updater release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.8' }}
+          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.9' }}
           name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.9' }}
           target_commitish: main
           generate_release_notes: true

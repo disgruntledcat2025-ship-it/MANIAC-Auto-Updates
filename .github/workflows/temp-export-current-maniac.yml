@@ -1,0 +1,30 @@
+name: TEMP export current MANIAC jar
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-EXPORT-MANIAC-TRIGGER"
+
+permissions:
+  contents: read
+
+jobs:
+  export-jar:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify published MANIAC 1.0.113
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.113/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar" \
+            -o dist/maniacgamemod-1.0.113.jar
+          printf '%s  %s\n' \
+            "6a536f4c50bb506debe1f4c5ff7c8f696e6104c941583198814c7763f5101a4f" \
+            "dist/maniacgamemod-1.0.113.jar" | sha256sum --check
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-1.0.113-for-local-stamina-patch
+          path: dist/maniacgamemod-1.0.113.jar
+          if-no-files-found: error

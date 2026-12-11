@@ -4,7 +4,7 @@ on:
     branches: [ main ]
     paths:
       - ".github/workflows/publish-maniac-110.yml"
-      - "scripts/maniac110_build_bundle.tar.gz.b64"
+      - "scripts/yeti110_bundle_chunks/*.b64"
   workflow_dispatch:
 
 permissions:
@@ -34,9 +34,15 @@ jobs:
             --output dist/base.jar
           echo "5f72e712ffd87eb1b9b9e166ea370ab344652077e724d0cef0407f2fd4625cd9  dist/base.jar" | sha256sum --check -
 
-      - name: Extract model and texture build sources
+      - name: Reassemble and verify model and texture build sources
         run: |
-          base64 --decode scripts/maniac110_build_bundle.tar.gz.b64 > dist/yeti110_bundle.tar.gz
+          : > dist/yeti110_bundle.tar.gz.b64
+          for part in scripts/yeti110_bundle_chunks/part_*.b64; do
+            tr -d '\\r\\n' < "$part" >> dist/yeti110_bundle.tar.gz.b64
+          done
+          test "$(wc -c < dist/yeti110_bundle.tar.gz.b64)" -eq 16616
+          base64 --decode dist/yeti110_bundle.tar.gz.b64 > dist/yeti110_bundle.tar.gz
+          echo "3e1745420c2b0e48f688b05ead01eca9c9d67d0fbc4af9b80d04024ebe6c02b6  dist/yeti110_bundle.tar.gz" | sha256sum --check -
           tar -xzf dist/yeti110_bundle.tar.gz -C dist/source --no-same-owner --no-same-permissions
           test -f dist/source/build_maniac_110.py
           test -f dist/source/PatchYetiItems110.java

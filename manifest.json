@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.119",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.119/maniacgamemod-1.0.119-TRANSPARENT-ROSTER-GLASS.jar",
-      "sha256": "7169d00fb1f11b50e7858f79e9a49928171bac1c6bd3b583bba3d4b75bd7ab0a",
+      "version": "1.0.120",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.120/maniacgamemod-1.0.120-SINGLE-RENDER-PLAYERS-PAGE.jar",
+      "sha256": "45fbb44926e74bfaa57aa1c58b03cb213842591953ae642f5967cad803154baf",
       "fileName": "maniacgamemod.jar"
     }
   ]

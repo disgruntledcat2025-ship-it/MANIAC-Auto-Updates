@@ -41,7 +41,7 @@ public final class IcicleTrapBlock extends PointedDripstoneBlock {
             return null;
         }
         BlockState state = super.getStateForPlacement(context);
-        return state == null ? null : state.setValue(VERTICAL_DIRECTION, Direction.DOWN);
+        return state;
     }
 
     @Override
@@ -62,9 +62,7 @@ public final class IcicleTrapBlock extends PointedDripstoneBlock {
 
         // Spawn the same hanging crystal state as a falling block entity.
         // The original ceiling block is temporarily removed and re-armed later.
-        FallingBlockEntity falling = new FallingBlockEntity(
-            level, pos.getX() + 0.5D, pos.getY() + 0.05D, pos.getZ() + 0.5D, state
-        );
+        FallingBlockEntity falling = FallingBlockEntity.fall(level, pos, state);
         falling.disableDrop();
         level.addFreshEntity(falling);
         level.setBlock(pos, Blocks.AIR.defaultBlockState(), 3);

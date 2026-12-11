@@ -7,6 +7,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -111,6 +112,7 @@ public final class RoundIntegrityHooks {
             }
 
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (player.gameMode.getGameModeForPlayer() == GameType.SPECTATOR) continue;
                 PlayerTeam current = scoreboard.getPlayersTeam(player.getScoreboardName());
                 if (maniacTeam != null && current == maniacTeam) {
                     player.removeTag(SURVIVOR_TAG);
@@ -228,6 +230,13 @@ public final class RoundIntegrityHooks {
                         server, false);
             } catch (Throwable cleanupFailure) {
                 LOGGER.warn("Could not clear the Lives roulette guard", cleanupFailure);
+            }
+            if (readBoolean("gameActive", false)) {
+                try {
+                    invokeCore("endRound", new Class<?>[]{MinecraftServer.class}, server);
+                } catch (Throwable cleanupFailure) {
+                    LOGGER.warn("Could not roll back a partially started roulette round", cleanupFailure);
+                }
             }
         }
 

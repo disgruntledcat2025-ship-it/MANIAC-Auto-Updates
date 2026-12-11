@@ -1,0 +1,1 @@
+Build MANIAC 1.0.122 from exact v1.0.121 base: reconcile all roles and teleports before pre-round, keep roulette failure guard and suppress the broken Yeti loadout to prevent the server exception.

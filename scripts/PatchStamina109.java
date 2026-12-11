@@ -20,6 +20,7 @@ public final class PatchStamina109 {
             String meta = readText(zip, "META-INF/mods.toml");
             if (!meta.contains("version=\"1.0.108\"")) throw new IllegalStateException("Expected exact MANIAC 1.0.108 base");
             patched.put(SERVER + ".class", patchServer(zip.getInputStream(required(zip, SERVER + ".class")).readAllBytes()));
+            patched.put(SERVER + "$State.class", patchServerState(zip.getInputStream(required(zip, SERVER + "$State.class")).readAllBytes()));
             patched.put(CLIENT + ".class", patchClient(zip.getInputStream(required(zip, CLIENT + ".class")).readAllBytes()));
 
             Path tmp = output.resolveSibling(output.getFileName() + ".tmp");
@@ -60,7 +61,11 @@ public final class PatchStamina109 {
             if (roundedCalls != 2) throw new IllegalStateException("Expected two health-style stamina bar draws, found " + roundedCalls);
             checkConstants(check, SERVER);
             checkConstants(check, CLIENT);
+            ClassNode state = readClass(check, SERVER + "$State.class");
+            if (!containsInt(find(state, "<init>", "()V"), 180))
+                throw new IllegalStateException("New server stamina states do not start at 180 ticks");
         }
+        System.out.println("PASS: new server stamina states start at 180 ticks");
         System.out.println("PASS: max stamina = 180 ticks (9 seconds)");
         System.out.println("PASS: exhausted recovery = 320 ticks (16 seconds)");
         System.out.println("PASS: sprint requires sprint key + jump key (CTRL + SPACE)");
@@ -78,6 +83,12 @@ public final class PatchStamina109 {
         MethodNode regen = find(cn, "regenerate", "(L" + SERVER + "$State;)V");
         replaceInt(regen, 200, 180, 2); // cap and full reset; the 200 remainder increment is retained.
         replaceInt(regen, 340, 320, 1);
+        return write(cn, false);
+    }
+
+    private static byte[] patchServerState(byte[] bytes) {
+        ClassNode cn = readClass(bytes);
+        replaceInt(find(cn, "<init>", "()V"), 200, 180, 1);
         return write(cn, false);
     }
 
@@ -219,6 +230,14 @@ public final class PatchStamina109 {
         x.add(new InsnNode(Opcodes.RETURN));
         m.maxStack = 0;
         m.maxLocals = 0;
+    }
+
+    private static boolean containsInt(MethodNode m, int value) {
+        for (AbstractInsnNode n : m.instructions) {
+            if (n instanceof IntInsnNode i && i.operand == value) return true;
+            if (n instanceof LdcInsnNode ldc && ldc.cst instanceof Integer v && v == value) return true;
+        }
+        return false;
     }
 
     private static boolean hasField(MethodNode m, String owner, String name) {

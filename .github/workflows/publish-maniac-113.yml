@@ -1,0 +1,88 @@
+name: Publish MANIAC 1.0.113 — crystal icicle and Yeti model
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "scripts/PatchAssets113.py"
+      - "scripts/icicle113/**"
+      - ".github/workflows/publish-maniac-113.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.112 base
+        run: |
+          mkdir -p dist/assets
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.112/maniacgamemod-1.0.112-STAMINA-CTRL-W-HUD-KEPT.jar" \
+            --output dist/base.jar
+          echo "90fcdfaedd340c2857a313265d0e8392fb496eeb5dba0511ce6c050393ed02a8  dist/base.jar" | sha256sum --check -
+
+      - name: Assemble the custom textures and model resources
+        run: |
+          base64 --decode scripts/icicle113/item_texture.png.b64 > dist/assets/icicle_trap_113.png
+          base64 --decode scripts/icicle113/block_texture.png.b64 > dist/assets/icicle_trap_block_113.png
+          cp scripts/icicle113/icicle_trap_item_model.json dist/assets/
+          cp scripts/icicle113/icicle_trap_block_model.json dist/assets/
+          file dist/assets/*.png
+
+      - name: Patch MANIAC 1.0.113 resources
+        run: |
+          python3 scripts/PatchAssets113.py dist/base.jar dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar dist/assets
+          unzip -t dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar
+          sha256sum dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar > dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar.sha256
+
+      - name: Publish MANIAC JAR
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.113
+          name: MANIAC 1.0.113 — Crystal Icicle and Yeti Model
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            Новая текстура сосульки, отдельная 7-элементная геометрия кристаллической ловушки и самостоятельная модель меча Йети с явными transform-позициями. Стамина CTRL+W и HUD сохранены из 1.0.112.
+          files: |
+            dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar
+            dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar.sha256
+
+      - name: Update combined mod manifest
+        env:
+          MOD_JAR: dist/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar
+        run: |
+          python3 - <<'PY'
+          import hashlib, json, os
+          from pathlib import Path
+          jar = Path(os.environ["MOD_JAR"])
+          manifest = {
+              "mods": [
+                  {
+                      "name": "MANIAC",
+                      "version": "1.0.113",
+                      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.113/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar",
+                      "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+                      "fileName": "maniacgamemod-1.0.100-NEWYEAR-STAMINA.jar"
+                  }
+              ]
+          }
+          Path("manifest.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          print(json.dumps(manifest, ensure_ascii=False, indent=2))
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish combined mod manifest 1.0.113"
+          git push

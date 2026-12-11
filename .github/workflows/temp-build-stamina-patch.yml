@@ -1,0 +1,531 @@
+name: TEMP build MANIAC stamina patch
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-BUILD-STAMINA-PATCH"
+
+permissions:
+  contents: read
+
+jobs:
+  build-patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create compile-only Forge patch project
+        shell: bash
+        run: |
+          mkdir -p stamina-patch/src/main/java/com/maniacgamemod/stamina
+          mkdir -p stamina-patch/src/main/java/com/maniacgamemod/client
+          mkdir -p stamina-patch/src/main/java/com/maniacgamemod
+
+          cat > stamina-patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-stamina-patch'
+          EOF
+
+          cat > stamina-patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          group = 'com.maniacgamemod'
+          version = '1.0.114-stamina'
+          base { archivesName = 'stamina-patch' }
+
+          java {
+              toolchain.languageVersion = JavaLanguageVersion.of(17)
+          }
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach {
+                      workingDirectory project.file('run')
+                  }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.3.5'
+          }
+
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'stamina-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+          EOF
+
+          cat > stamina-patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+          cat > stamina-patch/src/main/java/com/maniacgamemod/ManiacGameMod.java <<'EOF'
+          package com.maniacgamemod;
+
+          // Compile-only API stubs. These classes are deliberately not copied
+          // into the final MANIAC JAR. The real 1.0.113 class supplies these methods.
+          public final class ManiacGameMod {
+              public static boolean isRoundActiveForChat() { return false; }
+              public static final class ClientEvents {
+                  public static boolean isGameActiveClient() { return false; }
+              }
+          }
+          EOF
+
+          cat > stamina-patch/src/main/java/com/maniacgamemod/stamina/SurvivorStaminaServerEvents.java <<'EOF'
+          package com.maniacgamemod.stamina;
+
+          import com.maniacgamemod.ManiacGameMod;
+          import net.minecraft.server.level.ServerPlayer;
+          import net.minecraft.world.effect.MobEffectInstance;
+          import net.minecraft.world.effect.MobEffects;
+          import net.minecraft.world.scores.Team;
+          import net.minecraftforge.event.TickEvent;
+          import net.minecraftforge.event.entity.player.PlayerEvent;
+          import net.minecraftforge.eventbus.api.SubscribeEvent;
+          import net.minecraftforge.fml.LogicalSide;
+          import net.minecraftforge.fml.common.Mod;
+
+          import java.util.Map;
+          import java.util.UUID;
+          import java.util.concurrent.ConcurrentHashMap;
+
+          @Mod.EventBusSubscriber(modid = "maniacgamemod")
+          public final class SurvivorStaminaServerEvents {
+              private static final int MAX_STAMINA_TICKS = 180;
+              private static final Map<UUID, State> STATES = new ConcurrentHashMap<>();
+
+              private SurvivorStaminaServerEvents() {}
+
+              @SubscribeEvent
+              public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
+                  if (event.phase != TickEvent.Phase.END || event.side != LogicalSide.SERVER) return;
+                  if (!(event.player instanceof ServerPlayer player)) return;
+
+                  UUID id = player.getUUID();
+                  if (!ManiacGameMod.isRoundActiveForChat() || !isSurvivor(player)) {
+                      STATES.remove(id);
+                      return;
+                  }
+
+                  State state = STATES.computeIfAbsent(id, ignored -> new State());
+                  if (player.isSprinting()) {
+                      if (state.staminaTicks > 0) {
+                          state.staminaTicks--;
+                          state.regenRemainder = 0;
+                      }
+                      if (state.staminaTicks <= 0) {
+                          state.staminaTicks = 0;
+                          player.setSprinting(false);
+                          applyExhaustedSlow(player);
+                      }
+                      return;
+                  }
+
+                  boolean standingStill = player.getDeltaMovement().horizontalDistanceSqr() < 0.0004D;
+                  regenerate(state, standingStill);
+              }
+
+              @SubscribeEvent
+              public static void onPlayerLogout(PlayerEvent.PlayerLoggedOutEvent event) {
+                  if (event.getEntity() != null) {
+                      STATES.remove(event.getEntity().getUUID());
+                  }
+              }
+
+              private static boolean isSurvivor(ServerPlayer player) {
+                  Team team = player.getTeam();
+                  return team != null && "survivors".equalsIgnoreCase(team.getName());
+              }
+
+              private static void regenerate(State state, boolean standingStill) {
+                  if (state.staminaTicks >= MAX_STAMINA_TICKS) {
+                      state.staminaTicks = MAX_STAMINA_TICKS;
+                      state.regenRemainder = 0;
+                      return;
+                  }
+
+                  // 57/95 stamina per tick = 180 units in exactly 300 ticks (15 s).
+                  // 45/95 stamina per tick = 180 units in exactly 380 ticks (19 s).
+                  state.regenRemainder += standingStill ? 57 : 45;
+                  if (state.regenRemainder >= 95) {
+                      state.staminaTicks++;
+                      state.regenRemainder -= 95;
+                  }
+                  if (state.staminaTicks >= MAX_STAMINA_TICKS) {
+                      state.staminaTicks = MAX_STAMINA_TICKS;
+                      state.regenRemainder = 0;
+                  }
+              }
+
+              private static void applyExhaustedSlow(ServerPlayer player) {
+                  player.addEffect(new MobEffectInstance(
+                      MobEffects.MOVEMENT_SLOWDOWN, 3, 2, false, false, false
+                  ));
+              }
+
+              private static final class State {
+                  private int staminaTicks = MAX_STAMINA_TICKS;
+                  // Retained for binary compatibility with the previous nested state shape.
+                  private int recoveryTicks = 0;
+                  private int regenRemainder = 0;
+              }
+          }
+          EOF
+
+          cat > stamina-patch/src/main/java/com/maniacgamemod/client/SurvivorStaminaClientEvents.java <<'EOF'
+          package com.maniacgamemod.client;
+
+          import com.maniacgamemod.ManiacGameMod;
+          import net.minecraft.client.Minecraft;
+          import net.minecraft.client.gui.GuiGraphics;
+          import net.minecraft.client.player.LocalPlayer;
+          import net.minecraft.resources.ResourceLocation;
+          import net.minecraft.world.effect.MobEffectInstance;
+          import net.minecraft.world.effect.MobEffects;
+          import net.minecraft.world.scores.Team;
+          import net.minecraftforge.api.distmarker.Dist;
+          import net.minecraftforge.client.event.RenderGuiEvent;
+          import net.minecraftforge.event.TickEvent;
+          import net.minecraftforge.eventbus.api.SubscribeEvent;
+          import net.minecraftforge.fml.common.Mod;
+
+          @Mod.EventBusSubscriber(modid = "maniacgamemod", value = Dist.CLIENT)
+          public final class SurvivorStaminaClientEvents {
+              private static final int MAX_STAMINA_TICKS = 180;
+              private static int staminaTicks = MAX_STAMINA_TICKS;
+              private static int regenRemainder;
+              private static boolean wasSurvivorRound;
+
+              private static final ResourceLocation FULL_HEART =
+                  new ResourceLocation("maniacgamemod", "textures/gui/stamina_heart_full.png");
+              private static final ResourceLocation HALF_HEART =
+                  new ResourceLocation("maniacgamemod", "textures/gui/stamina_heart_half.png");
+              private static final ResourceLocation EMPTY_HEART =
+                  new ResourceLocation("maniacgamemod", "textures/gui/stamina_heart_empty.png");
+
+              private SurvivorStaminaClientEvents() {}
+
+              @SubscribeEvent
+              public static void onClientTick(TickEvent.ClientTickEvent event) {
+                  if (event.phase != TickEvent.Phase.END) return;
+
+                  Minecraft minecraft = Minecraft.getInstance();
+                  LocalPlayer player = minecraft.player;
+                  if (player == null || minecraft.level == null) {
+                      reset();
+                      return;
+                  }
+
+                  Team team = player.getTeam();
+                  boolean survivor = team != null && "survivors".equalsIgnoreCase(team.getName());
+                  if (!ManiacGameMod.ClientEvents.isGameActiveClient() || !survivor) {
+                      if (player.isSprinting()) player.setSprinting(false);
+                      reset();
+                      return;
+                  }
+
+                  wasSurvivorRound = true;
+                  boolean controlsEnabled = minecraft.screen == null;
+                  boolean moving = controlsEnabled && (
+                      minecraft.options.keyUp.isDown()
+                      || minecraft.options.keyDown.isDown()
+                      || minecraft.options.keyLeft.isDown()
+                      || minecraft.options.keyRight.isDown()
+                  );
+                  boolean sprintRequested = controlsEnabled
+                      && minecraft.options.keySprint.isDown()
+                      && (moving || minecraft.options.keyJump.isDown());
+
+                  if (sprintRequested) {
+                      if (staminaTicks <= 0) {
+                          staminaTicks = 0;
+                          player.setSprinting(false);
+                          applyExhaustedSlow(player);
+                          regenRemainder = 0;
+                          return;
+                      }
+
+                      if (minecraft.options.keyUp.isDown()) {
+                          player.setSprinting(true);
+                      }
+                      if (player.isSprinting()) {
+                          staminaTicks = Math.max(0, staminaTicks - 1);
+                          regenRemainder = 0;
+                          if (staminaTicks == 0) {
+                              player.setSprinting(false);
+                              applyExhaustedSlow(player);
+                          }
+                      } else {
+                          // Holding sprint without actually moving never restores stamina.
+                          regenRemainder = 0;
+                      }
+                      return;
+                  }
+
+                  if (player.isSprinting()) player.setSprinting(false);
+                  regenerate(!moving);
+              }
+
+              @SubscribeEvent
+              public static void onRenderGui(RenderGuiEvent.Post event) {
+                  Minecraft minecraft = Minecraft.getInstance();
+                  LocalPlayer player = minecraft.player;
+                  if (player == null || minecraft.level == null || minecraft.screen != null) return;
+                  if (!ManiacGameMod.ClientEvents.isGameActiveClient()) return;
+
+                  Team team = player.getTeam();
+                  if (team == null || !"survivors".equalsIgnoreCase(team.getName())) return;
+
+                  GuiGraphics graphics = event.getGuiGraphics();
+                  int x = graphics.guiWidth() / 2 - 91;
+                  int y = graphics.guiHeight() - 30;
+
+                  // One green heart row, same 9 px icon size and 8 px spacing as vanilla health.
+                  int halfHearts = Math.max(0, Math.min(20, staminaTicks / 9));
+                  for (int i = 0; i < 10; i++) {
+                      int amount = Math.max(0, Math.min(2, halfHearts - i * 2));
+                      ResourceLocation texture = amount >= 2 ? FULL_HEART
+                          : amount == 1 ? HALF_HEART : EMPTY_HEART;
+                      graphics.blit(texture, x + i * 8, y, 0, 0, 9, 9, 9, 9);
+                  }
+              }
+
+              private static void regenerate(boolean standingStill) {
+                  if (staminaTicks >= MAX_STAMINA_TICKS) {
+                      staminaTicks = MAX_STAMINA_TICKS;
+                      regenRemainder = 0;
+                      return;
+                  }
+
+                  // 15 seconds while stationary, 19 seconds while walking.
+                  regenRemainder += standingStill ? 57 : 45;
+                  if (regenRemainder >= 95) {
+                      staminaTicks++;
+                      regenRemainder -= 95;
+                  }
+                  if (staminaTicks >= MAX_STAMINA_TICKS) {
+                      staminaTicks = MAX_STAMINA_TICKS;
+                      regenRemainder = 0;
+                  }
+              }
+
+              private static void applyExhaustedSlow(LocalPlayer player) {
+                  // Slowness III is refreshed only while the player keeps trying to sprint.
+                  player.addEffect(new MobEffectInstance(
+                      MobEffects.MOVEMENT_SLOWDOWN, 3, 2, false, false, false
+                  ));
+              }
+
+              private static void reset() {
+                  staminaTicks = MAX_STAMINA_TICKS;
+                  regenRemainder = 0;
+                  wasSurvivorRound = false;
+              }
+
+              public static int getStaminaTicks() {
+                  return staminaTicks;
+              }
+
+              public static int getRecoveryTicks() {
+                  return 0;
+              }
+          }
+          EOF
+
+      - name: Compile and reobfuscate stamina classes
+        shell: bash
+        run: |
+          cd stamina-patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar
+          find build -type f -name '*.jar' -print
+
+      - name: Patch current MANIAC 1.0.113 JAR
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.113/maniacgamemod-1.0.113-CRYSTAL-ICICLE-YETI-MODEL.jar" \
+            -o dist/maniacgamemod-1.0.113-base.jar
+          echo "6a536f4c50bb506debe1f4c5ff7c8f696e6104c941583198814c7763f5101a4f  dist/maniacgamemod-1.0.113-base.jar" | sha256sum -c -
+
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile, ZIP_DEFLATED
+          from PIL import Image
+          import hashlib, json, os, shutil
+
+          root = Path.cwd()
+          base = root / "dist/maniacgamemod-1.0.113-base.jar"
+          candidates = list((root / "stamina-patch/build").rglob("output.jar"))
+          if not candidates:
+              candidates = [p for p in (root / "stamina-patch/build").rglob("*.jar")
+                            if "stamina-patch" in p.name]
+          if not candidates:
+              raise SystemExit("Cannot find reobfuscated stamina patch JAR")
+          patch = candidates[-1]
+
+          required = [
+              "com/maniacgamemod/client/SurvivorStaminaClientEvents.class",
+              "com/maniacgamemod/stamina/SurvivorStaminaServerEvents.class",
+              "com/maniacgamemod/stamina/SurvivorStaminaServerEvents$State.class",
+          ]
+          with ZipFile(patch) as z:
+              patch_entries = {}
+              names = set(z.namelist())
+              for name in required:
+                  if name not in names:
+                      raise SystemExit(f"Missing reobfuscated class: {name}")
+                  patch_entries[name] = z.read(name)
+
+          def heart(kind):
+              im = Image.new("RGBA", (9, 9), (0, 0, 0, 0))
+              px = im.load()
+              mask = [
+                  0b00100100,
+                  0b01111110,
+                  0b11111111,
+                  0b11111111,
+                  0b01111110,
+                  0b00111100,
+                  0b00011000,
+                  0b00001000,
+                  0b00000000,
+              ]
+              for y, row in enumerate(mask):
+                  for x in range(8):
+                      if not (row & (1 << (7-x))):
+                          continue
+                      # dark outline around the 8x9 heart silhouette
+                      edge = False
+                      for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
+                          nx,ny=x+dx,y+dy
+                          if nx < 0 or nx >= 8 or ny < 0 or ny >= 9 or not (mask[ny] & (1 << (7-nx))):
+                              edge = True
+                              break
+                      if kind == "empty":
+                          c = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
+                      elif kind == "full":
+                          c = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
+                          if y <= 2 and x in (1,2,3,4):
+                              c = (142, 246, 178, 255)
+                      else:
+                          # right half stays empty; left half is green
+                          if x < 4:
+                              c = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
+                              if y <= 2 and x in (1,2,3):
+                                  c = (142, 246, 178, 255)
+                          else:
+                              c = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
+                      px[x,y] = c
+              return im
+
+          resources = {
+              "assets/maniacgamemod/textures/gui/stamina_heart_full.png": heart("full"),
+              "assets/maniacgamemod/textures/gui/stamina_heart_half.png": heart("half"),
+              "assets/maniacgamemod/textures/gui/stamina_heart_empty.png": heart("empty"),
+          }
+
+          out = root / "dist/maniacgamemod-1.0.114-STAMINA-HUD-FIX.jar"
+          with ZipFile(base) as zin, ZipFile(out, "w", ZIP_DEFLATED) as zout:
+              seen = set()
+              for item in zin.infolist():
+                  name = item.filename
+                  if name in patch_entries or name in resources:
+                      continue
+                  data = zin.read(name)
+                  if name == "META-INF/mods.toml":
+                      text = data.decode("utf-8")
+                      text = text.replace('version="1.0.113"', 'version="1.0.114"')
+                      text = text.replace('version = "1.0.113"', 'version = "1.0.114"')
+                      data = text.encode("utf-8")
+                  zout.writestr(item, data)
+                  seen.add(name)
+              for name, data in patch_entries.items():
+                  zout.writestr(name, data)
+              for name, im in resources.items():
+                  import io
+                  buf = io.BytesIO()
+                  im.save(buf, format="PNG")
+                  zout.writestr(name, buf.getvalue())
+
+          with ZipFile(out) as z:
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit(f"JAR integrity failure at {bad}")
+              jar_names = set(z.namelist())
+              for name in required:
+                  if name not in jar_names:
+                      raise SystemExit(f"Patched class missing: {name}")
+              for name in resources:
+                  if name not in jar_names:
+                      raise SystemExit(f"HUD texture missing: {name}")
+              mods = z.read("META-INF/mods.toml").decode("utf-8")
+              if "version=\"1.0.114\"" not in mods and 'version = "1.0.114"' not in mods:
+                  raise SystemExit("mods.toml version was not updated")
+
+          digest = hashlib.sha256(out.read_bytes()).hexdigest()
+          Path(str(out) + ".sha256").write_text(f"{digest}  {out.name}\n", encoding="utf-8")
+          report = f"""MANIAC 1.0.114 — STAMINA / HUD PATCH
+          Base: MANIAC 1.0.113
+          SHA-256: {digest}
+
+          Changes:
+          - Sprint stamina drains only while sprinting.
+          - With no stamina, holding sprint controls blocks regeneration and applies hidden Slowness III.
+          - Releasing sprint allows gradual recovery.
+          - Full recovery: 15 s while stationary (300 ticks); 19 s while walking (380 ticks).
+          - HUD: 10 green Minecraft-style heart icons below the vanilla health row.
+
+          Automated checks:
+          - Source classes compiled with Forge 1.20.1 / 47.3.5 mappings.
+          - Reobfuscated stamina classes inserted into the unmodified 1.0.113 JAR.
+          - JAR archive integrity: PASS.
+          - Required event classes and three heart textures: PASS.
+          - Full Minecraft client/server runtime test: NOT PERFORMED in this workflow.
+          """
+          (root / "dist/QA-STAMINA-HUD-RU.txt").write_text(report, encoding="utf-8")
+          print("PATCHED:", out)
+          print("SHA256:", digest)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-1.0.114-STAMINA-HUD-FIX
+          path: |
+            dist/maniacgamemod-1.0.114-STAMINA-HUD-FIX.jar
+            dist/maniacgamemod-1.0.114-STAMINA-HUD-FIX.jar.sha256
+            dist/QA-STAMINA-HUD-RU.txt
+          if-no-files-found: error

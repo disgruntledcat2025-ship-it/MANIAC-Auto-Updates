@@ -73,6 +73,46 @@ public final class ManualRoleOverlay {
     }
 
     @SubscribeEvent
+    public static void onRenderPre(ScreenEvent.Render.Pre event) {
+        Object screen = event.getScreen();
+        if (!isSettingsScreen(screen) || !isManualMode() || !rosterPageOpen) return;
+
+        Minecraft mc = Minecraft.getInstance();
+        ensureRolesLoaded(mc);
+        if (isHost() && !isGameActive()) clampManiacCount(screen);
+
+        // Cancel the base M screen only while the separate player page is open.
+        // The liquid-glass frame, navigation and roster are then painted once.
+        event.setCanceled(true);
+        GuiGraphics g = event.getGuiGraphics();
+        drawRosterChrome(screen, g);
+        drawManualNavigation(screen, g, event.getMouseX(), event.getMouseY());
+        drawRosterPage(screen, g, event.getMouseX(), event.getMouseY());
+    }
+
+    private static void drawRosterChrome(Object screen, GuiGraphics g) {
+        int left = invokeInt(screen, "left", 0);
+        int top = invokeInt(screen, "top", 0);
+        int width = scaled(screen, 153);
+        int height = scaled(screen, invokeInt(screen, "panelHeightForLayout", 282));
+
+        // Recreate the left native glass panel and search header once, because
+        // the original screen rendering is cancelled on the player page.
+        invokeGlassPanel(screen, g, left, top, width, height);
+        int searchX = left + scaled(screen, 10);
+        int searchY = top + scaled(screen, 12);
+        int searchW = width - scaled(screen, 20);
+        int searchH = scaled(screen, 28);
+        fillRounded(g, searchX, searchY, searchW, searchH, 0x24101920);
+        g.fill(searchX + scaled(screen, 2), searchY + 1,
+                searchX + searchW - scaled(screen, 2), searchY + 2, 0x2694B5C2);
+        drawText(g, "⌕", searchX + scaled(screen, 12), searchY + scaled(screen, 6),
+                0xFFE7ECEF, invokeFloat(screen, "uiScale", 1.0F));
+        drawText(g, "ПОИСК", searchX + scaled(screen, 39), searchY + scaled(screen, 8),
+                0xFFE7ECEF, invokeFloat(screen, "uiScale", 0.82F));
+    }
+
+    @SubscribeEvent
     public static void onRender(ScreenEvent.Render.Post event) {
         Object screen = event.getScreen();
         if (!isSettingsScreen(screen)) {
@@ -90,12 +130,15 @@ public final class ManualRoleOverlay {
         ensureRolesLoaded(mc);
         clampManiacCount(screen);
 
-        // Draw a compact, reflowed navigation list with one extra item.
-        drawManualNavigation(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
-
+        // The separate players page is fully rendered in Render.Pre after the
+        // original screen is cancelled. Never paint a second copy in Render.Post.
         if (rosterPageOpen) {
-            drawRosterPage(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
+            if (isHost() && !isGameActive()) applySavedRolesWhenRosterChanges(mc);
+            return;
         }
+
+        // Other manual-mode pages retain their normal rendering.
+        drawManualNavigation(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
 
         if (isHost() && !isGameActive()) {
             applySavedRolesWhenRosterChanges(mc);
@@ -338,6 +381,12 @@ public final class ManualRoleOverlay {
         int itemH = scaled(screen, 24);
         int x = left + scaled(screen, 10);
         int w = panelW - scaled(screen, 20);
+        int backY = top + scaled(screen, invokeInt(screen, "panelHeightForLayout", 282) - 35);
+        if (inside(mx, my, x, backY, w, itemH)) {
+            searchFocused = false;
+            if (screen instanceof Screen minecraftScreen) minecraftScreen.onClose();
+            return true;
+        }
 
         for (int i = 0; i < NAV_LABELS.length; i++) {
             int y = navTop + i * rowStep;

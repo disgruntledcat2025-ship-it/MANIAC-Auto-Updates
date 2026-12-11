@@ -282,26 +282,68 @@ public sealed class MainForm : Form
         {
             EnsureNotNormalMinecraft(modsBox.Text, "Папка mods");
             status.Text = "Получаю список модов из GitHub…";
-            using var response = await Http.GetAsync(ManifestUrl);
+            // Bypass intermediary caches so the updater never validates an older manifest.
+            using var request = new HttpRequestMessage(HttpMethod.Get,
+                ManifestUrl + "?cache=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+            request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
+            {
+                NoCache = true,
+                NoStore = true
+            };
+            using var response = await Http.SendAsync(request);
             response.EnsureSuccessStatusCode();
-            var manifest = await response.Content.ReadFromJsonAsync<Manifest>()
-                ?? throw new Exception("Пустой manifest.json");
+            var manifestJson = await response.Content.ReadAsStringAsync();
+            using var manifestDocument = JsonDocument.Parse(manifestJson.TrimStart('\uFEFF'));
+            var root = manifestDocument.RootElement;
 
-            // New manifests can list both MANIAC and Maniac Lives. The old single-mod
-            // format remains supported so existing releases continue to install safely.
-            var entries = manifest.Mods is { Count: > 0 }
-                ? manifest.Mods
-                : new List<ModManifest>
+            // Parse property names explicitly (case-insensitive) and accept both the
+            // current mods[] format and the legacy single-mod root format.
+            static string ReadString(JsonElement element, string name, string fallback = "")
+            {
+                foreach (var property in element.EnumerateObject())
+                    if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                        return property.Value.ValueKind == JsonValueKind.String
+                            ? property.Value.GetString() ?? fallback
+                            : fallback;
+                return fallback;
+            }
+
+            var entries = new List<ModManifest>();
+            JsonElement modsElement = default;
+            var hasMods = false;
+            foreach (var property in root.EnumerateObject())
+                if (string.Equals(property.Name, "mods", StringComparison.OrdinalIgnoreCase))
                 {
-                    new()
+                    modsElement = property.Value;
+                    hasMods = true;
+                    break;
+                }
+
+            if (hasMods && modsElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in modsElement.EnumerateArray())
+                    entries.Add(new ModManifest
                     {
-                        Name = "MANIAC",
-                        Version = manifest.Version,
-                        JarUrl = manifest.JarUrl,
-                        Sha256 = manifest.Sha256,
-                        FileName = manifest.FileName
-                    }
-                };
+                        Name = ReadString(item, "name"),
+                        Version = ReadString(item, "version"),
+                        JarUrl = ReadString(item, "jarUrl"),
+                        Sha256 = ReadString(item, "sha256"),
+                        FileName = ReadString(item, "fileName")
+                    });
+            }
+
+            if (entries.Count == 0)
+                entries.Add(new ModManifest
+                {
+                    Name = "MANIAC",
+                    Version = ReadString(root, "version"),
+                    JarUrl = ReadString(root, "jarUrl"),
+                    Sha256 = ReadString(root, "sha256"),
+                    FileName = ReadString(root, "fileName", "MANIAC.jar")
+                });
+
+            if (entries.Count == 0)
+                throw new Exception("manifest.json прочитан, но в нём нет ни одной записи мода.");
             if (entries.Count is < 1 or > 10)
                 throw new Exception("В списке должно быть от 1 до 10 модов.");
 

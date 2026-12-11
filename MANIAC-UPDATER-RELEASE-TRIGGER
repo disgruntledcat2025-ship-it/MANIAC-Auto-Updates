@@ -1,1 +1,1 @@
-Rebuild MANIAC Updater v1.0.11 in place: disable automatic self-download on startup, begin mod update immediately, keep self-update manual, and compress the self-contained EXE.
+Build and publish MANIAC Updater 1.0.12. Migrate the old default MANIAC_TEST mods path to the current Windows user's standard %APPDATA%\.minecraft\mods path while preserving all user-selected custom profiles and all strict MANIAC-only/Maniac-Lives-only updater safety checks.

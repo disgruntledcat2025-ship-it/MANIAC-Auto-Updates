@@ -7,7 +7,6 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
-import net.minecraft.world.level.GameType;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.scores.PlayerTeam;
 import net.minecraft.world.scores.Scoreboard;
@@ -112,7 +111,7 @@ public final class RoundIntegrityHooks {
             }
 
             for (ServerPlayer player : server.getPlayerList().getPlayers()) {
-                if (player.gameMode.getGameModeForPlayer() == GameType.SPECTATOR) continue;
+                if (player.isSpectator()) continue;
                 PlayerTeam current = scoreboard.getPlayersTeam(player.getScoreboardName());
                 if (maniacTeam != null && current == maniacTeam) {
                     player.removeTag(SURVIVOR_TAG);
@@ -177,6 +176,19 @@ public final class RoundIntegrityHooks {
         Scoreboard scoreboard = player.serverLevel().getScoreboard();
         PlayerTeam team = scoreboard.getPlayersTeam(player.getScoreboardName());
         return team != null && MANIAC_TEAM.equals(team.getName());
+    }
+
+    /**
+     * Used only by the icicle block's collision callback. A survivor activates
+     * the hanging icicle while grounded/walking; airborne contact from a jump
+     * or fall is deliberately ignored.
+     */
+    public static boolean isGroundedSurvivor(ServerPlayer player) {
+        if (player == null || player.getServer() == null) return false;
+        PlayerTeam team = player.getServer().overworld().getScoreboard()
+                .getPlayersTeam(player.getScoreboardName());
+        if (team == null || !SURVIVOR_TEAM.equals(team.getName())) return false;
+        return player.onGround() && Math.abs(player.getDeltaMovement().y) <= 0.04D;
     }
 
     @SuppressWarnings("unchecked")

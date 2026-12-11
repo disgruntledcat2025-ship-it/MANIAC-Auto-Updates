@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.117",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.117/maniacgamemod-1.0.117-MANUAL-ROSTER-AI.jar",
-      "sha256": "5732d8474a4746a73f5831f2c983e67dfd50a86eba90bcb78101bf5e82210e62",
+      "version": "1.0.118",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.118/maniacgamemod-1.0.118-MANUAL-ROSTER-NAV-FIX.jar",
+      "sha256": "b2f4c169db1bb37688455ceb6afe37135df0700fb3c954a26b0413748661beaa",
       "fileName": "maniacgamemod.jar"
     }
   ]

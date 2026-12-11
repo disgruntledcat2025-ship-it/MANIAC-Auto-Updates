@@ -90,9 +90,8 @@ internal static class Program
         try
         {
             return Directory.EnumerateDirectories(Path.GetTempPath(), "MANIAC-Updater-*")
+                .OrderByDescending(Directory.GetCreationTimeUtc)
                 .Select(directory => Path.Combine(directory, "self-test.result"))
-                .Where(File.Exists)
-                .OrderByDescending(File.GetLastWriteTimeUtc)
                 .FirstOrDefault();
         }
         catch

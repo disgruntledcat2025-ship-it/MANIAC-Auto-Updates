@@ -8,9 +8,9 @@ on:
   workflow_dispatch:
     inputs:
       release_version:
-        description: "Версия для публикации релиза (например, 1.0.11). Оставь пустым только для тестовой сборки."
+        description: "Версия для публикации релиза (например, 1.0.12). Оставь пустым только для тестовой сборки."
         required: false
-        default: "1.0.11"
+        default: "1.0.12"
         type: string
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ inputs.release_version }}"
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.11" }
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.12" }
           dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish
       - uses: actions/upload-artifact@v4
         with:
@@ -50,13 +50,13 @@ jobs:
       - name: Publish updater release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.11' }}
-          name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.11' }}
+          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.12' }}
+          name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.12' }}
           target_commitish: main
           generate_release_notes: false
           overwrite_files: true
           body: |
-            Исправлено поведение запуска: Updater больше не скачивает собственный EXE автоматически при старте. Проверка игровых модов начинается сразу; обновление самой программы доступно вручную по кнопке. EXE собран с компрессией single-file, чтобы уменьшить размер загрузки.
+            Updater 1.0.12: первый запуск и сохранённый старый MANIAC_TEST-путь автоматически переводятся на обычную папку %APPDATA%\\.minecraft\\mods. Другие выбранные пользователем профили сохраняются. Все ограничения обновления модов сохранены: только MANIAC и Maniac Lives, проверка Forge modId и SHA-256, резервные копии вне папки mods, без изменений остальных файлов игры. Запуск Updater по-прежнему не скачивает собственный EXE автоматически.
           files: |
             dist/MANIAC-Updater.exe
             dist/MANIAC-Updater.exe.sha256

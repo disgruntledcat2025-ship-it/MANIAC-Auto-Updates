@@ -22,7 +22,10 @@ internal static class Program
             try
             {
                 var form = new MainForm();
-                form.ConfigurePostUpdate(AppUpdater.CurrentVersion.ToString(3), markerPath);
+                var confirmedVersion = Version.TryParse(expectedVersion, out var parsedExpected)
+                    ? parsedExpected.ToString(3)
+                    : AppUpdater.CurrentVersion.ToString(3);
+                form.ConfigurePostUpdate(confirmedVersion, markerPath);
                 form.Shown += (_, _) =>
                 {
                     try
@@ -39,7 +42,7 @@ internal static class Program
                     {
                         TryWriteMarker(markerPath, "FAIL: " + ex);
                         MessageBox.Show(
-                            "Не удалось завершить проверку обновления:\\n" + ex.Message,
+                            "Не удалось завершить проверку обновления:\n" + ex.Message,
                             "Проверка обновления",
                             MessageBoxButtons.OK,
                             MessageBoxIcon.Error);
@@ -52,7 +55,7 @@ internal static class Program
             {
                 TryWriteMarker(markerPath, "FAIL: " + ex);
                 MessageBox.Show(
-                    "Обновлённая программа не смогла запуститься:\\n" + ex.Message,
+                    "Обновлённая программа не смогла запуститься:\n" + ex.Message,
                     "Ошибка запуска обновления",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Error);

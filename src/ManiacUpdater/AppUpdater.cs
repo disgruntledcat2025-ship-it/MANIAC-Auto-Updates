@@ -33,26 +33,43 @@ internal static class AppUpdater
 
     public static async Task<AppUpdate?> CheckForUpdateAsync()
     {
-        using var response = await Http.GetAsync(LatestReleaseUrl);
+        // The repository also publishes MANIAC mod releases. The newest release may
+        // therefore be a JAR-only release; scan releases and select the newest one
+        // that actually contains both updater assets.
+        using var response = await Http.GetAsync(LatestReleaseUrl.Replace("/releases/latest", "/releases?per_page=100"));
         if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
-            return null; // No updater release has been published yet.
+            return null;
         response.EnsureSuccessStatusCode();
 
         using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var root = json.RootElement;
-        var tag = root.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
-        if (!Version.TryParse(tag, out var latest) || latest <= CurrentVersion)
-            return null;
-
         string? exe = null;
         string? checksum = null;
-        foreach (var asset in root.GetProperty("assets").EnumerateArray())
+        Version? latest = null;
+        foreach (var release in json.RootElement.EnumerateArray())
         {
-            var name = asset.GetProperty("name").GetString();
-            var url = asset.GetProperty("browser_download_url").GetString();
-            if (string.Equals(name, "MANIAC-Updater.exe", StringComparison.OrdinalIgnoreCase)) exe = url;
-            if (string.Equals(name, "MANIAC-Updater.exe.sha256", StringComparison.OrdinalIgnoreCase)) checksum = url;
+            string? candidateExe = null;
+            string? candidateChecksum = null;
+            foreach (var asset in release.GetProperty("assets").EnumerateArray())
+            {
+                var name = asset.GetProperty("name").GetString();
+                var url = asset.GetProperty("browser_download_url").GetString();
+                if (string.Equals(name, "MANIAC-Updater.exe", StringComparison.OrdinalIgnoreCase)) candidateExe = url;
+                if (string.Equals(name, "MANIAC-Updater.exe.sha256", StringComparison.OrdinalIgnoreCase)) candidateChecksum = url;
+            }
+
+            var tag = release.GetProperty("tag_name").GetString()?.TrimStart('v', 'V');
+            if (candidateExe is not null && candidateChecksum is not null &&
+                Version.TryParse(tag, out var candidateVersion) &&
+                (latest is null || candidateVersion > latest))
+            {
+                latest = candidateVersion;
+                exe = candidateExe;
+                checksum = candidateChecksum;
+            }
         }
+
+        if (latest is null || latest <= CurrentVersion)
+            return null;
 
         if (string.IsNullOrWhiteSpace(exe) || string.IsNullOrWhiteSpace(checksum) ||
             !Uri.TryCreate(exe, UriKind.Absolute, out var exeUri) || exeUri.Scheme != Uri.UriSchemeHttps ||

@@ -1,58 +1,34 @@
 using System.Diagnostics;
-using System.IO.Compression;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 
 namespace ManiacUpdater;
 
-public sealed class MainForm : Form
+public sealed partial class MainForm : Form
 {
     private const string ManifestUrl = "https://raw.githubusercontent.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/main/manifest.json";
-    private readonly TextBox modsBox = new() { Width = 480 };
-    private readonly TextBox gameBox = new() { Width = 480 };
-    private readonly TextBox launcherBox = new() { Width = 480 };
-    private readonly Label status = new() { AutoSize = true, Text = "Готово к работе." };
-    private readonly TextBox output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 650, Height = 210 };
-    private readonly Button updateButton = new() { Text = "Обновить MANIAC + Maniac Lives", AutoSize = true };
-    private readonly Button logButton = new() { Text = "Проверить логи", AutoSize = true };
-    private readonly Button launchButton = new() { Text = "Открыть лаунчер", AutoSize = true };
-    private readonly Button checkAppUpdateButton = new() { Text = "Проверить обновления программы", AutoSize = true };
-    private readonly Button installAppUpdateButton = new() { Text = "Обновить программу", AutoSize = true, Enabled = false };
-    private readonly Button startPostUpdateTestButton = new() { Text = "Начать проверку", AutoSize = true, Visible = false };
-    private readonly Label appUpdateStatus = new() { AutoSize = true, Text = "Проверка обновлений программы…" };
+    private readonly TextBox modsBox = new();
+    private readonly TextBox gameBox = new();
+    private readonly TextBox launcherBox = new();
+    private readonly Label status = new() { Text = "Готово к работе." };
+    private readonly TextBox output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+    private readonly InterfaceButton updateButton = new("Обновить MANIAC и Lives", ButtonTone.Primary);
+    private readonly InterfaceButton logButton = new("Проверить лог", ButtonTone.Secondary);
+    private readonly InterfaceButton launchButton = new("Открыть лаунчер", ButtonTone.Secondary);
+    private readonly InterfaceButton checkAppUpdateButton = new("Проверить версию", ButtonTone.Secondary);
+    private readonly InterfaceButton installAppUpdateButton = new("Обновить программу", ButtonTone.Outline) { Enabled = false };
+    private readonly InterfaceButton startPostUpdateTestButton = new("Начать проверку", ButtonTone.Outline) { Visible = false };
+    private readonly Label appUpdateStatus = new() { Text = $"MANIAC Updater {AppUpdater.CurrentVersion.ToString(3)}" };
     private AppUpdate? availableAppUpdate;
+    private bool modOperationRunning;
+    private bool appInstallRunning;
+    private bool appCheckRunning;
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(45) };
 
     public MainForm()
     {
-        Text = "MANIAC Updater";
-        Width = 740; Height = 570;
-        StartPosition = FormStartPosition.CenterScreen;
-        FormBorderStyle = FormBorderStyle.FixedDialog;
-        MaximizeBox = false;
-
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9 };
-        Controls.Add(layout);
-        layout.Controls.Add(new Label { Text = "Папка mods Minecraft (обычный лаунчер или TLauncher):", AutoSize = true });
-        layout.Controls.Add(PathRow(modsBox, "Выбрать…", SelectMods));
-        layout.Controls.Add(new Label { Text = "Папка игры (Game Directory) — для чтения логов:", AutoSize = true, Padding = new Padding(0, 10, 0, 0) });
-        layout.Controls.Add(PathRow(gameBox, "Выбрать…", SelectGame));
-        layout.Controls.Add(new Label { Text = "Лаунчер Minecraft.exe (необязательно):", AutoSize = true, Padding = new Padding(0, 10, 0, 0) });
-        layout.Controls.Add(PathRow(launcherBox, "Выбрать…", SelectLauncher));
-        var buttons = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill };
-        buttons.Controls.Add(updateButton); buttons.Controls.Add(logButton); buttons.Controls.Add(launchButton);
-        layout.Controls.Add(buttons);
-        var appUpdates = new FlowLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, WrapContents = true };
-        appUpdates.Controls.Add(appUpdateStatus);
-        appUpdates.Controls.Add(checkAppUpdateButton);
-        appUpdates.Controls.Add(installAppUpdateButton);
-        appUpdates.Controls.Add(startPostUpdateTestButton);
-        layout.Controls.Add(appUpdates);
-        var bottom = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.TopDown, Dock = DockStyle.Fill };
-        bottom.Controls.Add(status); bottom.Controls.Add(output);
-        layout.Controls.Add(bottom);
-
+        BuildInterface();
         updateButton.Click += async (_, _) => await UpdateMod();
         logButton.Click += (_, _) => CheckLogs();
         launchButton.Click += (_, _) => LaunchTLauncher();
@@ -60,37 +36,90 @@ public sealed class MainForm : Form
         installAppUpdateButton.Click += async (_, _) => await InstallAppUpdate();
         startPostUpdateTestButton.Click += (_, _) => RunPostUpdateTest();
         LoadSettings();
+        Write(string.IsNullOrWhiteSpace(modsBox.Text)
+            ? "Выберите папку mods нужного профиля Minecraft."
+            : "Профиль загружен.");
+
         Shown += async (_, _) =>
         {
-            // Keep application self-updates manual. The mod check should start immediately,
-            // without downloading the large self-contained updater EXE on every startup.
-            appUpdateStatus.Text =
-                $"MANIAC Updater v{AppUpdater.CurrentVersion.ToString(3)}. Обновление программы — вручную.";
-
-            // Check/install only MANIAC and Maniac Lives in the selected mods folder.
-            // UpdateMod verifies HTTPS, SHA-256 and Forge modId before replacing anything.
             if (Directory.Exists(modsBox.Text))
-            {
-                Write("Проверяю только MANIAC и Maniac Lives в выбранной папке mods…");
-                await UpdateMod();
-            }
+                await UpdateMod(showErrors: false);
         };
     }
 
-    private Control PathRow(TextBox box, string buttonText, Action browse)
+    protected override void OnFormClosing(FormClosingEventArgs e)
     {
-        var row = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Dock = DockStyle.Fill };
-        box.ReadOnly = true;
-        row.Controls.Add(box);
-        var b = new Button { Text = buttonText, AutoSize = true };
-        b.Click += (_, _) => browse();
-        row.Controls.Add(b);
-        return row;
+        base.OnFormClosing(e);
+        if (modOperationRunning && e.CloseReason == CloseReason.UserClosing)
+        {
+            e.Cancel = true;
+            Write("Дождитесь завершения операции с модами.");
+        }
+    }
+
+    private void RefreshOperationButtons()
+    {
+        var free = !modOperationRunning && !appInstallRunning;
+        updateButton.Enabled = free;
+        packButton.Enabled = free;
+        checkAppUpdateButton.Enabled = !appCheckRunning && !appInstallRunning;
+        installAppUpdateButton.Enabled = free && !appCheckRunning && availableAppUpdate is not null;
+    }
+
+    private async Task InstallGitHubPack()
+    {
+        if (modOperationRunning || appInstallRunning) return;
+
+        modOperationRunning = true;
+        RefreshOperationButtons();
+        try
+        {
+            status.Text = "Проверяю сборку на GitHub…";
+            var release = await GitHubModPack.CheckAsync();
+            if (release is null)
+            {
+                status.Text = "Сборка ещё не опубликована на GitHub.";
+                Write(status.Text);
+                return;
+            }
+
+            var root = GitHubModPack.RequireModsDirectory(modsBox.Text);
+            status.Text = $"Скачиваю сборку {release.Name} {release.Version}…";
+            using var pack = await GitHubModPack.DownloadAsync(release);
+            using var dialog = new ModPackDialog(root, pack);
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                status.Text = "Установка сборки отменена.";
+                return;
+            }
+
+            var selected = dialog.SelectedMods;
+            status.Text = $"Устанавливаю сборку · выбрано {selected.Count}…";
+            Write($"Установка сборки {pack.Title} в {root}");
+
+            var result = await Task.Run(() => pack.Install(root, selected, SettingsDirectory));
+            foreach (var name in result.Installed) Write($"Установлен мод: {name}.");
+            foreach (var name in result.Skipped) Write($"Пропущен совпадающий мод или файл: {name}.");
+            status.Text = $"Добавлено: {result.Installed.Count}   ·   Пропущено: {result.Skipped.Count}";
+        }
+        catch (Exception ex)
+        {
+            status.Text = "Не удалось установить сборку.";
+            Write("Установка сборки: " + ex.Message);
+            MessageBox.Show(this, ex.Message, "Сборка модов", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            modOperationRunning = false;
+            RefreshOperationButtons();
+        }
     }
 
     private async Task CheckAppUpdates(bool showErrors)
     {
-        checkAppUpdateButton.Enabled = false;
+        if (appCheckRunning || appInstallRunning) return;
+        appCheckRunning = true;
+        RefreshOperationButtons();
         try
         {
             appUpdateStatus.Text = $"MANIAC Updater v{AppUpdater.CurrentVersion.ToString(3)}";
@@ -98,13 +127,11 @@ public sealed class MainForm : Form
             if (availableAppUpdate is null)
             {
                 appUpdateStatus.Text = "Установлена актуальная версия программы.";
-                installAppUpdateButton.Enabled = false;
                 if (showErrors) Write("Новых версий MANIAC Updater не найдено. Если релизы ещё не публиковались, это нормально.");
             }
             else
             {
                 appUpdateStatus.Text = $"Доступна версия {availableAppUpdate.Version}.";
-                installAppUpdateButton.Enabled = true;
                 Write($"Доступно обновление самой программы: {availableAppUpdate.Version}. Нажми «Обновить программу».");
             }
         }
@@ -115,21 +142,16 @@ public sealed class MainForm : Form
         }
         finally
         {
-            checkAppUpdateButton.Enabled = true;
+            appCheckRunning = false;
+            RefreshOperationButtons();
         }
     }
 
     private async Task InstallAppUpdate()
     {
-        if (availableAppUpdate is null)
-        {
-            await CheckAppUpdates(showErrors: true);
-            if (availableAppUpdate is null) return;
-        }
-
-        checkAppUpdateButton.Enabled = false;
-        installAppUpdateButton.Enabled = false;
-        updateButton.Enabled = false;
+        if (modOperationRunning || appInstallRunning || appCheckRunning || availableAppUpdate is null) return;
+        appInstallRunning = true;
+        RefreshOperationButtons();
         try
         {
             appUpdateStatus.Text = $"Скачиваю MANIAC Updater {availableAppUpdate.Version}…";
@@ -143,9 +165,8 @@ public sealed class MainForm : Form
             appUpdateStatus.Text = "Обновление программы не выполнено.";
             Write("Не удалось обновить MANIAC Updater: " + ex.Message);
             MessageBox.Show(ex.Message, "Ошибка обновления программы", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            checkAppUpdateButton.Enabled = true;
-            installAppUpdateButton.Enabled = true;
-            updateButton.Enabled = true;
+            appInstallRunning = false;
+            RefreshOperationButtons();
         }
     }
 
@@ -191,7 +212,7 @@ public sealed class MainForm : Form
     private void SelectMods()
     {
         using var d = new FolderBrowserDialog { Description = "Выбери папку mods нужной установки Minecraft (обычно .minecraft\\mods)" };
-        if (d.ShowDialog() == DialogResult.OK)
+        if (d.ShowDialog(this) == DialogResult.OK)
         {
             modsBox.Text = d.SelectedPath;
             NormalizeGameDirectoryFromMods(force: true);
@@ -219,12 +240,12 @@ public sealed class MainForm : Form
     private void SelectGame()
     {
         using var d = new FolderBrowserDialog { Description = "Выбери корневую папку Minecraft (там находятся mods и logs)" };
-        if (d.ShowDialog() == DialogResult.OK) { gameBox.Text = d.SelectedPath; SaveSettings(); }
+        if (d.ShowDialog(this) == DialogResult.OK) { gameBox.Text = d.SelectedPath; SaveSettings(); }
     }
     private void SelectLauncher()
     {
         using var d = new OpenFileDialog { Filter = "Программы (*.exe)|*.exe|Все файлы (*.*)|*.*" };
-        if (d.ShowDialog() == DialogResult.OK) { launcherBox.Text = d.FileName; SaveSettings(); }
+        if (d.ShowDialog(this) == DialogResult.OK) { launcherBox.Text = d.FileName; SaveSettings(); }
     }
 
     private string SettingsDirectory =>
@@ -337,60 +358,10 @@ public sealed class MainForm : Form
                 $"Мод «{name}» не входит в разрешённый список. Updater изменяет только MANIAC и Maniac Lives.")
         };
 
-    private static HashSet<string> ReadForgeModIds(string jarPath)
-    {
-        var ids = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-        try
-        {
-            using var archive = ZipFile.OpenRead(jarPath);
-            var entry = archive.GetEntry("META-INF/mods.toml") ??
-                        archive.Entries.FirstOrDefault(e =>
-                            string.Equals(e.FullName, "META-INF/mods.toml", StringComparison.OrdinalIgnoreCase));
-            if (entry is null) return ids;
-
-            using var reader = new StreamReader(entry.Open());
-            var text = reader.ReadToEnd();
-            var insideModsSection = false;
-            foreach (var line in text.Split('\n'))
-            {
-                var trimmed = line.Trim();
-                if (trimmed.StartsWith("[[", StringComparison.Ordinal))
-                {
-                    insideModsSection = string.Equals(trimmed, "[[mods]]", StringComparison.OrdinalIgnoreCase);
-                    continue;
-                }
-
-                // Only read modId from [[mods]] declarations. Forge dependency
-                // blocks also contain modId keys and must not identify this JAR.
-                if (!insideModsSection ||
-                    !trimmed.StartsWith("modId", StringComparison.OrdinalIgnoreCase))
-                    continue;
-
-                var equals = trimmed.IndexOf('=');
-                if (equals < 0) continue;
-
-                var value = trimmed[(equals + 1)..].Trim();
-                var firstQuote = value.IndexOf('"');
-                var lastQuote = firstQuote >= 0 ? value.IndexOf('"', firstQuote + 1) : -1;
-                if (firstQuote >= 0 && lastQuote > firstQuote)
-                {
-                    var id = value[(firstQuote + 1)..lastQuote].Trim();
-                    if (!string.IsNullOrWhiteSpace(id)) ids.Add(id);
-                }
-            }
-        }
-        catch
-        {
-            // An unreadable or non-Forge JAR is never treated as one of our mods.
-        }
-
-        return ids;
-    }
-
     private static string? FindExistingManagedJar(string modsRoot, string modId)
     {
         var matches = Directory.EnumerateFiles(modsRoot, "*.jar", SearchOption.TopDirectoryOnly)
-            .Where(path => ReadForgeModIds(path).Contains(modId))
+            .Where(path => ForgeModArchive.ReadIds(path).Contains(modId))
             .ToArray();
 
         if (matches.Length > 1)
@@ -400,8 +371,10 @@ public sealed class MainForm : Form
         return matches.SingleOrDefault();
     }
 
-    private async Task UpdateMod()
+    private async Task UpdateMod(bool showErrors = true)
     {
+        if (modOperationRunning || appInstallRunning) return;
+
         var plans = new List<ModInstallPlan>();
         var installed = new List<ModInstallPlan>();
         var temporaryFiles = new List<string>();
@@ -415,15 +388,13 @@ public sealed class MainForm : Form
             return;
         }
 
-        updateButton.Enabled = false;
+        modOperationRunning = true;
+        RefreshOperationButtons();
         try
         {
-            var modsRoot = Path.GetFullPath(modsBox.Text);
-            if (!string.Equals(Path.GetFileName(modsRoot.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)),
-                    "mods", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Нужно выбрать именно папку mods, а не корневую папку Minecraft.");
-
-            status.Text = "Получаю список разрешённых модов…";
+            var modsRoot = GitHubModPack.RequireModsDirectory(modsBox.Text);
+            using var operationLock = GitHubModPack.LockDirectory(modsRoot, SettingsDirectory);
+            status.Text = "Проверяю обновления MANIAC и Maniac Lives…";
             using var request = new HttpRequestMessage(HttpMethod.Get,
                 ManifestUrl + "?cache=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
             request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
@@ -507,7 +478,7 @@ public sealed class MainForm : Form
 
                 if (File.Exists(target))
                 {
-                    var existingIds = ReadForgeModIds(target);
+                    var existingIds = ForgeModArchive.ReadIds(target);
                     if (!existingIds.Contains(modId))
                         throw new InvalidOperationException(
                             $"Файл {Path.GetFileName(target)} уже существует, но внутри нет modId={modId}. Я не буду его перезаписывать.");
@@ -535,7 +506,7 @@ public sealed class MainForm : Form
                         throw new InvalidOperationException($"SHA-256 для {mod.Name} не совпал. Ни один мод не заменён.");
                 }
 
-                if (!ReadForgeModIds(temp).Contains(modId))
+                if (!ForgeModArchive.ReadIds(temp).Contains(modId))
                     throw new InvalidOperationException(
                         $"Скачанный файл не содержит ожидаемый Forge modId={modId}. Ничего не устанавливал.");
 
@@ -544,7 +515,7 @@ public sealed class MainForm : Form
 
             if (plans.Count == 0)
             {
-                status.Text = "Оба разрешённых мода уже актуальны.";
+                status.Text = "Моды из манифеста уже актуальны.";
                 Write("Все моды из манифеста уже установлены. Папка mods не изменялась.");
                 return;
             }
@@ -595,7 +566,7 @@ public sealed class MainForm : Form
         {
             status.Text = "Обновление не выполнено.";
             Write("ОШИБКА: " + ex.Message);
-            MessageBox.Show(ex.Message, "Ошибка обновления", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            if (showErrors) MessageBox.Show(this, ex.Message, "Ошибка обновления", MessageBoxButtons.OK, MessageBoxIcon.Error);
         }
         finally
         {
@@ -604,7 +575,8 @@ public sealed class MainForm : Form
                 try { if (File.Exists(temp)) File.Delete(temp); } catch { }
             }
             try { if (Directory.Exists(temporaryDirectory)) Directory.Delete(temporaryDirectory, true); } catch { }
-            updateButton.Enabled = true;
+            modOperationRunning = false;
+            RefreshOperationButtons();
         }
     }
 
@@ -682,7 +654,7 @@ public sealed class MainForm : Form
         {
             Write("latest.log пока не найден. Проверены пути:");
             foreach (var candidate in candidates) Write("  " + Path.Combine(candidate, "logs", "latest.log"));
-            Write("Запусти именно профиль MANIAC TEST в TLauncher, дождись главного меню игры и нажми «Проверить логи» ещё раз. Папка игры должна быть родительской для выбранной папки mods.");
+            Write("Запустите выбранный профиль Minecraft и снова нажмите «Проверить лог». Папка игры должна содержать mods и logs.");
             return;
         }
 
@@ -695,7 +667,7 @@ public sealed class MainForm : Form
             var hits = lines.Where(l => l.Contains("[ERROR]", StringComparison.OrdinalIgnoreCase) ||
                                         l.Contains("[FATAL]", StringComparison.OrdinalIgnoreCase) ||
                                         l.Contains("Exception", StringComparison.OrdinalIgnoreCase)).ToArray();
-            Write($"Проверен лог тестовой игры: {log}. Строк: {lines.Length}. Подозрительных строк: {hits.Length}.");
+            Write($"Проверен лог игры: {log}. Строк: {lines.Length}. Подозрительных строк: {hits.Length}.");
             foreach (var line in hits.Take(40)) Write(line);
             if (hits.Length == 0) Write("Явных ERROR/FATAL/Exception в latest.log не найдено. Это не гарантирует отсутствие игровых ошибок.");
         }
@@ -704,9 +676,9 @@ public sealed class MainForm : Form
 
     private void LaunchTLauncher()
     {
-        if (!File.Exists(launcherBox.Text)) { MessageBox.Show("Укажи путь к TLauncher.exe."); return; }
+        if (!File.Exists(launcherBox.Text)) { MessageBox.Show("Укажите путь к исполняемому файлу лаунчера."); return; }
         try { Process.Start(new ProcessStartInfo(launcherBox.Text) { UseShellExecute = true }); Write("Лаунчер открыт."); }
-        catch (Exception ex) { Write("Не удалось открыть TLauncher: " + ex.Message); }
+        catch (Exception ex) { Write("Не удалось открыть лаунчер: " + ex.Message); }
     }
 
     private void Write(string text) => output.AppendText($"[{DateTime.Now:HH:mm:ss}] {text}{Environment.NewLine}");

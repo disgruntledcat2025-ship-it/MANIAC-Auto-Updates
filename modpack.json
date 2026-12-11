@@ -1,0 +1,8 @@
+{
+  "pack": {
+    "name": "MANIAC — клиентская сборка",
+    "version": "1.0.0",
+    "zipUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/modpack-1.0.0/MANIAC-Minecraft-1.20.1-Forge-Mods.zip",
+    "sha256": "63306c9731da62bafc0dd383ed81de86ea12e11c97826d0bbf20b7bdb2785d62"
+  }
+}

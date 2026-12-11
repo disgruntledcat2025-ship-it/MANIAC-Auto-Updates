@@ -5,7 +5,7 @@ Windows companion app for maintaining a dedicated MANIAC test instance in TLaunc
 ## Current features
 - Select the test instance mods folder and game directory.
 - Protect the regular `.minecraft` folder from modifications.
-- Download the MANIAC JAR from `manifest.json`, verify SHA-256, back up the replaced JAR, and install only the exact filename in the manifest.
+- Download every mod listed in `manifest.json`, verify all SHA-256 hashes before replacing any JAR, create backups, and install the batch as one update. If a replacement fails, files already replaced in that batch are rolled back.
 - Inspect the test instance `logs/latest.log` for ERROR/FATAL/Exception lines.
 - Check GitHub Releases for a newer MANIAC Updater version on startup or manually; verified updater releases are installed automatically and rolled back if the post-update self-test fails.
 - Download the new updater EXE and its SHA-256 checksum, verify the file, replace the current EXE after the app exits, restart, and run a post-update self-test.
@@ -19,14 +19,8 @@ Windows companion app for maintaining a dedicated MANIAC test instance in TLaunc
 
 Use a higher version for each subsequent release. Do not reuse an existing tag.
 
-## Publishing a MANIAC mod update
-When a real MANIAC JAR build is ready, publish it as a GitHub Release and add a root `manifest.json` with:
-- `version`
-- `jarUrl`
-- `sha256`
-- `fileName`
-
-See `manifest.example.json` for the format. The current repo intentionally does not point at a guessed or stale mod binary. Until this manifest exists, automatic mod installation safely does nothing.
+## Publishing mod updates
+Publish each mod JAR as a GitHub Release, then list every JAR in the root `manifest.json` under `mods`. Each entry uses `name`, `version`, `jarUrl`, `sha256`, and `fileName`. The updater downloads and validates the complete list first, then installs it in one batch. The previous single-mod manifest format remains supported for compatibility.
 
 ## Safety and limitations
 - The updater does not read or copy TLauncher credentials.

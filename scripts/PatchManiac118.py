@@ -47,9 +47,8 @@ with zipfile.ZipFile(BASE) as base_zip, zipfile.ZipFile(PATCH) as patch_zip:
     new_main = patch_zip.read(OVERLAY)
     if b"EventBusSubscriber" not in new_main:
         raise SystemExit("ManualRoleOverlay lacks the Forge event-subscriber annotation.")
-    for token in (b"\xd0\x98\xd0\x93\xd0\xa0\xd0\x9e\xd0\x9a\xd0\x98", b"НАСТРОЙКИ РЕЖИМА"):
-        if token not in new_main and token.decode("utf-8", errors="ignore").encode("utf-8") in new_main:
-            raise SystemExit("Unexpected malformed text marker in the new roster class.")
+    if "ИГРОКИ".encode("utf-8") not in new_main:
+        raise SystemExit("New manual players navigation label is missing from the compiled class.")
 
     # Ensure the base exposes the exact screen and role APIs used by the injected page.
     events = base_zip.read("com/maniacgamemod/ManiacGameMod$ClientEvents.class")

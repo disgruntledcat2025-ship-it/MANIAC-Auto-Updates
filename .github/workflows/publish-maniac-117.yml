@@ -3,7 +3,6 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "scripts/maniac117/ManualRoleOverlay.java"
       - "scripts/PatchManiac117.py"
 
 permissions:

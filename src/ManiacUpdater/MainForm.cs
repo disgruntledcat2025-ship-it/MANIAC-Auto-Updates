@@ -270,6 +270,7 @@ public sealed class MainForm : Form
     {
         var plans = new List<ModInstallPlan>();
         var installed = new List<ModInstallPlan>();
+        var temporaryFiles = new List<string>();
         if (!Directory.Exists(modsBox.Text))
         {
             MessageBox.Show("Сначала выбери папку mods тестовой сборки TLauncher.", "Не выбрана папка");
@@ -328,6 +329,7 @@ public sealed class MainForm : Form
                 }
 
                 var temp = target + ".download";
+                temporaryFiles.Add(temp);
                 if (File.Exists(temp)) File.Delete(temp);
                 status.Text = $"Скачиваю {mod.Name} {mod.Version}…";
                 await using (var input = await Http.GetStreamAsync(mod.JarUrl))
@@ -403,9 +405,9 @@ public sealed class MainForm : Form
         }
         finally
         {
-            foreach (var plan in plans)
+            foreach (var temp in temporaryFiles)
             {
-                try { if (File.Exists(plan.Temp)) File.Delete(plan.Temp); } catch { }
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
             }
             updateButton.Enabled = true;
         }

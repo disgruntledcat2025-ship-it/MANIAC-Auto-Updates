@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.121",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.121/maniacgamemod-1.0.121-ROUND-INTEGRITY-FIX.jar",
-      "sha256": "613a8f49f963e219802c83e596c9fd01b6e4414ecf62c2f77d2f25bceddd21f6",
+      "version": "1.0.122",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.122/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar",
+      "sha256": "d6e0475bf2e8974f25b66ead256326a57868d25ac21b7b679eb471bc1b988288",
       "fileName": "maniacgamemod.jar"
     }
   ]

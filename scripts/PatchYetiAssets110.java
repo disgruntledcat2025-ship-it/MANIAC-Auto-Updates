@@ -147,11 +147,13 @@ public final class PatchYetiAssets110 {
         for (AbstractInsnNode cur = m.instructions.getFirst(); cur != null; ) {
             AbstractInsnNode next = cur.getNext();
             if (cur instanceof LdcInsnNode ldc && "CustomModelData".equals(ldc.cst)) {
-                AbstractInsnNode start = prevReal(cur);
+                AbstractInsnNode tagCall = prevReal(cur);
+                AbstractInsnNode receiver = prevReal(tagCall);
                 AbstractInsnNode end = nextReal(nextReal(cur));
-                if (start instanceof MethodInsnNode call && call.name.equals("m_41784_")
+                if (tagCall instanceof MethodInsnNode call && call.name.equals("m_41784_")
+                    && receiver instanceof VarInsnNode load && load.getOpcode() == Opcodes.ALOAD
                     && end instanceof MethodInsnNode put && put.name.equals("m_128405_")) {
-                    AbstractInsnNode remove = start;
+                    AbstractInsnNode remove = receiver;
                     while (remove != null) {
                         AbstractInsnNode after = remove.getNext();
                         m.instructions.remove(remove);

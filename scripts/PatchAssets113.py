@@ -50,7 +50,7 @@ with zipfile.ZipFile(BASE) as zin:
     expected = {ITEM_TEX:(32,32), BLOCK_TEX:(16,16)}
     for path, dims in expected.items():
         data = replacements[path]
-        if data[:8] != b"\\x89PNG\\r\\n\\x1a\\n":
+        if data[:8] != bytes([137, 80, 78, 71, 13, 10, 26, 10]):
             raise SystemExit(f"{path}: invalid PNG signature")
         actual = struct.unpack(">II", data[16:24])
         if actual != dims:

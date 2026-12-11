@@ -112,10 +112,6 @@ public final class ManiacJarPatcher {
             if (result.getJarEntry(MOD_CLASS) == null) {
                 throw new IllegalStateException("ManiacGameMod class missing from output JAR.");
             }
-            if (!result.getManifest().equals(baseManifest(base))) {
-                // No manifest mutation expected; if a manifest is absent or differs,
-                // the byte-level checks below still provide the authoritative validation.
-            }
             String resultMeta;
             try (var in = result.getInputStream(result.getJarEntry(MODS_TOML))) {
                 resultMeta = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
@@ -129,14 +125,6 @@ public final class ManiacJarPatcher {
         System.out.println("startRound hooks: " + transformed[0]);
         System.out.println("safe roulette begin call sites: " + transformed[1]);
         System.out.println("safe roulette tick call sites: " + transformed[2]);
-    }
-
-    private static java.util.jar.Manifest baseManifest(Path base) {
-        try (JarFile jar = new JarFile(base.toFile())) {
-            return jar.getManifest();
-        } catch (IOException ignored) {
-            return null;
-        }
     }
 
     private static void requirePatchClass(JarFile patchJar, String name, Map<String, byte[]> target) throws IOException {

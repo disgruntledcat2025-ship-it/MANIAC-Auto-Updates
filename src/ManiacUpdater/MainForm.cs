@@ -1,5 +1,4 @@
 using System.Diagnostics;
-using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text.Json;
 
@@ -13,7 +12,7 @@ public sealed partial class MainForm : Form
     private readonly TextBox launcherBox = new();
     private readonly Label status = new() { Text = "Готово к работе." };
     private readonly TextBox output = new() { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
-    private readonly InterfaceButton updateButton = new("Обновить MANIAC и Lives", ButtonTone.Primary);
+    private readonly InterfaceButton updateButton = new("Обновить MANIAC и Lives", ButtonTone.Outline);
     private readonly InterfaceButton logButton = new("Проверить лог", ButtonTone.Secondary);
     private readonly InterfaceButton launchButton = new("Открыть лаунчер", ButtonTone.Secondary);
     private readonly InterfaceButton checkAppUpdateButton = new("Проверить версию", ButtonTone.Secondary);
@@ -29,7 +28,7 @@ public sealed partial class MainForm : Form
     public MainForm()
     {
         BuildInterface();
-        updateButton.Click += async (_, _) => await UpdateMod();
+        updateButton.Click += async (_, _) => await UpdateMods();
         logButton.Click += (_, _) => CheckLogs();
         launchButton.Click += (_, _) => LaunchTLauncher();
         checkAppUpdateButton.Click += async (_, _) => await CheckAppUpdates(showErrors: true);
@@ -43,7 +42,7 @@ public sealed partial class MainForm : Form
         Shown += async (_, _) =>
         {
             if (Directory.Exists(modsBox.Text))
-                await UpdateMod(showErrors: false);
+                await UpdateMods(showErrors: false);
         };
     }
 
@@ -66,7 +65,7 @@ public sealed partial class MainForm : Form
         installAppUpdateButton.Enabled = free && !appCheckRunning && availableAppUpdate is not null;
     }
 
-    private async Task InstallGitHubPack()
+    private async Task UpdateMods(bool includePack = false, bool showErrors = true)
     {
         if (modOperationRunning || appInstallRunning) return;
 
@@ -74,45 +73,45 @@ public sealed partial class MainForm : Form
         RefreshOperationButtons();
         try
         {
-            status.Text = "Проверяю сборку на GitHub…";
-            var release = await GitHubModPack.CheckAsync();
-            if (release is null)
-            {
-                status.Text = "Сборка ещё не опубликована на GitHub.";
-                Write(status.Text);
-                return;
-            }
-
             var root = GitHubModPack.RequireModsDirectory(modsBox.Text);
-            status.Text = $"Скачиваю сборку {release.Name} {release.Version}…";
-            using var pack = await GitHubModPack.DownloadAsync(release);
-            using var dialog = new ModPackDialog(root, pack);
-            if (dialog.ShowDialog(this) != DialogResult.OK)
+            status.Text = "Читаю список модов GitHub…";
+            var entries = await GetManagedModsAsync();
+            using var pack = includePack ? await DownloadGitHubPackAsync() : null;
+
+            if (pack is not null)
             {
-                status.Text = "Установка сборки отменена.";
-                return;
+                var managedMods = entries.Select(mod => $"{mod.Name} {mod.Version}").ToArray();
+                using var dialog = new ModPackDialog(root, managedMods, pack);
+                if (dialog.ShowDialog(this) != DialogResult.OK)
+                {
+                    status.Text = "Установка модов отменена.";
+                    return;
+                }
             }
 
-            var selected = dialog.SelectedMods;
-            status.Text = $"Устанавливаю сборку · выбрано {selected.Count}…";
-            Write($"Установка сборки {pack.Title} в {root}");
-
-            var result = await Task.Run(() => pack.Install(root, selected, SettingsDirectory));
-            foreach (var name in result.Installed) Write($"Установлен мод: {name}.");
-            foreach (var name in result.Skipped) Write($"Пропущен совпадающий мод или файл: {name}.");
-            status.Text = $"Добавлено: {result.Installed.Count}   ·   Пропущено: {result.Skipped.Count}";
+            using var operationLock = GitHubModPack.LockDirectory(root, SettingsDirectory);
+            await InstallModsAsync(root, entries, pack);
         }
         catch (Exception ex)
         {
-            status.Text = "Не удалось установить сборку.";
-            Write("Установка сборки: " + ex.Message);
-            MessageBox.Show(this, ex.Message, "Сборка модов", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            status.Text = "Установка модов не завершена.";
+            Write("Установка модов: " + ex.Message);
+            if (showErrors)
+                MessageBox.Show(this, ex.Message, "Моды из GitHub", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
             modOperationRunning = false;
             RefreshOperationButtons();
         }
+    }
+
+    private async Task<GitHubModPack> DownloadGitHubPackAsync()
+    {
+        var release = await GitHubModPack.CheckAsync()
+            ?? throw new InvalidOperationException("Клиентская сборка ещё не опубликована на GitHub.");
+        status.Text = $"Скачиваю сборку {release.Name} {release.Version}…";
+        return await GitHubModPack.DownloadAsync(release);
     }
 
     private async Task CheckAppUpdates(bool showErrors)
@@ -371,103 +370,91 @@ public sealed partial class MainForm : Form
         return matches.SingleOrDefault();
     }
 
-    private async Task UpdateMod(bool showErrors = true)
+    private static async Task<IReadOnlyList<ModManifest>> GetManagedModsAsync()
     {
-        if (modOperationRunning || appInstallRunning) return;
-
-        var plans = new List<ModInstallPlan>();
-        var installed = new List<ModInstallPlan>();
-        var temporaryFiles = new List<string>();
-        var temporaryDirectory = Path.Combine(Path.GetTempPath(), "MANIAC-ModUpdate-" + Guid.NewGuid().ToString("N"));
-
-        if (string.IsNullOrWhiteSpace(modsBox.Text) || !Directory.Exists(modsBox.Text))
+        using var request = new HttpRequestMessage(HttpMethod.Get,
+            ManifestUrl + "?cache=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
+        request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
         {
-            MessageBox.Show(
-                "Папка mods не найдена. Запусти Minecraft Forge один раз или выбери папку mods вручную.",
-                "Не выбрана папка mods");
-            return;
+            NoCache = true,
+            NoStore = true
+        };
+        using var response = await Http.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var manifestJson = await response.Content.ReadAsStringAsync();
+        using var manifestDocument = JsonDocument.Parse(manifestJson.TrimStart('\uFEFF'));
+        var root = manifestDocument.RootElement;
+
+        static string ReadString(JsonElement element, string name, string fallback = "")
+        {
+            foreach (var property in element.EnumerateObject())
+                if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
+                    return property.Value.ValueKind == JsonValueKind.String
+                        ? property.Value.GetString() ?? fallback
+                        : fallback;
+            return fallback;
         }
 
-        modOperationRunning = true;
-        RefreshOperationButtons();
-        try
+        var entries = new List<ModManifest>();
+        JsonElement modsElement = default;
+        var hasMods = false;
+        foreach (var property in root.EnumerateObject())
+            if (string.Equals(property.Name, "mods", StringComparison.OrdinalIgnoreCase))
+            {
+                modsElement = property.Value;
+                hasMods = true;
+                break;
+            }
+
+        if (hasMods && modsElement.ValueKind == JsonValueKind.Array)
         {
-            var modsRoot = GitHubModPack.RequireModsDirectory(modsBox.Text);
-            using var operationLock = GitHubModPack.LockDirectory(modsRoot, SettingsDirectory);
-            status.Text = "Проверяю обновления MANIAC и Maniac Lives…";
-            using var request = new HttpRequestMessage(HttpMethod.Get,
-                ManifestUrl + "?cache=" + DateTimeOffset.UtcNow.ToUnixTimeSeconds());
-            request.Headers.CacheControl = new System.Net.Http.Headers.CacheControlHeaderValue
-            {
-                NoCache = true,
-                NoStore = true
-            };
-            using var response = await Http.SendAsync(request);
-            response.EnsureSuccessStatusCode();
-            var manifestJson = await response.Content.ReadAsStringAsync();
-            using var manifestDocument = JsonDocument.Parse(manifestJson.TrimStart('\uFEFF'));
-            var root = manifestDocument.RootElement;
-
-            static string ReadString(JsonElement element, string name, string fallback = "")
-            {
-                foreach (var property in element.EnumerateObject())
-                    if (string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase))
-                        return property.Value.ValueKind == JsonValueKind.String
-                            ? property.Value.GetString() ?? fallback
-                            : fallback;
-                return fallback;
-            }
-
-            var entries = new List<ModManifest>();
-            JsonElement modsElement = default;
-            var hasMods = false;
-            foreach (var property in root.EnumerateObject())
-                if (string.Equals(property.Name, "mods", StringComparison.OrdinalIgnoreCase))
-                {
-                    modsElement = property.Value;
-                    hasMods = true;
-                    break;
-                }
-
-            if (hasMods && modsElement.ValueKind == JsonValueKind.Array)
-            {
-                foreach (var item in modsElement.EnumerateArray())
-                    entries.Add(new ModManifest
-                    {
-                        Name = ReadString(item, "name"),
-                        Version = ReadString(item, "version"),
-                        JarUrl = ReadString(item, "jarUrl"),
-                        Sha256 = ReadString(item, "sha256"),
-                        FileName = ReadString(item, "fileName")
-                    });
-            }
-
-            if (entries.Count == 0)
+            foreach (var item in modsElement.EnumerateArray())
                 entries.Add(new ModManifest
                 {
-                    Name = "MANIAC",
-                    Version = ReadString(root, "version"),
-                    JarUrl = ReadString(root, "jarUrl"),
-                    Sha256 = ReadString(root, "sha256"),
-                    FileName = ReadString(root, "fileName", "maniacgamemod.jar")
+                    Name = ReadString(item, "name"),
+                    Version = ReadString(item, "version"),
+                    JarUrl = ReadString(item, "jarUrl"),
+                    Sha256 = ReadString(item, "sha256"),
+                    FileName = ReadString(item, "fileName")
                 });
+        }
 
-            if (entries.Count == 0)
-                throw new InvalidOperationException("manifest.json не содержит разрешённых модов.");
-            if (entries.Count > 2)
-                throw new InvalidOperationException("В манифесте может быть не больше двух модов: MANIAC и Maniac Lives.");
+        if (entries.Count == 0)
+            entries.Add(new ModManifest
+            {
+                Name = "MANIAC",
+                Version = ReadString(root, "version"),
+                JarUrl = ReadString(root, "jarUrl"),
+                Sha256 = ReadString(root, "sha256"),
+                FileName = ReadString(root, "fileName", "maniacgamemod.jar")
+            });
 
-            var seenModIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            var uniqueTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            Directory.CreateDirectory(temporaryDirectory);
+        if (entries.Count > 2)
+            throw new InvalidOperationException("В манифесте может быть не больше двух модов: MANIAC и Maniac Lives.");
 
+        var seenModIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var mod in entries)
+        {
+            ValidateModEntry(mod);
+            if (!seenModIds.Add(ExpectedModId(mod.Name)))
+                throw new InvalidOperationException($"Мод {mod.Name} указан в манифесте больше одного раза.");
+        }
+        return entries;
+    }
+
+    private async Task InstallModsAsync(string modsRoot, IReadOnlyList<ModManifest> entries, GitHubModPack? pack)
+    {
+        var plans = new List<ModInstallPlan>();
+        var installed = new List<ModInstallPlan>();
+        var uniqueTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var temporaryDirectory = Directory.CreateDirectory(
+            Path.Combine(modsRoot, ".maniac-update-" + Guid.NewGuid().ToString("N"))).FullName;
+
+        try
+        {
             foreach (var mod in entries)
             {
-                ValidateModEntry(mod);
                 var modId = ExpectedModId(mod.Name);
-                if (!seenModIds.Add(modId))
-                    throw new InvalidOperationException($"Мод {mod.Name} указан в манифесте больше одного раза.");
-
                 var existingTarget = FindExistingManagedJar(modsRoot, modId);
                 var target = existingTarget ?? Path.GetFullPath(Path.Combine(modsRoot, mod.FileName));
                 if (!IsInside(target, modsRoot) ||
@@ -486,13 +473,12 @@ public sealed partial class MainForm : Form
                     var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
                     if (string.Equals(installedHash, mod.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        Write($"{mod.Name} {mod.Version} уже установлен; пропускаю.");
+                        Write($"{mod.Name} {mod.Version} уже установлен.");
                         continue;
                     }
                 }
 
                 var temp = Path.Combine(temporaryDirectory, mod.FileName + ".download");
-                temporaryFiles.Add(temp);
                 status.Text = $"Скачиваю {mod.Name} {mod.Version}…";
                 await using (var input = await Http.GetStreamAsync(mod.JarUrl))
                 await using (var file = File.Create(temp))
@@ -513,70 +499,71 @@ public sealed partial class MainForm : Form
                 plans.Add(new ModInstallPlan(mod, target, temp));
             }
 
-            if (plans.Count == 0)
-            {
-                status.Text = "Моды из манифеста уже актуальны.";
-                Write("Все моды из манифеста уже установлены. Папка mods не изменялась.");
-                return;
-            }
-
-            var backupRoot = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "MANIAC Updater",
-                "backups",
-                DateTime.Now.ToString("yyyyMMdd-HHmmss-fff"));
-            Directory.CreateDirectory(backupRoot);
-
-            // Keep backups outside .minecraft/mods so that the mods directory receives
-            // only the intended MANIAC / Maniac Lives JAR replacements.
+            var backupRoot = Path.Combine(SettingsDirectory, "backups",
+                DateTime.Now.ToString("yyyyMMdd-HHmmss-fff") + "-" + Guid.NewGuid().ToString("N"));
             foreach (var plan in plans)
             {
                 if (!File.Exists(plan.Target)) continue;
+                Directory.CreateDirectory(backupRoot);
                 plan.Backup = Path.Combine(backupRoot, Path.GetFileName(plan.Target));
                 File.Copy(plan.Target, plan.Backup, false);
             }
 
+            PackInstallResult? packResult = null;
+            status.Text = pack is null ? "Обновляю MANIAC и Maniac Lives…" : "Устанавливаю все моды…";
             try
             {
                 foreach (var plan in plans)
                 {
-                    File.Move(plan.Temp, plan.Target, true);
-                    plan.Installed = true;
+                    File.Move(plan.Temp, plan.Target, overwrite: plan.Backup is not null);
                     installed.Add(plan);
                 }
+
+                // Both groups share the directory lock. A pack failure first rolls back
+                // its additions, then this handler restores the managed mods.
+                if (pack is not null)
+                    packResult = await Task.Run(() => pack.InstallAll(modsRoot));
             }
-            catch
+            catch (Exception ex)
             {
+                var rollbackErrors = new List<string>();
                 foreach (var plan in installed.AsEnumerable().Reverse())
                 {
-                    if (plan.Backup is not null && File.Exists(plan.Backup))
-                        File.Copy(plan.Backup, plan.Target, true);
-                    else if (File.Exists(plan.Target))
-                        File.Delete(plan.Target);
+                    try
+                    {
+                        if (plan.Backup is not null)
+                            File.Copy(plan.Backup, plan.Target, overwrite: true);
+                        else
+                            File.Delete(plan.Target);
+                    }
+                    catch (Exception rollbackError) when (rollbackError is IOException or UnauthorizedAccessException)
+                    {
+                        rollbackErrors.Add(rollbackError.Message);
+                    }
                 }
+                if (rollbackErrors.Count != 0)
+                    throw new IOException("Не удалось восстановить часть файлов: " + string.Join(" / ", rollbackErrors), ex);
                 throw;
             }
 
-            status.Text = $"Обновлено модов: {installed.Count}.";
             foreach (var plan in installed)
                 Write($"Установлен {plan.Mod.Name} {plan.Mod.Version}. Резервная копия: {(plan.Backup ?? "не требовалась")}.");
-            Write("Готово. Проверены SHA-256 и Forge modId. Остальные моды и файлы Minecraft не менялись.");
-        }
-        catch (Exception ex)
-        {
-            status.Text = "Обновление не выполнено.";
-            Write("ОШИБКА: " + ex.Message);
-            if (showErrors) MessageBox.Show(this, ex.Message, "Ошибка обновления", MessageBoxButtons.OK, MessageBoxIcon.Error);
+
+            if (packResult is not null)
+            {
+                foreach (var name in packResult.Installed) Write($"Установлен мод: {name}.");
+                foreach (var name in packResult.Skipped) Write($"Пропущен совпадающий мод или файл: {name}.");
+            }
+
+            var changed = installed.Count + (packResult?.Installed.Count ?? 0);
+            var skipped = entries.Count - installed.Count + (packResult?.Skipped.Count ?? 0);
+            status.Text = $"Установлено или обновлено: {changed} · Пропущено: {skipped}";
+            Write("Установка модов завершена.");
         }
         finally
         {
-            foreach (var temp in temporaryFiles)
-            {
-                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
-            }
-            try { if (Directory.Exists(temporaryDirectory)) Directory.Delete(temporaryDirectory, true); } catch { }
-            modOperationRunning = false;
-            RefreshOperationButtons();
+            try { Directory.Delete(temporaryDirectory, recursive: true); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
 
@@ -683,14 +670,6 @@ public sealed partial class MainForm : Form
 
     private void Write(string text) => output.AppendText($"[{DateTime.Now:HH:mm:ss}] {text}{Environment.NewLine}");
     private sealed record Settings(string? ModsDirectory, string? GameDirectory, string? LauncherPath);
-    private sealed class Manifest
-    {
-        public string Version { get; set; } = "";
-        public string JarUrl { get; set; } = "";
-        public string Sha256 { get; set; } = "";
-        public string FileName { get; set; } = "MANIAC.jar";
-        public List<ModManifest>? Mods { get; set; }
-    }
     private sealed class ModManifest
     {
         public string Name { get; set; } = "";
@@ -705,6 +684,5 @@ public sealed partial class MainForm : Form
         public string Target { get; } = target;
         public string Temp { get; } = temp;
         public string? Backup { get; set; }
-        public bool Installed { get; set; }
     }
 }

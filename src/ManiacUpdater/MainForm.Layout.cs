@@ -2,7 +2,7 @@ namespace ManiacUpdater;
 
 public sealed partial class MainForm
 {
-    private readonly InterfaceButton packButton = new("Сборка из GitHub", ButtonTone.Outline);
+    private readonly InterfaceButton packButton = new("Все моды из GitHub", ButtonTone.Primary);
     private readonly Label profileStatus = new();
     private readonly ToolTip pathTips = new() { AutoPopDelay = 9000 };
 
@@ -59,7 +59,7 @@ public sealed partial class MainForm
         layout.Controls.Add(cards, 0, 3);
 
         layout.Controls.Add(BuildAppUpdates(), 0, 5);
-        packButton.Click += async (_, _) => await InstallGitHubPack();
+        packButton.Click += async (_, _) => await UpdateMods(includePack: true);
 
         foreach (var box in new[] { modsBox, gameBox, launcherBox })
             box.TextChanged += (_, _) => pathTips.SetToolTip(box, box.Text);

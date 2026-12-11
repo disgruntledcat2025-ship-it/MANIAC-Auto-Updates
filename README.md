@@ -8,7 +8,7 @@ Windows companion app for updating the two MANIAC mods in an ordinary Minecraft 
 - The updater reads `META-INF/mods.toml` from existing JARs and matches only the declared mod IDs. Dependency entries are ignored.
 - The updater refuses any manifest entry outside the two-mod allowlist, refuses more than two entries, and checks the downloaded JAR's SHA-256 and Forge mod ID before installation.
 - If exactly one existing JAR for the selected mod is found, it updates that file in place, preserving the user's filename. If more than one is found, it stops without changing anything.
-- Backups and temporary downloads are stored outside `.minecraft/mods`; the mods folder receives only the target JAR replacement(s).
+- Backups are stored outside `.minecraft/mods`. Replacement files are staged in a temporary subdirectory for moves on the same drive.
 - No other JARs, mods, resource packs, saves, settings, launcher accounts, or Minecraft files are edited by the mod-update routine.
 
 ## Minecraft folder selection
@@ -35,11 +35,11 @@ Permitted manifest entries:
 | MANIAC | `maniacgamemod` | `maniacgamemod.jar` |
 | Maniac Lives | `maniaclives` | `maniaclives.jar` |
 
-The current manifest contains the MANIAC entry. Maniac Lives is supported by the allowlist and metadata validator, but its release asset and checksum still need to be added before the updater can distribute it.
+The manifest tracks the published MANIAC and Maniac Lives release assets.
 
 ## Optional Forge modpack
 
-The **Сборка из GitHub** button reads `modpack.json` on demand. Leave `"pack": null` until a pack is ready to publish.
+The **Все моды из GitHub** button reads `manifest.json` and `modpack.json` on demand. It previews both sets of mods and installs them together after confirmation. Leave `"pack": null` until a pack is ready to publish.
 
 1. Put the Forge 1.20.1 JARs in the root of a ZIP or inside its `mods/` directory.
 2. Upload the ZIP as an asset to a release in this repository. Use a distinct tag, for example `modpack-1.0.0`.
@@ -56,7 +56,7 @@ The **Сборка из GitHub** button reads `modpack.json` on demand. Leave `"
 }
 ```
 
-The updater validates the ZIP and lets players select which JARs to add. It skips existing filenames and existing Forge mod IDs. Keep MANIAC and Maniac Lives in their independent update manifest.
+The updater validates the ZIP and skips existing filenames and Forge mod IDs when installing it. Keep MANIAC and Maniac Lives in their independent update manifest so the updater can verify and replace those two JARs as new versions are published.
 
 ## Publishing an updater release
 

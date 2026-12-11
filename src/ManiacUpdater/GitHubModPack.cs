@@ -104,11 +104,8 @@ internal sealed class GitHubModPack : IDisposable
         }
     }
 
-    internal PackInstallResult Install(string path, IReadOnlyList<PackMod> selected, string settingsDirectory)
+    internal PackInstallResult InstallAll(string root)
     {
-        var root = RequireModsDirectory(path);
-        using var operationLock = LockDirectory(root, settingsDirectory);
-
         var installed = new List<string>();
         var skipped = new List<string>();
         var staged = new List<(PackMod Mod, string Temporary, string Target)>();
@@ -120,11 +117,8 @@ internal sealed class GitHubModPack : IDisposable
 
         try
         {
-            foreach (var mod in selected)
+            foreach (var (mod, source) in files)
             {
-                if (!files.TryGetValue(mod, out var source))
-                    throw new InvalidDataException("Выбранный мод отсутствует в архиве сборки.");
-
                 var target = Path.Combine(root, mod.FileName);
                 if (File.Exists(target) || Directory.Exists(target) || mod.ModIds.Any(existingIds.Contains))
                 {

@@ -180,18 +180,38 @@ def main():
             raise SystemExit(f"Output JAR corrupted at {bad}")
         if 'version="1.0.110"' not in out.read(MODS).decode("utf-8"):
             raise SystemExit("Output mod metadata not version 1.0.110")
-        expected_changed=CHANGED_CLASSES|{MODS}|set(replacements.keys())
         changed={n for n in base.namelist() if base.read(n)!=out.read(n)}
         added=set(out.namelist())-set(base.namelist())
-        allowed=CHANGED_CLASSES|{MODS}
-        if changed-allowed:
-            raise SystemExit("Unexpected changed base entries: "+", ".join(sorted(changed-allowed)))
-        if not CHANGED_CLASSES.issubset(set(out.namelist())):
+        allowed_changes=CHANGED_CLASSES|{MODS}|{
+            "assets/maniacgamemod/models/item/yeti_sword.json",
+            "assets/maniacgamemod/models/block/icicle_trap_block.json",
+            "assets/maniacgamemod/models/item/icicle_trap.json",
+            "assets/maniacgamemod/blockstates/icicle_trap_block.json",
+            "assets/maniacgamemod/textures/item/yeti_blade.png",
+            "assets/maniacgamemod/textures/item/yeti_edge.png",
+            "assets/maniacgamemod/textures/item/yeti_guard.png",
+            "assets/maniacgamemod/textures/item/yeti_grip.png",
+            "assets/maniacgamemod/textures/item/yeti_crystal.png",
+            "assets/maniacgamemod/textures/block/icicle_trap_block.png",
+            "assets/maniacgamemod/textures/item/icicle_trap.png",
+            "assets/minecraft/models/item/pointed_dripstone.json",
+            "assets/minecraft/models/item/iron_sword.json",
+            "assets/maniacgamemod/lang/ru_ru.json",
+            "assets/maniacgamemod/lang/en_us.json",
+        }
+        if changed-allowed_changes:
+            raise SystemExit("Unexpected changed base entries: "+", ".join(sorted(changed-allowed_changes)))
+        required_runtime=CHANGED_CLASSES
+        if not required_runtime.issubset(set(out.namelist())):
             raise SystemExit("Missing patched runtime class")
-        if "com/maniacgamemod/block/IcicleTrapBlockSupplier.class" not in out.namelist():
-            raise SystemExit("Icicle trap block supplier not packaged")
-        if "com/maniacgamemod/item/IcicleTrapItemSupplier.class" not in out.namelist():
-            raise SystemExit("Icicle trap item supplier not packaged")
+        expected_added=CHANGED_CLASSES-{ 
+            "com/maniacgamemod/block/ModBlocks.class",
+            "com/maniacgamemod/item/ModItems.class",
+            "com/maniacgamemod/ManiacGameMod.class",
+            "com/maniacgamemod/ManiacGameMod$ServerEvents.class",
+        }
+        if not expected_added.issubset(added):
+            raise SystemExit("Generated supplier class missing from output")
 
         # Validate every new model and every custom texture reference.
         sword=json.loads(out.read("assets/maniacgamemod/models/item/yeti_sword.json"))

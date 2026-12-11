@@ -44,6 +44,7 @@ internal static class Program
         Application.Run(new MainForm());
     }
 
+    // 1.0.8 keeps the same guarded self-update path while adding batch mod installation.
     internal static void RunPostUpdateSelfTest(string? expectedVersion)
     {
         var exePath = Environment.ProcessPath;

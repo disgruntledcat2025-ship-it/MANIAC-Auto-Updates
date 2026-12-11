@@ -62,17 +62,13 @@ public sealed class MainForm : Form
         LoadSettings();
         Shown += async (_, _) =>
         {
-            await CheckAppUpdates(showErrors: false);
-            // Install a verified updater release automatically, then let the restarted app continue.
-            if (availableAppUpdate is not null)
-            {
-                Write($"Автоматически устанавливаю MANIAC Updater {availableAppUpdate.Version}…");
-                await InstallAppUpdate();
-                return;
-            }
+            // Keep application self-updates manual. The mod check should start immediately,
+            // without downloading the large self-contained updater EXE on every startup.
+            appUpdateStatus.Text =
+                $"MANIAC Updater v{AppUpdater.CurrentVersion.ToString(3)}. Обновление программы — вручную.";
 
-            // If a MANIAC TEST mods folder was saved, check/install the published mod update automatically.
-            // UpdateMod validates the dedicated folder, HTTPS URL and SHA-256, and backs up the exact target JAR.
+            // Check/install only MANIAC and Maniac Lives in the selected mods folder.
+            // UpdateMod verifies HTTPS, SHA-256 and Forge modId before replacing anything.
             if (Directory.Exists(modsBox.Text))
             {
                 Write("Проверяю только MANIAC и Maniac Lives в выбранной папке mods…");

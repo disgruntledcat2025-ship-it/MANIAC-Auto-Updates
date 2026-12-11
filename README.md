@@ -37,6 +37,27 @@ Permitted manifest entries:
 
 The current manifest contains the MANIAC entry. Maniac Lives is supported by the allowlist and metadata validator, but its release asset and checksum still need to be added before the updater can distribute it.
 
+## Optional Forge modpack
+
+The **Сборка из GitHub** button reads `modpack.json` on demand. Leave `"pack": null` until a pack is ready to publish.
+
+1. Put the Forge 1.20.1 JARs in the root of a ZIP or inside its `mods/` directory.
+2. Upload the ZIP as an asset to a release in this repository. Use a distinct tag, for example `modpack-1.0.0`.
+3. Compute the ZIP's SHA-256, then update the root `modpack.json` on `main`.
+
+```json
+{
+  "pack": {
+    "name": "MANIAC Client",
+    "version": "1.0.0",
+    "zipUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/modpack-1.0.0/MANIAC-Client.zip",
+    "sha256": "<64 hexadecimal characters>"
+  }
+}
+```
+
+The updater validates the ZIP and lets players select which JARs to add. It skips existing filenames and existing Forge mod IDs. Keep MANIAC and Maniac Lives in their independent update manifest.
+
 ## Publishing an updater release
 
 1. Open GitHub Actions → **Build MANIAC Updater** → **Run workflow**.

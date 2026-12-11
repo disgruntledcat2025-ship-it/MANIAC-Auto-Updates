@@ -92,6 +92,94 @@ public final class RoundIntegrityHooks {
      * round-start code has finished. A single-player world naturally has no
      * second player to assign as a Survivor.
      */
+    /**
+     * Final authoritative role/teleport pass after ManiacGameMod has chosen
+     * all roles. This prevents a partial player loop from leaving connected
+     * participants in the lobby or without their scoreboard team.
+     */
+    public static void reconcileRoundParticipants(MinecraftServer server) {
+        if (server == null) return;
+
+        try {
+            Scoreboard scoreboard = server.overworld().getScoreboard();
+            PlayerTeam maniacTeam = scoreboard.getPlayerTeam(MANIAC_TEAM);
+            PlayerTeam survivorTeam = scoreboard.getPlayerTeam(SURVIVOR_TEAM);
+
+            if (maniacTeam == null) {
+                maniacTeam = scoreboard.addPlayerTeam(MANIAC_TEAM);
+                maniacTeam.setDisplayName(Component.literal("Маньяк"));
+                maniacTeam.setColor(ChatFormatting.RED);
+            }
+            if (survivorTeam == null) {
+                survivorTeam = scoreboard.addPlayerTeam(SURVIVOR_TEAM);
+                survivorTeam.setDisplayName(Component.literal("Выжившие"));
+                survivorTeam.setColor(ChatFormatting.GREEN);
+            }
+
+            Object value = readStatic("ROUND_MANIAC_TYPES");
+            Map<?, ?> roundTypes = value instanceof Map<?, ?> map ? map : Map.of();
+            int maniacCount = 0;
+            int survivorCount = 0;
+
+            for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+                if (player.isSpectator()) continue;
+
+                PlayerTeam current = scoreboard.getPlayersTeam(player.getScoreboardName());
+                boolean maniac = current == maniacTeam || roundTypes.containsKey(player.getUUID());
+
+                if (maniac) {
+                    if (current != maniacTeam) {
+                        if (current != null) scoreboard.removePlayerFromTeam(player.getScoreboardName(), current);
+                        scoreboard.addPlayerToTeam(player.getScoreboardName(), maniacTeam);
+                    }
+                    player.removeTag(SURVIVOR_TAG);
+                    player.removeTag(NEW_ROUND_TAG);
+                    safeSpawnManiacPlayer(player);
+                    maniacCount++;
+                } else {
+                    if (current != survivorTeam) {
+                        if (current != null) scoreboard.removePlayerFromTeam(player.getScoreboardName(), current);
+                        scoreboard.addPlayerToTeam(player.getScoreboardName(), survivorTeam);
+                    }
+                    player.addTag(SURVIVOR_TAG);
+                    boolean livesActive = player.getPersistentData()
+                            .getCompound("ManiacLivesData").getBoolean("active");
+                    if (!livesActive) player.addTag(NEW_ROUND_TAG);
+                    safeSpawnSurvivor(player);
+                    survivorCount++;
+                }
+
+                try {
+                    invokeCore("forceSurvivalMode", new Class<?>[]{ServerPlayer.class}, player);
+                } catch (Throwable failure) {
+                    LOGGER.error("Could not set Survival mode for {}", player.getGameProfile().getName(), failure);
+                }
+            }
+
+            LOGGER.info("Round participants synchronized: {} Maniac(s), {} Survivor(s)",
+                    maniacCount, survivorCount);
+        } catch (Throwable failure) {
+            LOGGER.error("Could not finish round role and teleport synchronization", failure);
+        }
+    }
+
+    public static void safeSpawnManiacPlayer(ServerPlayer player) {
+        safeSpawn(player, "spawnManiacPlayer");
+    }
+
+    public static void safeSpawnSurvivor(ServerPlayer player) {
+        safeSpawn(player, "spawnPlayer");
+    }
+
+    private static void safeSpawn(ServerPlayer player, String methodName) {
+        if (player == null) return;
+        try {
+            invokeCore(methodName, new Class<?>[]{ServerPlayer.class}, player);
+        } catch (Throwable failure) {
+            LOGGER.error("Could not teleport {} using {}", player.getGameProfile().getName(), methodName, failure);
+        }
+    }
+
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void ensureRoundRoles(TickEvent.ServerTickEvent event) {
         if (event.phase != TickEvent.Phase.END) return;

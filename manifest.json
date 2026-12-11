@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.115",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.115/maniacgamemod-1.0.115-ICICLE-CEILING-TRAP.jar",
-      "sha256": "534db5d15a3c18c63b910e839b6f46db69e00c797c7597790762d4d4dfb72aad",
+      "version": "1.0.116",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.116/maniacgamemod-1.0.116-ICICLE-FALLING-TRAP.jar",
+      "sha256": "ba3e5d3f6113304bd329bcf050abd69bf14a96256ed4280f2f073cabecd66e77",
       "fileName": "maniacgamemod.jar"
     }
   ]

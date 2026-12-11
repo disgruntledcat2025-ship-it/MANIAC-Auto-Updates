@@ -315,10 +315,22 @@ public sealed class MainForm : Form
 
             using var reader = new StreamReader(entry.Open());
             var text = reader.ReadToEnd();
+            var insideModsSection = false;
             foreach (var line in text.Split('\n'))
             {
                 var trimmed = line.Trim();
-                if (!trimmed.StartsWith("modId", StringComparison.OrdinalIgnoreCase)) continue;
+                if (trimmed.StartsWith("[[", StringComparison.Ordinal))
+                {
+                    insideModsSection = string.Equals(trimmed, "[[mods]]", StringComparison.OrdinalIgnoreCase);
+                    continue;
+                }
+
+                // Only read modId from [[mods]] declarations. Forge dependency
+                // blocks also contain modId keys and must not identify this JAR.
+                if (!insideModsSection ||
+                    !trimmed.StartsWith("modId", StringComparison.OrdinalIgnoreCase))
+                    continue;
+
                 var equals = trimmed.IndexOf('=');
                 if (equals < 0) continue;
 

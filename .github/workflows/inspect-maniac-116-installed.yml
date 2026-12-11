@@ -1,0 +1,65 @@
+name: Inspect MANIAC 1.0.116 installed icicle classes
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-116-INSTALLED"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download published MANIAC 1.0.116
+        run: |
+          mkdir -p inspect/classes inspect/resources
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.116/maniacgamemod-1.0.116-ICICLE-FALLING-TRAP.jar" \
+            -o inspect/current.jar
+          echo "ba3e5d3f6113304bd329bcf050abd69bf14a96256ed4280f2f073cabecd66e77  inspect/current.jar" | sha256sum -c -
+      - name: Inspect actual registered supplier and trap class
+        run: |
+          cd inspect
+          for c in \
+            com/maniacgamemod/block/ModBlocks.class \
+            com/maniacgamemod/block/IcicleTrapBlockSupplier.class \
+            com/maniacgamemod/block/IcicleTrapBlock.class; do
+            mkdir -p "classes/$(dirname "$c")"
+            unzip -p current.jar "$c" > "classes/$c"
+            javap -classpath current.jar -p -c "\${c%.class}" >> registered_classes.txt 2>&1
+          done
+          for r in \
+            assets/maniacgamemod/textures/block/icicle_trap_block.png \
+            assets/maniacgamemod/textures/item/icicle_trap.png \
+            assets/maniacgamemod/models/block/icicle_trap_block.json \
+            assets/maniacgamemod/blockstates/icicle_trap_block.json \
+            META-INF/mods.toml; do
+            mkdir -p "resources/$(dirname "$r")"
+            unzip -p current.jar "$r" > "resources/$r"
+          done
+          python3 - <<'PY'
+          from PIL import Image
+          import hashlib
+          from pathlib import Path
+          for p in [
+            "resources/assets/maniacgamemod/textures/block/icicle_trap_block.png",
+            "resources/assets/maniacgamemod/textures/item/icicle_trap.png"
+          ]:
+            im=Image.open(p).convert("RGBA")
+            px=list(im.getdata())
+            print(p, im.size, "pixel_min_rgb", tuple(min(c[i] for c in px) for i in range(3)),
+                  "pixel_max_rgb", tuple(max(c[i] for c in px) for i in range(3)),
+                  "near_black", sum(1 for r,g,b,a in px if max(r,g,b)<30),
+                  "sha256", hashlib.sha256(Path(p).read_bytes()).hexdigest())
+          print(Path("resources/META-INF/mods.toml").read_text())
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-116-ACTUAL-INSPECTION
+          path: |
+            inspect/current.jar
+            inspect/registered_classes.txt
+            inspect/classes/**
+            inspect/resources/**
+          if-no-files-found: error

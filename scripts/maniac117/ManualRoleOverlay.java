@@ -127,7 +127,7 @@ public final class ManualRoleOverlay {
                 event.setCanceled(true);
                 return;
             }
-            int current = readIntField(screen, "maniacCount", getManiacCount());
+            int current = readIntField(screen, "maniacCount", currentCountOnClient());
             int next = current >= 2 ? 1 : current + 1;
             setManiacCount(screen, next);
             notify(mc, "Количество Маньяков: " + next);

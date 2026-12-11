@@ -105,7 +105,7 @@ with zipfile.ZipFile(BASE) as base_zip, zipfile.ZipFile(OUT) as out_zip:
 digest = hashlib.sha256(OUT.read_bytes()).hexdigest()
 pathlib.Path(str(OUT) + ".sha256").write_text(f"{digest}  {OUT.name}\n", encoding="utf-8")
 
-report = f"""MANIAC 1.0.118 — MANUAL ROSTER NAVIGATION REDESIGN
+report = f"""MANIAC 1.0.118 — MANUAL ROSTER NAVIGATION REDESIGN (BASE CHECKSUM SYNCED)
 Base: MANIAC 1.0.117
 SHA-256: {digest}
 

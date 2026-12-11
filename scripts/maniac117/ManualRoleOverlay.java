@@ -278,11 +278,13 @@ public final class ManualRoleOverlay {
         int areaW = panelW - scaled(screen, 14);
         int areaH = backY + scaled(screen, 25) - areaY;
 
-        // Opaque-enough glass wash clears the old six-item list before drawing
-        // the new seven-item navigation; this prevents doubled labels.
-        fillRounded(g, areaX, areaY, areaW, areaH, 0xD90D151D);
+        // Use the same blurred liquid-glass surface as the original M menu.
+        // Keep the tint subtle so the game world remains visible through it.
+        invokeGlassPanel(screen, g, areaX, areaY, areaW, areaH);
+        fillRounded(g, areaX + scaled(screen, 1), areaY + scaled(screen, 1),
+                areaW - scaled(screen, 2), areaH - scaled(screen, 2), 0x180D151D);
         g.fill(areaX + scaled(screen, 2), areaY, areaX + areaW - scaled(screen, 2),
-                areaY + Math.max(1, scaled(screen, 1)), 0x426C8792);
+                areaY + Math.max(1, scaled(screen, 1)), 0x286C8792);
 
         int selected = readIntField(screen, "selected", 2);
         int selectedNav = rosterPageOpen ? 3 : selected <= 2 ? selected : selected + 1;
@@ -363,12 +365,12 @@ public final class ManualRoleOverlay {
         Minecraft mc = Minecraft.getInstance();
         RosterLayout l = rosterLayout(screen);
 
-        // Replace the entire right-hand page with one solid translucent glass
-        // surface. The previous mode rows/save/reset text are fully covered.
+        // Reuse the native M glass renderer. A low-alpha navy tint keeps
+        // text readable without turning the panel into an opaque rectangle.
         invokeGlassPanel(screen, g, l.right, l.top, l.panelW, l.panelH);
-        fillRounded(g, l.right + 2, l.top + 2, l.panelW - 4, l.panelH - 4, 0xF0131B23);
+        fillRounded(g, l.right + 2, l.top + 2, l.panelW - 4, l.panelH - 4, 0x1A101B23);
         g.fill(l.right + scaled(screen, 12), l.top + scaled(screen, 39),
-                l.right + l.panelW - scaled(screen, 12), l.top + scaled(screen, 40), 0x2AFFFFFF);
+                l.right + l.panelW - scaled(screen, 12), l.top + scaled(screen, 40), 0x246C8792);
 
         drawText(g, "ИГРОКИ СЕРВЕРА", l.right + scaled(screen, 18),
                 l.top + scaled(screen, 14), 0xFFF2F5F6, l.uiScale);

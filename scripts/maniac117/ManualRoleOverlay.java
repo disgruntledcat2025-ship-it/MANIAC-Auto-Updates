@@ -384,6 +384,7 @@ public final class ManualRoleOverlay {
         int backY = top + scaled(screen, invokeInt(screen, "panelHeightForLayout", 282) - 35);
         if (inside(mx, my, x, backY, w, itemH)) {
             searchFocused = false;
+            rosterPageOpen = false;
             if (screen instanceof Screen minecraftScreen) minecraftScreen.onClose();
             return true;
         }

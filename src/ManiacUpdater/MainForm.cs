@@ -232,10 +232,36 @@ public sealed class MainForm : Form
 
     private string SettingsPath => Path.Combine(SettingsDirectory, "settings.json");
 
+    private static string StandardMinecraftDirectory =>
+        Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            ".minecraft");
+
+    private static string StandardMinecraftModsDirectory =>
+        Path.Combine(StandardMinecraftDirectory, "mods");
+
+    private static bool IsLegacyTestModsPath(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return false;
+
+        try
+        {
+            var directory = new DirectoryInfo(Path.GetFullPath(path));
+            return string.Equals(directory.Name, "mods", StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(directory.Parent?.Name, "Minecraft", StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(directory.Parent?.Parent?.Name, "MANIAC_TEST", StringComparison.OrdinalIgnoreCase);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     private void LoadSettings()
     {
         try
         {
+            var standardGame = StandardMinecraftDirectory;
             if (File.Exists(SettingsPath))
             {
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath));
@@ -244,21 +270,34 @@ public sealed class MainForm : Form
                     modsBox.Text = s.ModsDirectory ?? "";
                     gameBox.Text = s.GameDirectory ?? "";
                     launcherBox.Text = s.LauncherPath ?? "";
-                    NormalizeGameDirectoryFromMods();
+
+                    // Migrate the former MANIAC_TEST default to the real Minecraft
+                    // installation for this Windows user. Any other manually chosen
+                    // custom instance remains untouched.
+                    if (Directory.Exists(standardGame) &&
+                        (string.IsNullOrWhiteSpace(modsBox.Text) || IsLegacyTestModsPath(modsBox.Text)))
+                    {
+                        modsBox.Text = StandardMinecraftModsDirectory;
+                        gameBox.Text = standardGame;
+                        NormalizeGameDirectoryFromMods(force: true);
+                        SaveSettings();
+                        Write("Путь обновлён на обычный Minecraft: " + StandardMinecraftModsDirectory);
+                    }
+                    else
+                    {
+                        NormalizeGameDirectoryFromMods();
+                    }
                     return;
                 }
             }
 
             // Each Windows user gets independent settings. When the EXE is shared with
             // friends, never reuse a settings.json copied beside the executable.
-            var defaultGame = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                ".minecraft");
-            if (Directory.Exists(defaultGame))
+            if (Directory.Exists(standardGame))
             {
-                gameBox.Text = defaultGame;
-                modsBox.Text = Path.Combine(defaultGame, "mods");
-                Write("Найдена стандартная папка Minecraft: " + defaultGame);
+                gameBox.Text = standardGame;
+                modsBox.Text = StandardMinecraftModsDirectory;
+                Write("Найдена стандартная папка Minecraft: " + standardGame);
             }
         }
         catch (Exception ex)

@@ -384,8 +384,7 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile, ZIP_DEFLATED
-          from PIL import Image
-          import hashlib, json, os, shutil
+                    import hashlib, json, os, shutil
 
           root = Path.cwd()
           base = root / "dist/maniacgamemod-1.0.113-base.jar"
@@ -411,8 +410,9 @@ jobs:
                   patch_entries[name] = z.read(name)
 
           def heart(kind):
-              im = Image.new("RGBA", (9, 9), (0, 0, 0, 0))
-              px = im.load()
+              width = height = 9
+              transparent = (0, 0, 0, 0)
+              pixels = [[transparent for _ in range(width)] for _ in range(height)]
               mask = [
                   0b00100100,
                   0b01111110,
@@ -428,29 +428,44 @@ jobs:
                   for x in range(8):
                       if not (row & (1 << (7-x))):
                           continue
-                      # dark outline around the 8x9 heart silhouette
                       edge = False
-                      for dx,dy in ((1,0),(-1,0),(0,1),(0,-1)):
-                          nx,ny=x+dx,y+dy
+                      for dx, dy in ((1,0),(-1,0),(0,1),(0,-1)):
+                          nx, ny = x + dx, y + dy
                           if nx < 0 or nx >= 8 or ny < 0 or ny >= 9 or not (mask[ny] & (1 << (7-nx))):
                               edge = True
                               break
                       if kind == "empty":
-                          c = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
+                          color = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
                       elif kind == "full":
-                          c = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
+                          color = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
                           if y <= 2 and x in (1,2,3,4):
-                              c = (142, 246, 178, 255)
+                              color = (142, 246, 178, 255)
                       else:
-                          # right half stays empty; left half is green
                           if x < 4:
-                              c = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
+                              color = (20, 89, 53, 255) if edge else (48, 202, 111, 255)
                               if y <= 2 and x in (1,2,3):
-                                  c = (142, 246, 178, 255)
+                                  color = (142, 246, 178, 255)
                           else:
-                              c = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
-                      px[x,y] = c
-              return im
+                              color = (45, 55, 59, 255) if edge else (88, 101, 104, 255)
+                      pixels[y][x] = color
+
+              import struct, zlib
+              raw = bytearray()
+              for row in pixels:
+                  raw.append(0)
+                  for pixel in row:
+                      raw.extend(pixel)
+
+              def chunk(tag, data):
+                  body = tag + data
+                  return struct.pack(">I", len(data)) + body + struct.pack(">I", zlib.crc32(body) & 0xffffffff)
+
+              return (
+                  b"\x89PNG\r\n\x1a\n"
+                  + chunk(b"IHDR", struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0))
+                  + chunk(b"IDAT", zlib.compress(bytes(raw), 9))
+                  + chunk(b"IEND", b"")
+              )
 
           resources = {
               "assets/maniacgamemod/textures/gui/stamina_heart_full.png": heart("full"),
@@ -475,11 +490,8 @@ jobs:
                   seen.add(name)
               for name, data in patch_entries.items():
                   zout.writestr(name, data)
-              for name, im in resources.items():
-                  import io
-                  buf = io.BytesIO()
-                  im.save(buf, format="PNG")
-                  zout.writestr(name, buf.getvalue())
+              for name, png_data in resources.items():
+                  zout.writestr(name, png_data)
 
           with ZipFile(out) as z:
               bad = z.testzip()

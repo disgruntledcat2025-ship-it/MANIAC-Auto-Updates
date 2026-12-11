@@ -40,7 +40,7 @@ public final class ManiacJarPatcher {
             requirePatchClass(patchJar, OVERLAY_LAYOUT, replacements);
         }
 
-        int[] transformed = new int[3]; // startRound hooks, begin roulette calls, tick roulette calls
+        int[] transformed = new int[4]; // startRound hooks, roulette begin/tick guards, grounded icicle guard
         output.toAbsolutePath().getParent().toFile().mkdirs();
 
         try (JarFile baseJar = new JarFile(base.toFile());
@@ -76,6 +76,7 @@ public final class ManiacJarPatcher {
                     transformed[0] += result.startRoundHooks;
                     transformed[1] += result.safeBeginCalls;
                     transformed[2] += result.safeTickCalls;
+                    transformed[3] += result.groundedIcicleChecks;
                 }
 
                 JarEntry next = new JarEntry(name);
@@ -102,6 +103,9 @@ public final class ManiacJarPatcher {
         if (transformed[2] < 1) {
             throw new IllegalStateException("Expected at least one safe tickRoleRoulette call site, found " + transformed[2]);
         }
+        if (transformed[3] != 1) {
+            throw new IllegalStateException("Expected exactly one grounded-only icicle trigger hook, found " + transformed[3]);
+        }
 
         try (JarFile result = new JarFile(output.toFile())) {
             if (result.getJarEntry(HOOKS) == null ||
@@ -125,6 +129,7 @@ public final class ManiacJarPatcher {
         System.out.println("startRound hooks: " + transformed[0]);
         System.out.println("safe roulette begin call sites: " + transformed[1]);
         System.out.println("safe roulette tick call sites: " + transformed[2]);
+        System.out.println("grounded-only icicle trigger hooks: " + transformed[3]);
     }
 
     private static void requirePatchClass(JarFile patchJar, String name, Map<String, byte[]> target) throws IOException {
@@ -140,7 +145,7 @@ public final class ManiacJarPatcher {
         }
     }
 
-    private record TransformResult(byte[] bytes, int startRoundHooks, int safeBeginCalls, int safeTickCalls) {}
+    private record TransformResult(byte[] bytes, int startRoundHooks, int safeBeginCalls, int safeTickCalls, int groundedIcicleChecks) {}
 
     private static TransformResult transformClass(String entryName, byte[] original) {
         ClassReader reader = new ClassReader(original);
@@ -150,8 +155,31 @@ public final class ManiacJarPatcher {
         int beginCount = 0;
         int tickCount = 0;
         int startHookCount = 0;
+        int groundedIcicleChecks = 0;
 
         for (MethodNode method : node.methods) {
+            if (node.name.equals("com/maniacgamemod/block/IcicleTrapBlock")
+                    && method.name.equals("m_7892_")
+                    && method.desc.equals("(Lnet/minecraft/world/level/block/state/BlockState;Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/world/entity/Entity;)V")) {
+                boolean replaced = false;
+                for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                    if (!(insn instanceof MethodInsnNode call)) continue;
+                    if (call.owner.equals("com/maniacgamemod/block/IcicleTrapBlock")
+                            && call.name.equals("isSurvivor")
+                            && call.desc.equals("(Lnet/minecraft/server/level/ServerPlayer;)Z")) {
+                        call.owner = "com/maniacgamemod/RoundIntegrityHooks";
+                        call.name = "isGroundedSurvivor";
+                        call.setOpcode(Opcodes.INVOKESTATIC);
+                        replaced = true;
+                        groundedIcicleChecks++;
+                        break;
+                    }
+                }
+                if (!replaced) {
+                    throw new IllegalStateException("IcicleTrapBlock collision method did not contain its survivor predicate.");
+                }
+            }
+
             if (node.name.equals("com/maniacgamemod/ManiacGameMod")
                     && method.name.equals("startRound")
                     && method.desc.equals("(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/level/ServerPlayer;I)V")) {
@@ -186,12 +214,12 @@ public final class ManiacJarPatcher {
             }
         }
 
-        if (startHookCount == 0 && beginCount == 0 && tickCount == 0) {
-            return new TransformResult(original, 0, 0, 0);
+        if (startHookCount == 0 && beginCount == 0 && tickCount == 0 && groundedIcicleChecks == 0) {
+            return new TransformResult(original, 0, 0, 0, 0);
         }
 
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
-        return new TransformResult(writer.toByteArray(), startHookCount, beginCount, tickCount);
+        return new TransformResult(writer.toByteArray(), startHookCount, beginCount, tickCount, groundedIcicleChecks);
     }
 }

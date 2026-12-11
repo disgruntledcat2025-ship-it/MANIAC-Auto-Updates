@@ -2,6 +2,7 @@ package com.maniacgamemod.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.client.multiplayer.PlayerInfo;
 import net.minecraft.client.server.IntegratedServer;
@@ -840,7 +841,7 @@ public final class ManualRoleOverlay {
         int panelWBase = staticInt(screen, "RIGHT_W", 350);
         int panelW = scaled(screen, panelWBase);
 
-        int screenHeight = readIntField(screen, "height", 720);
+        int screenHeight = screen instanceof Screen minecraftScreen ? minecraftScreen.height : 720;
         int availableBase = (int)((screenHeight - top - scaled(screen, 12)) / uiScale);
         int panelHBase = Math.max(350, Math.min(478, availableBase));
         int panelH = scaled(screen, panelHBase);

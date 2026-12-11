@@ -399,6 +399,10 @@ public final class ManualRoleOverlay {
                 l.countButtonW, l.countButtonH, "−", mouseX, mouseY, 0x4A3D474E);
         drawSmallButton(g, l.plusX, y + scaled(l.screen, 3),
                 l.countButtonW, l.countButtonH, "+", mouseX, mouseY, 0x4A3D474E);
+        drawText(g, "−", l.minusX + scaled(l.screen, 8), y + scaled(l.screen, 6),
+                0xFFF1F4F5, l.uiScale * 0.82F);
+        drawText(g, "+", l.plusX + scaled(l.screen, 8), y + scaled(l.screen, 6),
+                0xFFF1F4F5, l.uiScale * 0.82F);
     }
 
     private static void drawSearch(GuiGraphics g, RosterLayout l) {
@@ -724,55 +728,6 @@ public final class ManualRoleOverlay {
 
     private static boolean isSettingsScreen(Object screen) {
         return screen != null && SCREEN_CLASS.equals(screen.getClass().getName());
-    }
-
-    private static RosterLayout rosterLayout(Object screen) {
-        int right = invokeInt(screen, "right", 0);
-        int top = invokeInt(screen, "top", 0);
-        float s = Math.max(0.2F, invokeFloat(screen, "uiScale", 1.0F));
-        int panelW = scaled(screen, 350);
-        int panelH = scaled(screen, 282);
-
-        int countY = top + scaled(screen, 47);
-        int countButtonW = scaled(screen, 24);
-        int countButtonH = scaled(screen, 19);
-        int minusX = right + panelW - scaled(screen, 65);
-        int plusX = right + panelW - scaled(screen, 35);
-        int valueX = right + panelW - scaled(screen, 104);
-
-        int searchX = right + scaled(screen, 12);
-        int searchY = top + scaled(screen, 80);
-        int searchW = panelW - scaled(screen, 24);
-        int searchH = scaled(screen, 25);
-
-        int headerY = top + scaled(screen, 113);
-        int listX = right + scaled(screen, 14);
-        int listY = top + scaled(screen, 132);
-        int listW = panelW - scaled(screen, 28);
-        int rowH = scaled(screen, 21);
-        int listH = rowH * MAX_ROWS;
-
-        int buttonW = scaled(screen, 26);
-        int buttonH = scaled(screen, 17);
-        int greenX = right + panelW - scaled(screen, 14) - buttonW;
-        int redX = greenX - scaled(screen, 33);
-
-        int aiX = right + scaled(screen, 12);
-        int aiY = top + scaled(screen, 244);
-        int aiW = panelW - scaled(screen, 24);
-        int aiH = scaled(screen, 33);
-
-        int upX = right + panelW - scaled(screen, 78);
-        int downX = right + panelW - scaled(screen, 44);
-        int counterX = right + panelW - scaled(screen, 123);
-
-        return new RosterLayout(screen, right, top, panelW, panelH, s,
-                countY, countButtonW, countButtonH, minusX, plusX, valueX,
-                searchX, searchY, searchW, searchH, headerY,
-                listX, listY, listW, listH, rowH, scaled(screen, 2),
-                redX, greenX, buttonW, buttonH,
-                aiX, aiY, aiW, aiH, upX, downX, scaled(screen, 25),
-                counterX);
     }
 
     private static void drawSmallButton(GuiGraphics g, int x, int y, int w, int h,

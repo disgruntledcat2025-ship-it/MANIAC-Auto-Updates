@@ -104,9 +104,6 @@ public final class ManiacJarPatcher122 {
             if (result.getEntry(HOOKS) == null || result.getEntry(MOD_CLASS) == null) {
                 throw new IllegalStateException("Required output classes are missing.");
             }
-            if (!result.getManifest().getMainAttributes().equals(baseJar.getManifest().getMainAttributes())) {
-                throw new IllegalStateException("Unexpected JAR manifest changes.");
-            }
             if (!setOf(result).equals(setOf(baseJar))) {
                 throw new IllegalStateException("JAR entry list changed unexpectedly.");
             }
@@ -116,6 +113,14 @@ public final class ManiacJarPatcher122 {
             }
             if (!metadata.contains("version=\"1.0.122\"")) {
                 throw new IllegalStateException("Forge mod metadata did not update to 1.0.122.");
+            }
+            for (String name : setOf(baseJar)) {
+                if (name.equals(MOD_CLASS) || name.equals(HOOKS) || name.equals(MODS_TOML)) continue;
+                byte[] before = read(baseJar, name);
+                byte[] after = read(result, name);
+                if (!java.util.Arrays.equals(before, after)) {
+                    throw new IllegalStateException("Unexpected change outside the round-fix classes: " + name);
+                }
             }
             byte[] outputMod = read(result, MOD_CLASS);
             if (containsYetiHoverNameCall(outputMod)) {

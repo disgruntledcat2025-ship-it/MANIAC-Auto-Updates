@@ -60,7 +60,7 @@ public final class RoundIntegrityHooks {
         }
 
         if (assignedOnline.size() > 2) {
-            Set<?> survivorIdsRaw = (Set<?>)readStatic("MANUAL_SURVIVORS");
+            Object survivorIdsRaw = readStatic("MANUAL_SURVIVORS");
             @SuppressWarnings("unchecked")
             Set<UUID> maniacIds = (Set<UUID>)assignedIds;
             @SuppressWarnings("unchecked")

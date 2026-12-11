@@ -1,0 +1,28 @@
+name: Export MANIAC 1.0.108 stamina inspection base
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - ".github/workflows/export-maniac-108-stamina.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download and verify exact MANIAC 1.0.108
+        run: |
+          curl --fail --location --retry 3 \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.108/maniacgamemod-1.0.108-YETI-ASSET-FIX.jar" \
+            --output maniac-1.0.108.jar
+          echo "a95631ded1a255aeef30a176f9873974b3acdf18833f022d555bf042b711e499  maniac-1.0.108.jar" | sha256sum --check -
+      - name: Upload inspected base
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-1.0.108-inspection-base
+          path: maniac-1.0.108.jar
+          if-no-files-found: error
+          retention-days: 1

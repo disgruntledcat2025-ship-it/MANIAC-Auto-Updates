@@ -6,6 +6,13 @@
       "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.122/maniacgamemod-1.0.122-ROUND-READY-TELEPORT-FIX.jar",
       "sha256": "d6e0475bf2e8974f25b66ead256326a57868d25ac21b7b679eb471bc1b988288",
       "fileName": "maniacgamemod.jar"
+    },
+    {
+      "name": "Maniac Lives",
+      "version": "1.2.71",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.71/maniaclives-1.2.71.jar",
+      "sha256": "ea4af559e01a9e33a4c8c386dc6baff4a44dff019b09a5291f0dc0ec1303dff7",
+      "fileName": "maniaclives.jar"
     }
   ]
 }

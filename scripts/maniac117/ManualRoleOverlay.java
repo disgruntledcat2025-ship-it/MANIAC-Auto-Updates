@@ -52,10 +52,10 @@ public final class ManualRoleOverlay {
             "НАСТРОЙКИ ИГРЫ",
             "НАСТРОЙКИ МАНЬЯКА",
             "НАСТРОЙКИ РЕЖИМА",
-            "ИГРОКИ",
             "НАСТРОЙКИ ТАЙМЕРА",
             "ЗВУК",
-            "ИНТЕРФЕЙС"
+            "ИНТЕРФЕЙС",
+            "ИГРОКИ"
     };
 
     private static final Map<UUID, Integer> ROLES = new HashMap<>();
@@ -130,15 +130,15 @@ public final class ManualRoleOverlay {
         ensureRolesLoaded(mc);
         clampManiacCount(screen);
 
-        // The separate players page is fully rendered in Render.Pre after the
-        // original screen is cancelled. Never paint a second copy in Render.Post.
+        // Keep the original six M categories untouched. Only add one dedicated
+        // "ИГРОКИ" entry in the free row above Back; never redraw existing labels.
         if (rosterPageOpen) {
             if (isHost() && !isGameActive()) applySavedRolesWhenRosterChanges(mc);
             return;
         }
 
-        // Other manual-mode pages retain their normal rendering.
-        drawManualNavigation(screen, event.getGuiGraphics(), event.getMouseX(), event.getMouseY());
+        drawPlayersNavigationEntry(screen, event.getGuiGraphics(),
+                event.getMouseX(), event.getMouseY());
 
         if (isHost() && !isGameActive()) {
             applySavedRolesWhenRosterChanges(mc);
@@ -306,34 +306,44 @@ public final class ManualRoleOverlay {
         event.setCanceled(true);
     }
 
+    private static void drawPlayersNavigationEntry(Object screen, GuiGraphics g, int mouseX, int mouseY) {
+        int left = invokeInt(screen, "left", 0);
+        int top = invokeInt(screen, "top", 0);
+        float scale = invokeFloat(screen, "uiScale", 1.0F);
+        int panelW = scaled(screen, 153);
+        int navTop = top + scaled(screen, 48);
+        int rowStep = scaled(screen, NAV_ROW_STEP);
+        int itemH = scaled(screen, 24);
+        int backY = top + scaled(screen, invokeInt(screen, "panelHeightForLayout", 282) - 35);
+        int rowY = Math.min(navTop + rowStep * 6, backY - itemH - scaled(screen, 4));
+        int x = left + scaled(screen, 10);
+        int w = panelW - scaled(screen, 20);
+        boolean hover = inside(mouseX, mouseY, x, rowY, w, itemH);
+        if (hover) fillRounded(g, x, rowY, w, itemH, 0x272B3942);
+        drawPlayersIcon(g, left + scaled(screen, 20), rowY + itemH / 2, 0xFFE1E7EA, scale);
+        drawText(g, "ИГРОКИ", left + scaled(screen, 39), rowY + scaled(screen, 8),
+                0xFFE2E7E9, scale * 0.86F);
+    }
+
     private static void drawManualNavigation(Object screen, GuiGraphics g, int mouseX, int mouseY) {
         int left = invokeInt(screen, "left", 0);
         int top = invokeInt(screen, "top", 0);
-        float s = invokeFloat(screen, "uiScale", 1.0F);
-        int sx = scaled(screen, 1);
+        float scale = invokeFloat(screen, "uiScale", 1.0F);
         int navTop = top + scaled(screen, 48);
         int rowStep = scaled(screen, NAV_ROW_STEP);
         int itemH = scaled(screen, 24);
         int panelW = scaled(screen, 153);
         int backY = top + scaled(screen, invokeInt(screen, "panelHeightForLayout", 282) - 35);
-        int areaX = left + scaled(screen, 7);
-        int areaY = navTop - scaled(screen, 5);
-        int areaW = panelW - scaled(screen, 14);
-        int areaH = backY + scaled(screen, 25) - areaY;
+        int selected = readIntField(screen, "selected", MODE_CATEGORY);
+        int selectedNav = 6;
 
-        // Use the same blurred liquid-glass surface as the original M menu.
-        // Keep the tint subtle so the game world remains visible through it.
-        invokeGlassPanel(screen, g, areaX, areaY, areaW, areaH);
-        fillRounded(g, areaX + scaled(screen, 1), areaY + scaled(screen, 1),
-                areaW - scaled(screen, 2), areaH - scaled(screen, 2), 0x180D151D);
-        g.fill(areaX + scaled(screen, 2), areaY, areaX + areaW - scaled(screen, 2),
-                areaY + Math.max(1, scaled(screen, 1)), 0x286C8792);
-
-        int selected = readIntField(screen, "selected", 2);
-        int selectedNav = rosterPageOpen ? 3 : selected <= 2 ? selected : selected + 1;
-
+        // The base render is cancelled on the player page, so draw the left
+        // navigation once. Its six original categories keep their normal order.
         for (int i = 0; i < NAV_LABELS.length; i++) {
             int y = navTop + i * rowStep;
+            if (i == 6) {
+                y = Math.min(y, backY - itemH - scaled(screen, 4));
+            }
             boolean hover = inside(mouseX, mouseY, left + scaled(screen, 10), y,
                     panelW - scaled(screen, 20), itemH);
             if (i == selectedNav) {
@@ -348,27 +358,25 @@ public final class ManualRoleOverlay {
 
             int iconX = left + scaled(screen, 20);
             int centerY = y + itemH / 2;
-            if (i == 3) {
-                drawPlayersIcon(g, iconX, centerY, 0xFFE1E7EA, s);
+            if (i == 6) {
+                drawPlayersIcon(g, iconX, centerY, 0xFFE1E7EA, scale);
             } else {
-                int originalIndex = i < 3 ? i : i - 1;
-                invokeCategoryIcon(screen, g, iconX, centerY, originalIndex, 0xFFD9DEDF);
+                invokeCategoryIcon(screen, g, iconX, centerY, i, 0xFFD9DEDF);
             }
 
-            float labelScale = s * (i == 3 ? 0.86F : 0.82F);
             drawText(g, NAV_LABELS[i], left + scaled(screen, 39),
-                    y + scaled(screen, 8), i == selectedNav ? 0xFFFFFFFF : 0xFFE2E7E9, labelScale);
+                    y + scaled(screen, 8), i == selectedNav ? 0xFFFFFFFF : 0xFFE2E7E9,
+                    scale * (i == 6 ? 0.86F : 0.82F));
         }
 
-        // Repaint the existing Back row so it sits cleanly beneath the new
-        // category list and is not hidden by the navigation wash.
         if (inside(mouseX, mouseY, left + scaled(screen, 10), backY,
                 panelW - scaled(screen, 20), itemH)) {
-            fillRounded(g, left + scaled(screen, 10), backY, panelW - scaled(screen, 20),
-                    itemH, 0x272B3942);
+            fillRounded(g, left + scaled(screen, 10), backY,
+                    panelW - scaled(screen, 20), itemH, 0x272B3942);
         }
         invokeBackIcon(screen, g, left + scaled(screen, 20), backY + itemH / 2, 0xFFD9DEDF);
-        drawText(g, "НАЗАД", left + scaled(screen, 39), backY + scaled(screen, 8), 0xFFE2E7E9, s * 0.86F);
+        drawText(g, "НАЗАД", left + scaled(screen, 39),
+                backY + scaled(screen, 8), 0xFFE2E7E9, scale * 0.86F);
     }
 
     private static boolean handleNavigationClick(Object screen, double mx, double my) {
@@ -382,29 +390,43 @@ public final class ManualRoleOverlay {
         int x = left + scaled(screen, 10);
         int w = panelW - scaled(screen, 20);
         int backY = top + scaled(screen, invokeInt(screen, "panelHeightForLayout", 282) - 35);
-        if (inside(mx, my, x, backY, w, itemH)) {
-            searchFocused = false;
-            rosterPageOpen = false;
-            if (screen instanceof Screen minecraftScreen) minecraftScreen.onClose();
-            return true;
+
+        if (rosterPageOpen) {
+            if (inside(mx, my, x, backY, w, itemH)) {
+                searchFocused = false;
+                rosterPageOpen = false;
+                writeIntField(screen, "selected", MODE_CATEGORY);
+                playClickSound();
+                return true;
+            }
+            for (int i = 0; i < NAV_LABELS.length; i++) {
+                int y = navTop + i * rowStep;
+                if (i == 6) y = Math.min(y, backY - itemH - scaled(screen, 4));
+                if (!inside(mx, my, x, y, w, itemH)) continue;
+                searchFocused = false;
+                searchText = "";
+                scrollOffset = 0;
+                if (i == 6) {
+                    return true;
+                }
+                rosterPageOpen = false;
+                writeIntField(screen, "selected", i);
+                playClickSound();
+                return true;
+            }
+            return false;
         }
 
-        for (int i = 0; i < NAV_LABELS.length; i++) {
-            int y = navTop + i * rowStep;
-            if (!inside(mx, my, x, y, w, itemH)) continue;
-
+        // On normal settings pages intercept only the extra player entry.
+        // All original navigation clicks are left to ManiacSettingsScreen.
+        int playersY = Math.min(navTop + rowStep * 6,
+                backY - itemH - scaled(screen, 4));
+        if (inside(mx, my, x, playersY, w, itemH)) {
             searchFocused = false;
             searchText = "";
             scrollOffset = 0;
-
-            if (i == 3) {
-                rosterPageOpen = true;
-                writeIntField(screen, "selected", MODE_CATEGORY);
-            } else {
-                rosterPageOpen = false;
-                int category = i < 3 ? i : i - 1;
-                writeIntField(screen, "selected", category);
-            }
+            rosterPageOpen = true;
+            writeIntField(screen, "selected", MODE_CATEGORY);
             playClickSound();
             return true;
         }

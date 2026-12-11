@@ -5,7 +5,6 @@ on:
     paths:
       - "scripts/maniac117/ManualRoleOverlay.java"
       - "scripts/PatchManiac117.py"
-      - ".github/workflows/publish-maniac-117.yml"
 
 permissions:
   contents: write

@@ -361,7 +361,7 @@ public final class ManiacJarPatcher123 {
                 AbstractInsnNode after = end.getNext();
 
                 InsnList replacement = new InsnList();
-                replacement.add(new InsnNode(Opcodes.ICONST_6));
+                replacement.add(new IntInsnNode(Opcodes.BIPUSH, 6));
                 replacement.add(new TypeInsnNode(Opcodes.ANEWARRAY, "java/lang/String"));
                 String[] names = {"ТЁМНАЯ", "СВЕТЛАЯ", "МОЯ ТЕМА", "ЧЁРНАЯ БЕЗДНА", "NEXUS", "NEW YEAR"};
                 for (int i = 0; i < names.length; i++) {

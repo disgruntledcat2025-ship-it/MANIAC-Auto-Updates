@@ -34,7 +34,7 @@ jobs:
           import re
           jobs=[
             ("MAIN",Path("inspect/main"),{
-              "com/maniacgamemod/client/ManiacSkinCatalogScreen.java":[(1650,1830),(2160,2410)],
+              "com/maniacgamemod/client/ManiacSkinCatalogScreen.java":[(1650,1830),(1829,1945),(1945,2080),(2160,2410)],
               "com/maniacgamemod/client/ManiacMenuScreen.java":[(350,393)]
             }),
             ("LIVES",Path("inspect/lives"),{

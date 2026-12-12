@@ -1,0 +1,177 @@
+name: Publish MANIAC 1.0.129 — correct Yeti sword third-person scale
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-129-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create isolated texture tooling environment
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asset-venv"
+          "$RUNNER_TEMP/asset-venv/bin/pip" install --quiet pillow
+
+      - name: Download and verify exact MANIAC 1.0.128 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.128/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar" \
+            -o dist/base.jar
+          echo "a4a5311ad452fd10d738f9e2c71fb251638aac871484caa84e3c916fa918f0ca  dist/base.jar" | sha256sum --check -
+
+      - name: Apply the missing Yeti sword model pass and bump metadata
+        shell: bash
+        run: |
+          cp dist/base.jar dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar
+          "$RUNNER_TEMP/asset-venv/bin/python" scripts/maniac128/patch_yeti_128.py dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar
+          "$RUNNER_TEMP/asset-venv/bin/python" scripts/maniac129/bump_version.py dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar
+          unzip -t dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar
+          sha256sum dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar > dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar.sha256
+
+      - name: Verify third-person transforms, model and all five UV textures
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/asset-venv/bin/python" - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          from io import BytesIO
+          from PIL import Image
+
+          jar=Path("dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar")
+          model_path="assets/maniacgamemod/models/item/yeti_sword.json"
+          textures=[
+              "assets/maniacgamemod/textures/item/yeti_blade.png",
+              "assets/maniacgamemod/textures/item/yeti_edge.png",
+              "assets/maniacgamemod/textures/item/yeti_guard.png",
+              "assets/maniacgamemod/textures/item/yeti_grip.png",
+              "assets/maniacgamemod/textures/item/yeti_crystal.png"
+          ]
+          with zipfile.ZipFile(jar) as z:
+              required={
+                  "com/maniacgamemod/client/ManiacSkinCatalogScreen.class",
+                  "com/maniacgamemod/client/SkinEmptySlotUploadHooks.class",
+                  "com/maniacgamemod/client/SkinCatalogVisualHooks.class",
+                  "com/maniacgamemod/client/VanillaTitleScreenLayout.class",
+                  "com/maniacgamemod/ManiacGameMod$SetReadyPacket.class",
+                  model_path,
+                  *textures
+              }
+              missing=required-set(z.namelist())
+              if missing:
+                  raise SystemExit("Missing required entries: "+", ".join(sorted(missing)))
+              bad=z.testzip()
+              if bad:
+                  raise SystemExit("Bad ZIP entry: "+bad)
+              model=json.loads(z.read(model_path).decode("utf-8"))
+              right=model["display"]["thirdperson_righthand"]
+              left=model["display"]["thirdperson_lefthand"]
+              assert right["rotation"]==[0,-90,55]
+              assert left["rotation"]==[0,90,-55]
+              assert right["translation"]==[0,4,0]
+              assert left["translation"]==[0,4,0]
+              assert right["scale"]==[0.62,0.62,0.62]
+              assert left["scale"]==[0.62,0.62,0.62]
+              assert model["display"]["firstperson_righthand"]["scale"]==[0.68,0.68,0.68]
+              assert len(model["elements"])==20
+              for name in textures:
+                  image=Image.open(BytesIO(z.read(name))).convert("RGBA")
+                  assert image.size==(16,16), (name,image.size)
+              meta=z.read("META-INF/mods.toml").decode("utf-8")
+              if 'version="1.0.129"' not in meta:
+                  raise SystemExit("Incorrect MANIAC metadata version.")
+              print("PASS: exact vanilla sword rotations and pivots; third-person scale 0.62; first-person unchanged; 20 model elements; five 16x16 UV textures; ZIP integrity.")
+          PY
+
+      - name: Create Russian QA report
+        shell: bash
+        run: |
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar.sha256)
+          cat > dist/QA-MANIAC-129-RU.txt <<EOF
+          MANIAC 1.0.129 — корректный размер меча Йети в третьем лице
+          Base: MANIAC 1.0.128
+          Minecraft: 1.20.1
+          Forge: 47.4.29
+          SHA-256: $HASH
+
+          Changes:
+          - The existing 1.0.128 sword asset patch was present in the repository but had not been invoked in its release workflow. In 1.0.129 it is now actually applied to the shipped JAR.
+          - Third-person Yeti sword scale is set to 0.62 for both hands, with the exact vanilla handheld sword rotation [0,-90,55]/[0,90,-55] and translation [0,4,0].
+          - First-person transform remains [0,-90,25]/[0,90,-25] at scale 0.68.
+          - Five icy UV textures retain their original 16x16 size and are recolored as one cold-blue family.
+          - Yeti sword combat stats and cooldowns are untouched.
+          - All 1.0.128 skin catalog, clicked empty-slot upload, centered plus icon and vanilla title layout fixes are retained.
+
+          Automated checks:
+          - Exact 1.0.128 base SHA-256: passed.
+          - Exact hand transforms and scale values: passed.
+          - Model element count and five 16x16 textures: passed.
+          - Required 1.0.128 classes and JAR ZIP integrity: passed.
+          - Live Minecraft visual check: NOT PERFORMED in CI.
+          EOF
+
+      - name: Publish MANIAC 1.0.129
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.129
+          name: MANIAC 1.0.129 — Yeti sword third-person proportion fix
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            MANIAC 1.0.129:
+            - Исправлено применение патча пропорций меча Йети: в 1.0.128 скрипт был в репозитории, но не запускался при сборке.
+            - В третьем лице меч теперь использует масштаб 0.62 для обеих рук при сохранении стандартных ванильных углов и точки удержания.
+            - Первое лицо не менялось.
+            - Пять ледяных UV-текстур остаются 16×16; палитра приведена к единому холодно-голубому тону.
+            - Изменения боевых параметров меча не вносились.
+            - Исправления каталога скинов, пустых слотов, плюсов и главного меню из 1.0.128 сохранены.
+            CI проверяет точные трансформации, модель, текстуры и целостность JAR. Визуальный тест Minecraft в CI не выполняется.
+          files: |
+            dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar
+            dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar.sha256
+            dist/QA-MANIAC-129-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path("dist/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          entry=next((x for x in data.setdefault("mods",[]) if x.get("name")=="MANIAC"),None)
+          if entry is None:
+              entry={"name":"MANIAC"}
+              data["mods"].append(entry)
+          entry.update({
+              "version":"1.0.129",
+              "jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.129/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar",
+              "sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName":"maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.129."
+          else
+            git commit -m "Publish MANIAC 1.0.129 Yeti sword pose proportion fix"
+            git push
+          fi

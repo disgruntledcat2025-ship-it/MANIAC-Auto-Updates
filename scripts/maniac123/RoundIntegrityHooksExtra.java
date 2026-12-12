@@ -24,6 +24,17 @@ public final class RoundIntegrityHooksExtra {
 
     private RoundIntegrityHooksExtra() {}
 
+    /**
+     * Adds a ready UUID without toggling it off when duplicate packets arrive.
+     * The boolean return type matches Set.add so the caller's original IFNE
+     * branch and StackMapTable remain unchanged.
+     */
+    public static boolean addReadyIdempotently(java.util.Set<Object> readyIds, Object playerId) {
+        if (readyIds == null || playerId == null) return false;
+        readyIds.add(playerId);
+        return true;
+    }
+
     public static int getAssignedManiacType(ServerPlayer player) {
         if (player == null) return 0;
         try {

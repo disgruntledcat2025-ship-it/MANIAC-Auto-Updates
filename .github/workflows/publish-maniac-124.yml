@@ -43,7 +43,7 @@ jobs:
           cp scripts/maniac123/NewYearPalette.java patch/src/main/java/com/maniacgamemod/client/
           cp scripts/maniac123/ManiacThemeHooks.java patch/src/main/java/com/maniacgamemod/client/
           cp scripts/maniac123/NewYearSnowOverlay.java patch/src/main/java/com/maniacgamemod/client/
-          cp scripts/maniac123/ManiacJarPatcher124.java patch/src/patcher/java/com/maniacgamemod/tools/
+          cp scripts/maniac124/ManiacJarPatcher124.java patch/src/patcher/java/com/maniacgamemod/tools/
 
           cat > patch/settings.gradle <<'EOF'
           pluginManagement {
@@ -142,16 +142,16 @@ jobs:
           "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher124 \
             -PbaseJar=../dist/base.jar \
             -PpatchJar=../dist/compiled-patch.jar \
-            -PoutputJar=../dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar
+            -PoutputJar=../dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar
           cd ..
-          unzip -t dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar
-          sha256sum dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar > dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar.sha256
+          unzip -t dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar
+          sha256sum dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar > dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar.sha256
 
           python3 - <<'PY'
           import zipfile
           from pathlib import Path
 
-          jar = Path("dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar")
+          jar = Path("dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar")
           required = {
               "com/maniacgamemod/RoundIntegrityHooks.class",
               "com/maniacgamemod/RoundIntegrityHooksExtra.class",
@@ -182,7 +182,7 @@ jobs:
       - name: Create Russian QA report
         shell: bash
         run: |
-          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar.sha256)
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar.sha256)
           cat > dist/QA-MANIAC-124-RU.txt <<EOF
           MANIAC 1.0.124 — исправления сосульки, готовности, способности и NEW YEAR
           Base: MANIAC 1.0.122
@@ -231,8 +231,8 @@ jobs:
             - NEW YEAR — тёмная ледяная палитра со спокойным снегом.
             CI проверяет компиляцию, патч байткода и целостность JAR. Полный онлайн-тест Minecraft в CI не выполняется.
           files: |
-            dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar
-            dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar.sha256
+            dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar
+            dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar.sha256
             dist/QA-MANIAC-124-RU.txt
 
       - name: Update MANIAC Updater manifest
@@ -245,7 +245,7 @@ jobs:
           import json
           from pathlib import Path
 
-          jar = Path("dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar")
+          jar = Path("dist/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar")
           path = Path("manifest.json")
           data = json.loads(path.read_text(encoding="utf-8"))
           mods = data.setdefault("mods", [])
@@ -255,7 +255,7 @@ jobs:
               mods.append(entry)
           entry.update({
               "version": "1.0.124",
-              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.124/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.124/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar",
               "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
               "fileName": "maniacgamemod.jar"
           })

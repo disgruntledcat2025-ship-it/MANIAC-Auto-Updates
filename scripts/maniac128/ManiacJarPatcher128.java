@@ -169,59 +169,69 @@ public final class ManiacJarPatcher128 {
         ClassNode node = readNode(original);
         int saveRoute = 0;
         int plus = 0;
-        boolean foundSaveMethod = false;
         boolean foundCardMethod = false;
 
         for (MethodNode method : node.methods) {
-            if (method.name.equals("saveAndApplySkin")) {
-                foundSaveMethod = true;
-                for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-                    if (!(insn instanceof MethodInsnNode call)
-                            || !call.name.equals("indexOf")
-                            || !call.desc.equals("(Ljava/lang/Object;)I")) {
-                        continue;
+            // Replace the one order.indexOf("-") invocation wherever it is
+            // located; keep the clicked empty slot if the import was opened
+            // from a particular card.
+            for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+                AbstractInsnNode next = insn.getNext();
+                if (insn instanceof MethodInsnNode call
+                        && call.name.equals("indexOf")
+                        && call.desc.equals("(Ljava/lang/Object;)I")
+                        && (call.owner.equals("java/util/List") || call.owner.equals("java/util/ArrayList"))) {
+                    AbstractInsnNode marker = previousOpcode(insn);
+                    if (marker instanceof LdcInsnNode constant && "-".equals(constant.cst)) {
+                        call.setOpcode(Opcodes.INVOKESTATIC);
+                        call.owner = "com/maniacgamemod/client/SkinEmptySlotUploadHooks";
+                        call.name = "chooseOrderIndex";
+                        call.desc = "(Ljava/util/List;Ljava/lang/Object;)I";
+                        call.itf = false;
+                        saveRoute++;
                     }
-
-                    call.setOpcode(Opcodes.INVOKESTATIC);
-                    call.owner = "com/maniacgamemod/client/SkinEmptySlotUploadHooks";
-                    call.name = "chooseOrderIndex";
-                    call.desc = "(Ljava/util/List;Ljava/lang/Object;)I";
-                    call.itf = false;
-                    saveRoute++;
                 }
+                insn = next;
             }
 
             if (method.name.equals("drawSkinCard")) {
                 foundCardMethod = true;
-                for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-                    if (!(insn instanceof MethodInsnNode call)
-                            || !call.owner.equals("net/minecraft/client/gui/GuiGraphics")
-                            || !call.name.equals("m_280509_")
-                            || !call.desc.equals("(IIIII)V")) {
-                        continue;
+                for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+                    AbstractInsnNode next = insn.getNext();
+                    if (insn instanceof MethodInsnNode call
+                            && call.getOpcode() == Opcodes.INVOKEVIRTUAL
+                            && call.owner.equals("net/minecraft/client/gui/GuiGraphics")
+                            && call.name.equals("m_280509_")
+                            && call.desc.equals("(IIIII)V")) {
+                        call.setOpcode(Opcodes.INVOKESTATIC);
+                        call.owner = "com/maniacgamemod/client/SkinCatalogVisualHooks";
+                        call.name = "drawCenteredPlus";
+                        call.desc = "(Lnet/minecraft/client/gui/GuiGraphics;IIIII)V";
+                        call.itf = false;
+                        plus++;
                     }
-
-                    call.setOpcode(Opcodes.INVOKESTATIC);
-                    call.owner = "com/maniacgamemod/client/SkinCatalogVisualHooks";
-                    call.name = "drawCenteredPlus";
-                    call.desc = "(Lnet/minecraft/client/gui/GuiGraphics;IIIII)V";
-                    call.itf = false;
-                    plus++;
+                    insn = next;
                 }
             }
         }
 
-        if (!foundSaveMethod || !foundCardMethod) {
-            throw new IllegalStateException("Skin catalog target methods were not found.");
+        if (!foundCardMethod) {
+            throw new IllegalStateException("Skin catalog drawSkinCard method was not found.");
         }
         if (saveRoute != 1) {
-            throw new IllegalStateException("Expected one order.indexOf("-") call in saveAndApplySkin, found " + saveRoute);
+            throw new IllegalStateException("Expected one order.indexOf(\"-\") call, found " + saveRoute);
         }
         if (plus != 2) {
             throw new IllegalStateException("Expected two plus rectangles in drawSkinCard, found " + plus);
         }
 
         return new TransformStats(writeNode(node), saveRoute, plus, 0);
+    }
+
+    private static AbstractInsnNode previousOpcode(AbstractInsnNode node) {
+        AbstractInsnNode current = node.getPrevious();
+        while (current != null && current.getOpcode() < 0) current = current.getPrevious();
+        return current;
     }
 
     private static TransformStats disableExternalPreviewOverride(byte[] original) {

@@ -48,7 +48,8 @@ public final class SkinEmptySlotUploadHooks {
             }
 
             Object rawEntries = readField(screen, "entries");
-            if (!(rawEntries instanceof List<?> entries) || slot >= entries.size() || entries.get(slot) != null) {
+            if (!(rawEntries instanceof List<?> entries)
+                    || (slot < entries.size() && entries.get(slot) != null)) {
                 clearPreferredSlot();
                 return;
             }

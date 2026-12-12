@@ -258,6 +258,9 @@ public final class ManiacJarPatcher123 {
 
                 AbstractInsnNode next = nextOpcode(insn);
                 if (next instanceof JumpInsnNode jump && jump.getOpcode() == Opcodes.IFNE) {
+                    // IFNE consumed Set.add's boolean. GOTO does not, so pop it
+                    // explicitly to keep the operand stack balanced.
+                    method.instructions.insertBefore(jump, new InsnNode(Opcodes.POP));
                     jump.setOpcode(Opcodes.GOTO);
                     fixes++;
                 }

@@ -1,1 +1,1 @@
-Build and publish MANIAC 1.0.134 preview and local skin catalogue fixes.
+Retry MANIAC 1.0.134 with frame-writer correction: preview fallback and skin catalogue loading without a ClientLevel.

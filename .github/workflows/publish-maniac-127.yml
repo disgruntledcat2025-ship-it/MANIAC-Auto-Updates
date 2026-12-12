@@ -1,0 +1,161 @@
+name: Publish MANIAC 1.0.127 — Yeti sword model and icy textures
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-127-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Create isolated Python environment
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/asset-venv"
+          "$RUNNER_TEMP/asset-venv/bin/pip" install --quiet pillow
+
+      - name: Download and verify exact MANIAC 1.0.126 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.126/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar" \
+            -o dist/maniacgamemod-1.0.126.jar
+          echo "b46547bf6b9d5a2f18f3f39322cf7b3b1cbe04686ab81efcdafbf4ef3ed58cae  dist/maniacgamemod-1.0.126.jar" | sha256sum --check -
+
+      - name: Slim Yeti blade, normalize sword hand pose and brighten UV textures
+        shell: bash
+        run: |
+          cp dist/maniacgamemod-1.0.126.jar dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar
+          "$RUNNER_TEMP/asset-venv/bin/python" scripts/maniac126/patch_yeti_assets.py dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar
+          unzip -t dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar
+          sha256sum dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar > dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar.sha256
+
+      - name: Verify all patched model and texture resources
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/asset-venv/bin/python" - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          from PIL import Image
+          from io import BytesIO
+
+          jar=Path("dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar")
+          model_path="assets/maniacgamemod/models/item/yeti_sword.json"
+          textures=[
+              "assets/maniacgamemod/textures/item/yeti_blade.png",
+              "assets/maniacgamemod/textures/item/yeti_edge.png",
+              "assets/maniacgamemod/textures/item/yeti_guard.png",
+              "assets/maniacgamemod/textures/item/yeti_grip.png",
+              "assets/maniacgamemod/textures/item/yeti_crystal.png",
+          ]
+          with zipfile.ZipFile(jar) as z:
+              bad=z.testzip()
+              if bad:
+                  raise SystemExit("Bad ZIP entry: "+bad)
+              model=json.loads(z.read(model_path))
+              display=model["display"]
+              assert display["thirdperson_righthand"]["translation"] == [0,4,0]
+              assert display["thirdperson_lefthand"]["translation"] == [0,4,0]
+              assert display["firstperson_righthand"]["scale"] == [0.68,0.68,0.68]
+              assert display["firstperson_lefthand"]["scale"] == [0.68,0.68,0.68]
+              assert len(model["elements"]) == 20
+              for name in textures:
+                  image=Image.open(BytesIO(z.read(name)))
+                  assert image.size == (16,16), (name,image.size)
+                  assert image.mode in ("RGBA","RGB")
+              meta=z.read("META-INF/mods.toml").decode("utf-8")
+              if 'version="1.0.126"' not in meta:
+                  raise SystemExit("Base mod metadata is not 1.0.126.")
+          print("PASS: model geometry, vanilla hand transforms, five 16x16 UV maps, JAR integrity.")
+          PY
+
+      - name: Create Russian QA report
+        shell: bash
+        run: |
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar.sha256)
+          cat > dist/QA-MANIAC-127-RU.txt <<EOF
+          MANIAC 1.0.127 — модель и ледяные текстуры меча Йети
+          Base: MANIAC 1.0.126
+          Minecraft: 1.20.1
+          SHA-256: $HASH
+
+          Changes:
+          - Blade-only geometry (first eight elements) narrowed slightly in width and depth. Guard, grip and pommel dimensions remain unchanged.
+          - First- and third-person right/left hand transforms now use standard Minecraft 1.20.1 handheld-sword transforms.
+          - Dark navy pixels in blade, edge, guard, grip and crystal UV textures were lifted to a brighter glacial-blue palette inspired by the icicle.
+          - All five texture maps retain their original 16x16 dimensions, alpha and UV layout.
+          - No attack damage, cooldown, hit effects or Lives logic was modified.
+          - All MANIAC 1.0.126 fixes (empty-stamina behavior, snow slider, icy NEW YEAR, menu labels) are retained.
+          - Maniac Lives 1.2.72 remains a separate mod release for five-slot cycling.
+
+          Automated validation:
+          - Exact 1.0.126 base SHA-256: passed.
+          - Model geometry and standard hand transform assertions: passed.
+          - Five 16x16 texture files and PNG read validation: passed.
+          - JAR ZIP integrity: passed.
+          - Live Minecraft visual/in-game test: NOT PERFORMED in CI.
+          EOF
+
+      - name: Publish MANIAC 1.0.127
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.127
+          name: MANIAC 1.0.127 — Yeti sword icy model polish
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            MANIAC 1.0.127:
+            - Клинок меча Йети слегка сужен; гарда, рукоять и навершие сохранены.
+            - Положение в первой и третьей руке приведено к стандартной посадке обычного меча Minecraft.
+            - Тёмные участки пяти UV-текстур заменены более светлой ледяной синей палитрой в стиле сосульки.
+            - Сохранены исходные размеры текстур 16×16, прозрачность и UV-развёртка.
+            - Все исправления MANIAC 1.0.126 сохранены. Игровой урон и кулдауны не менялись.
+            CI проверяет модель, transforms, текстуры и целостность JAR; игровой визуальный тест не выполняется в CI.
+          files: |
+            dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar
+            dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar.sha256
+            dist/QA-MANIAC-127-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path("dist/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          mods=data.setdefault("mods",[])
+          entry=next((x for x in mods if x.get("name")=="MANIAC"),None)
+          if entry is None:
+              entry={"name":"MANIAC"}
+              mods.append(entry)
+          entry.update({
+              "version":"1.0.127",
+              "jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar",
+              "sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName":"maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.127."
+          else
+            git commit -m "Publish MANIAC 1.0.127 Yeti sword icy model"
+            git push
+          fi

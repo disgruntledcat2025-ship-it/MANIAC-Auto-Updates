@@ -142,7 +142,7 @@ jobs:
           unzip -t dist/maniaclives-1.2.73-ICY-QUESTS-FLASHLIGHT.jar
           sha256sum dist/maniaclives-1.2.73-ICY-QUESTS-FLASHLIGHT.jar > dist/maniaclives-1.2.73-ICY-QUESTS-FLASHLIGHT.jar.sha256
 
-          python3 - <<'PY'
+          "$RUNNER_TEMP/asset-venv/bin/python" - <<'PY'
           import json, zipfile
           from pathlib import Path
           from PIL import Image

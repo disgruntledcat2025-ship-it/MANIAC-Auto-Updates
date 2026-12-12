@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Refine the Yeti sword's third-person scale and unify its icy UV palette."""
+"""Increase the Yeti sword third-person scale and harmonize its icy UV colors."""
 from __future__ import annotations
 
 import colorsys
@@ -145,7 +145,7 @@ def main() -> None:
                 assert image.size == (16, 16), (name, image.size)
 
         os.replace(temp_path, jar)
-        print("PASS: Yeti third-person sword restored to 0.85 held-item scale; five UV maps unified into a brighter ice-blue palette.")
+        print("PASS: Yeti third-person sword restored to 0.85 held-item scale; five separate UV maps recolored into a consistent ice-blue palette.")
     finally:
         if temp_path.exists():
             temp_path.unlink()

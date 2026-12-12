@@ -139,6 +139,9 @@ jobs:
             -PpatchJar=../dist/compiled-patch.jar \
             -PoutputJar=../dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar
           cd ..
+          python3 -m venv "$RUNNER_TEMP/asset-venv"
+          "$RUNNER_TEMP/asset-venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/asset-venv/bin/python" scripts/maniac126/patch_yeti_assets.py dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar
           unzip -t dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar
           sha256sum dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar > dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar.sha256
 
@@ -190,6 +193,9 @@ jobs:
           - The snowfall amount is stored in config/maniacgamemod-newyear-snow.txt; default is 160%, above the previous fixed 120 particles.
           - NEW YEAR palette is more glacial-blue while retaining dark navy panels and light icy text.
           - NEW YEAR retains decorative icicles beside the left navigation sections.
+          - Yeti sword blade width/depth is reduced slightly without changing guard/handle geometry.
+          - Yeti sword first/third-person hand transforms now match the standard Minecraft sword grip.
+          - Dark navy UV texture areas on the blade, edge, guard, grip and crystal are brightened into the icicle-blue palette; UV dimensions and transparency are preserved.
           - Ready-packet StackMap verification and all earlier 1.0.125 fixes remain intact.
 
           Automated validation:
@@ -197,6 +203,7 @@ jobs:
           - Exact 1.0.125 base SHA-256: required to pass.
           - Stamina, menu-label and settings-row ASM patch counts: required to pass.
           - BasicVerifier on the ready-packet lambda: required to pass.
+          - Yeti sword model/texture resource checks and transform verification: required to pass.
           - JAR ZIP integrity, required classes and metadata: required to pass.
           - Live Minecraft test and visual review: NOT PERFORMED in CI.
           EOF
@@ -216,6 +223,9 @@ jobs:
             - Во вкладке «Интерфейс» добавлен ползунок количества снега NEW YEAR (0–240%, стандартно 160%).
             - NEW YEAR стал более ледяным синим при сохранении тёмных панелей; снег и декоративные сосульки сохранены.
             - Предыдущие исправления готовности и проверка StackMapTable сохранены.
+            - Клинок меча Йети слегка сужен; гарда и рукоять не менялись.
+            - Положение меча в первой и третьей руке приведено к стандартной посадке обычного меча.
+            - Тёмные участки его текстур переведены в более светлую ледяную синюю палитру.
             CI проверяет компиляцию, байткод, ZIP целостность и метаданные. Полный игровой тест Minecraft не выполняется в CI.
           files: |
             dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar

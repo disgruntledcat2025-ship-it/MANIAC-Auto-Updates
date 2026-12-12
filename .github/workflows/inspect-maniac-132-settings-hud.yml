@@ -1,10 +1,10 @@
-name: Inspect MANIAC 1.0.132 settings and HUD layout
+name: Inspect current MANIAC and Lives UI/hotbar source
 
 on:
   push:
     branches: [ main ]
     paths:
-      - "TEMP-INSPECT-132-SETTINGS-HUD"
+      - "TEMP-INSPECT-CURRENT-UI-HOTBAR"
   workflow_dispatch:
 
 permissions:
@@ -18,41 +18,55 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Download and verify MANIAC 1.0.132
+      - name: Download exact published JARs
         run: |
           mkdir -p inspect
           curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.132/maniacgamemod-1.0.132-GLOBAL-ICE-SKIN-PREVIEW.jar" -o inspect/maniac.jar
           echo "17c4209417aa15142249e0cbeb63a741e39e34d29434872b62cb1555d13e75e1  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.75/maniaclives-1.2.75-CYCLIC-HOTBAR.jar" -o inspect/lives.jar
+          echo "0c3d22752118d0e386ce93c84253d9ec260d6556a5c3449b4c036212e2534590  inspect/lives.jar" | sha256sum --check -
           curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
-          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
-      - name: Extract settings, skin and HUD classes
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/maniac-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+      - name: Extract full target source and class inventory
         run: |
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          root=Path("inspect/src")
-          name_rx=re.compile(r"(Maniac.*(Settings|Menu|Hud|Overlay|Skin|Player|Interface)|.*(Hud|Overlay).*Maniac).*\\.java$",re.I)
-          terms=re.compile(r"(render|draw|blit|fill|font|width|height|player|skin|preview|hud|overlay|label|text|screen|mouseScrolled|scroll)",re.I)
-          out=Path("inspect/maniac-132-ui-report.txt")
+          import re, zipfile
+          out=Path("inspect/source-report.txt")
+          groups=[("MANIAC","inspect/maniac-src",r"(Settings|Menu|Skin|Hud|Overlay|Player|Interface|Catalog|Preview)"),
+                  ("LIVES","inspect/lives-src",r"(Hotbar|Inventory|Hud|Overlay|Screen|Player|Slot|Input|Client)")]
           with out.open("w",encoding="utf-8") as dst:
-              for p in sorted(root.rglob("*.java")):
-                  if not name_rx.search(p.name): continue
-                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
-                  dst.write(f"\\n{'='*88}\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n{'='*88}\\n")
-                  if re.search(r"(Settings|SkinCatalog|SkinIntegration|Hud|Overlay)",p.name,re.I):
-                      chosen=range(len(lines))
-                  else:
-                      selected=set()
-                      for i,line in enumerate(lines):
-                          if terms.search(line):
-                              selected.update(range(max(0,i-8),min(len(lines),i+15)))
-                      chosen=sorted(selected)
-                  for i in chosen:
-                      dst.write(f"{i+1:5}: {lines[i]}\\n")
-          print(out.read_text(encoding="utf-8")[:100000])
+              for label,root,pat in groups:
+                  base=Path(root)
+                  dst.write(f"\\n{'='*100}\\n{label} DECOMPILED TARGETS\\n{'='*100}\\n")
+                  files=sorted(base.rglob("*.java"))
+                  rx=re.compile(pat,re.I)
+                  matches=[p for p in files if rx.search(p.stem)]
+                  dst.write("ALL JAVA FILES: "+str(len(files))+"\\n")
+                  dst.write("MATCHED: "+", ".join(str(p.relative_to(base)) for p in matches)+"\\n")
+                  for p in matches:
+                      lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                      dst.write(f"\\n{'-'*90}\\nFILE {p.relative_to(base)} ({len(lines)} lines)\\n{'-'*90}\\n")
+                      # Full bodies for screens/rendering classes; focused context elsewhere.
+                      if re.search(r"(Settings|Menu|Skin|Hud|Overlay|Hotbar|Slot|Inventory)",p.stem,re.I):
+                          selected=range(len(lines))
+                      else:
+                          hits=[i for i,s in enumerate(lines) if re.search(r"(mouseScrolled|wheel|scroll|render|draw|slot|selected|index|cycle)",s,re.I)]
+                          keep=set()
+                          for i in hits: keep.update(range(max(0,i-10),min(len(lines),i+18)))
+                          selected=sorted(keep)
+                      for i in selected: dst.write(f"{i+1:5}: {lines[i]}\\n")
+              for label,path in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+                  dst.write(f"\\n{label} CLASS INVENTORY\\n")
+                  with zipfile.ZipFile(path) as z:
+                      for n in z.namelist():
+                          if n.endswith(".class") and re.search(r"(Settings|Menu|Skin|Hud|Overlay|Player|Inventory|Hotbar|Slot|Client|Screen)",n,re.I):
+                              dst.write(n+"\\n")
+          print(out.read_text(encoding="utf-8")[:120000])
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-132-SETTINGS-HUD-INSPECTION
-          path: inspect/maniac-132-ui-report.txt
+          name: MANIAC-LIVES-CURRENT-UI-HOTBAR-SOURCE
+          path: inspect/source-report.txt
           if-no-files-found: error

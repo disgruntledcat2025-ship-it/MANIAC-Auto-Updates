@@ -1,0 +1,172 @@
+name: Publish MANIAC 1.0.130 — native vanilla title-screen alignment
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-130-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors "https://services.gradle.org/distributions/gradle-8.8-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/maniacgamemod/client
+          cp scripts/maniac128/VanillaTitleScreenLayout.java patch/src/main/java/com/maniacgamemod/client/
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-1.0.130-patch'
+          EOF
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+          group = 'com.maniacgamemod'
+          version = '1.0.130'
+          base { archivesName = 'maniac-1.0.130-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+          }
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniac-1.0.130-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+          EOF
+          cat > patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+      - name: Download and verify exact MANIAC 1.0.129 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.129/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar" -o dist/base.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.129/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar.sha256" -o dist/base.jar.sha256
+          (cd dist && sha256sum --check base.jar.sha256)
+          unzip -t dist/base.jar
+
+      - name: Compile and reobfuscate corrected title layout
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar
+          test -s build/reobfJar/output.jar
+          cp build/reobfJar/output.jar ../dist/compiled-patch.jar
+
+      - name: Package and verify MANIAC 1.0.130
+        shell: bash
+        run: |
+          python3 scripts/maniac130/package_maniac130.py dist/base.jar dist/compiled-patch.jar dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar
+          sha256sum dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar > dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar.sha256
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar.sha256)
+          cat > dist/QA-MANIAC-130-RU.txt <<EOF
+          MANIAC 1.0.130 — корректное выравнивание кнопок главного меню Minecraft
+          Base: MANIAC 1.0.129
+          Minecraft: 1.20.1
+          Forge: 47.4.29
+          SHA-256: $HASH
+
+          Исправлено:
+          - Убраны искусственные ширины 54/198/252 пикселя, растягивавшие ряд более чем на 500 пикселей.
+          - Для «Язык», «Настройки» и «Специальные возможности» сохраняются исходные размеры ванильных виджетов Minecraft.
+          - Ряд центрируется по суммарной ширине реальных кнопок с небольшим одинаковым интервалом.
+          - Остальные файлы MANIAC 1.0.129 остаются без изменений.
+
+          Автопроверки:
+          - Gradle/ForgeGradle Java 17 compile + reobfuscation.
+          - Проверка SHA-256 базового JAR.
+          - Проверка версии 1.0.130 и целостности ZIP/JAR.
+          - Проверка наличия заменённого класса выравнивания.
+          - Визуальный тест в запущенном Minecraft не выполнялся.
+          EOF
+
+      - name: Publish MANIAC 1.0.130
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.130
+          name: MANIAC 1.0.130 — vanilla title-screen alignment
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            MANIAC 1.0.130:
+            - Исправлена ширина нижнего ряда главного меню Minecraft: вместо растянутых фиксированных размеров используются оригинальные размеры ванильных кнопок.
+            - Кнопки «Язык», «Настройки» и «Специальные возможности» выравниваются в аккуратный центрированный ряд.
+            - Остальные изменения 1.0.129 сохранены.
+            CI проверяет компиляцию, reobfuscation, базовый SHA-256 и целостность JAR. Проверка внешнего вида в игре не выполнялась.
+          files: |
+            dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar
+            dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar.sha256
+            dist/QA-MANIAC-130-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path("dist/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          entry=next((x for x in data.setdefault("mods",[]) if x.get("name")=="MANIAC"),None)
+          if entry is None:
+              entry={"name":"MANIAC"}
+              data["mods"].append(entry)
+          entry.update({
+              "version":"1.0.130",
+              "jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.130/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar",
+              "sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName":"maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.130."
+          else
+            git commit -m "Publish MANIAC 1.0.130 vanilla title layout correction"
+            git push
+          fi

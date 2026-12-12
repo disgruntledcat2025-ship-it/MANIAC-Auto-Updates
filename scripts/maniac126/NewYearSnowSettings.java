@@ -67,11 +67,12 @@ public final class NewYearSnowSettings {
     @SubscribeEvent
     public static void renderSettingsSlider(ScreenEvent.Render.Post event) {
         Screen screen = event.getScreen();
-        if (screen == null || !SETTINGS_SCREEN.equals(screen.getClass().getName()) || !isInterfaceCategory(screen)) {
+        if (screen == null || !SETTINGS_SCREEN.equals(screen.getClass().getName())) {
             return;
         }
 
         try {
+            if (!isInterfaceCategory(screen)) return;
             int right = invokeInt(screen, "right");
             int top = invokeInt(screen, "top");
             int rowStep = invokeInt(screen, "rowStep");
@@ -81,8 +82,6 @@ public final class NewYearSnowSettings {
             int scale326 = invokeScaled(screen, 326);
             int scale205 = invokeScaled(screen, 205);
             int scale280 = invokeScaled(screen, 280);
-            int scale22x = invokeScaled(screen, 22);
-            float uiScale = invokeFloat(screen, "uiScale");
 
             GuiGraphics g = event.getGuiGraphics();
             int x = right + scale12;
@@ -113,11 +112,12 @@ public final class NewYearSnowSettings {
     public static void handleSettingsSlider(ScreenEvent.MouseButtonPressed.Pre event) {
         if (event.getButton() != 0) return;
         Screen screen = event.getScreen();
-        if (screen == null || !SETTINGS_SCREEN.equals(screen.getClass().getName()) || !isInterfaceCategory(screen)) {
+        if (screen == null || !SETTINGS_SCREEN.equals(screen.getClass().getName())) {
             return;
         }
 
         try {
+            if (!isInterfaceCategory(screen)) return;
             int right = invokeInt(screen, "right");
             int top = invokeInt(screen, "top");
             int rowStep = invokeInt(screen, "rowStep");
@@ -155,9 +155,4 @@ public final class NewYearSnowSettings {
         return ((Number)method.invoke(target, value)).intValue();
     }
 
-    private static float invokeFloat(Object target, String name) throws ReflectiveOperationException {
-        Method method = target.getClass().getDeclaredMethod(name);
-        method.setAccessible(true);
-        return ((Number)method.invoke(target)).floatValue();
-    }
 }

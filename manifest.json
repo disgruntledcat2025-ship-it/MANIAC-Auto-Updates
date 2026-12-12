@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.71",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.71/maniaclives-1.2.71.jar",
-      "sha256": "ea4af559e01a9e33a4c8c386dc6baff4a44dff019b09a5291f0dc0ec1303dff7",
+      "version": "1.2.72",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar",
+      "sha256": "c6509d2bbdd5cdecf69246fd459fe7d103e6f8e32d96c01f8cda09affd50d9e0",
       "fileName": "maniaclives.jar"
     }
   ]

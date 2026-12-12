@@ -1,0 +1,163 @@
+name: Publish Maniac Lives 1.2.74 — full-delta cyclic Survivor hotbar
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1274-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors "https://services.gradle.org/distributions/gradle-8.8-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/nikita/maniaclives/client
+          cp scripts/lives1272/SurvivorHotbarWraparound.java patch/src/main/java/com/nikita/maniaclives/client/
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniaclives-1.2.74-patch'
+          EOF
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.74'
+          base { archivesName = 'maniaclives-1.2.74-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+          }
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniaclives-1.2.74-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+          EOF
+          cat > patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+      - name: Download and verify exact Maniac Lives 1.2.73 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.73/maniaclives-1.2.73-ICY-QUESTS-FLASHLIGHT.jar" -o dist/base.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.73/maniaclives-1.2.73-ICY-QUESTS-FLASHLIGHT.jar.sha256" -o dist/base.jar.sha256
+          sed 's/  .*/  base.jar/' dist/base.jar.sha256 | (cd dist && sha256sum --check -)
+          unzip -t dist/base.jar
+      - name: Compile and reobfuscate cyclic hotbar handler
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar
+          test -s build/reobfJar/output.jar
+          cp build/reobfJar/output.jar ../dist/compiled-patch.jar
+      - name: Package and validate Maniac Lives 1.2.74
+        shell: bash
+        run: |
+          python3 scripts/lives1274/package_lives1274.py dist/base.jar dist/compiled-patch.jar dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar
+          sha256sum dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar > dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar.sha256
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar.sha256)
+          cat > dist/QA-LIVES-1274-RU.txt <<EOF
+          Maniac Lives 1.2.74 — циклическая навигация инвентаря выжившего
+          Base: Maniac Lives 1.2.73
+          Minecraft: 1.20.1
+          Forge: 47.4.29
+          SHA-256: $HASH
+
+          Исправлено:
+          - При прокрутке колёсика учитывается полное число делений, переданное одним событием, а не только знак delta.
+          - Переключение по-прежнему циклическое: после последнего доступного слота следующий шаг ведёт к первому; в обратную сторону — с первого на последний.
+          - Ограничение применяется только к выжившим при активном пятислотовом инвентаре.
+          - Остальные файлы Maniac Lives 1.2.73 остаются без изменений.
+
+          Автопроверки:
+          - Gradle/ForgeGradle Java 17 compile + reobfuscation.
+          - SHA-256 базового JAR.
+          - Проверка версии 1.2.74, наличия обработчика и целостности JAR.
+          - Визуальный тест в запущенном Minecraft не выполнялся.
+          EOF
+      - name: Publish Maniac Lives 1.2.74
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.74
+          name: Maniac Lives 1.2.74 — cyclic Survivor hotbar
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            Maniac Lives 1.2.74:
+            - Колёсико учитывает полное число делений в одном событии.
+            - Пятислотовая панель выжившего циклически переходит с последнего слота на первый и обратно.
+            - Остальные изменения 1.2.73 сохранены.
+            CI проверяет сборку, reobfuscation, checksum и целостность JAR; визуальный тест в игре не выполняется.
+          files: |
+            dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar
+            dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar.sha256
+            dist/QA-LIVES-1274-RU.txt
+      - name: Update Maniac Lives Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path("dist/maniaclives-1.2.74-CYCLIC-HOTBAR.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          entry=next((x for x in data.setdefault("mods",[]) if x.get("name")=="Maniac Lives"),None)
+          if entry is None:
+              entry={"name":"Maniac Lives"}
+              data["mods"].append(entry)
+          entry.update({
+              "version":"1.2.74",
+              "jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.74/maniaclives-1.2.74-CYCLIC-HOTBAR.jar",
+              "sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName":"maniaclives.jar"
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains Maniac Lives 1.2.74."
+          else
+            git commit -m "Publish Maniac Lives 1.2.74 cyclic Survivor hotbar"
+            git push
+          fi

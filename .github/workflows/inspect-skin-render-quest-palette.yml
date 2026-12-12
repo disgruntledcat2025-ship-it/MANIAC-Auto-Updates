@@ -1,0 +1,98 @@
+name: Inspect exact skin renderer, quest palette and main menu source
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SKIN-RENDER-QUEST-PALETTE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and decompile verified current releases
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" -o inspect/maniac.jar
+          echo "2be5d59d20c7f45d977a1df139eb4977445d62a201c1fb7dc25388afa546f6db  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" -o inspect/lives.jar
+          echo "c6509d2bbdd5cdecf69246fd459fe7d103e6f8e32d96c01f8cda09affd50d9e0  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+
+      - name: Print exact source ranges
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          jobs = [
+            ("MAIN", Path("inspect/main-src"), {
+              "com/maniacgamemod/client/ManiacSkinCatalogScreen.java": [(130,250),(250,500),(480,535),(1325,1370),(1425,1570),(1645,1835),(1830,1905),(1940,2045),(2045,2140)],
+              "com/maniacgamemod/client/ManiacMenuScreen.java": [(1,430)],
+              "com/maniacgamemod/client/ManiacGuiUtils.java": [(1,180),(420,570)],
+              "com/maniacgamemod/client/NewYearPalette.java": [(1,220)],
+              "com/maniacgamemod/client/ManiacSkinIntegration.java": [(1,220)],
+              "com/maniacgamemod/item/YetiSwordSupplier.java": [(1,80)],
+              "com/maniacgamemod/item/ModItems.java": [(1,150)]
+            }),
+            ("LIVES", Path("inspect/lives-src"), {
+              "com/nikita/maniaclives/SkillTreeScreen.java": [(1,1800)],
+              "com/nikita/maniaclives/ManiacLivesClientHud.java": [(1,850)],
+              "com/nikita/maniaclives/ProgressionQuest.java": [(1,300)]
+            })
+          ]
+          out=Path("inspect/exact-source-ranges.txt")
+          with out.open("w",encoding="utf-8") as dst:
+            for label,root,files in jobs:
+              dst.write(f"\\n#### {label} ####\\n")
+              for rel,ranges in files.items():
+                p=root/rel
+                if not p.exists():
+                  continue
+                lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                dst.write(f"\\n===== {rel} ({len(lines)} lines) =====\\n")
+                for a,b in ranges:
+                  dst.write(f"\\n--- LINES {a}-{min(b,len(lines))} ---\\n")
+                  for i in range(a-1,min(b,len(lines))):
+                    dst.write(f"{i+1:5}: {lines[i]}\\n")
+          data=out.read_text(encoding="utf-8")
+          print(data[:85000])
+          PY
+
+      - name: Inspect item models and held-item hooks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile,json,re
+          for label,path in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+              print("\\n###",label)
+              with zipfile.ZipFile(path) as z:
+                  for name in z.namelist():
+                      if name.endswith(".json") and name.startswith("assets/") and re.search(r"(models/item|yeti|sword|electroshocker|flashlight)",name,re.I):
+                          try:
+                              m=json.loads(z.read(name))
+                              print("MODEL",name)
+                              print(json.dumps({k:m.get(k) for k in ("parent","textures","elements","display") if k in m},ensure_ascii=False)[:5000])
+                          except Exception:
+                              pass
+                      if name.endswith(".class") and re.search(r"(Renderer|RenderLayer|ItemInHand|YetiSword|ManiacRenderer)",name,re.I):
+                          print("RENDERER",name)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-EXACT-SKIN-QUEST-THEME-SOURCE
+          path: inspect/exact-source-ranges.txt
+          if-no-files-found: error

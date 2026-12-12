@@ -136,7 +136,7 @@ public final class ManiacJarPatcher134 {
         return node;
     }
     private static byte[] write(ClassNode node) {
-        ClassWriter writer=new ClassWriter(ClassWriter.COMPUTE_FRAMES|ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer=new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
     }

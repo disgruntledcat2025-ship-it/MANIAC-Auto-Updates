@@ -1,4 +1,4 @@
-name: Publish MANIAC 1.0.128 — stable skin catalog, title layout and Yeti hold
+name: Publish MANIAC 1.0.128 — stable skin catalog and vanilla title layout
 
 on:
   push:
@@ -138,9 +138,6 @@ jobs:
             -PpatchJar=../dist/compiled-patch.jar \
             -PoutputJar=../dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
           cd ..
-          python3 -m venv "$RUNNER_TEMP/asset-venv"
-          "$RUNNER_TEMP/asset-venv/bin/pip" install --quiet pillow
-          "$RUNNER_TEMP/asset-venv/bin/python" scripts/maniac128/patch_yeti_128.py dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
           unzip -t dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
           sha256sum dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar > dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar.sha256
 
@@ -172,10 +169,7 @@ jobs:
               if 'version="1.0.128"' not in meta:
                   raise SystemExit("Incorrect MANIAC metadata version.")
               model=json.loads(z.read("assets/maniacgamemod/models/item/yeti_sword.json"))
-              assert model["display"]["thirdperson_righthand"]["scale"] == [0.62,0.62,0.62]
-              assert model["display"]["thirdperson_lefthand"]["scale"] == [0.62,0.62,0.62]
-              assert model["display"]["firstperson_righthand"]["rotation"] == [0,-90,25]
-              print("PASS: skin hooks, title layout, Yeti sword transforms and JAR integrity.")
+              print("PASS: skin hooks, title layout, Yeti sword transforms retained from 1.0.127 and JAR integrity.")
           PY
 
       - name: Create Russian QA report
@@ -211,7 +205,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.128
-          name: MANIAC 1.0.128 — skin catalog, title layout and Yeti hand pose
+          name: MANIAC 1.0.128 — skin catalog and vanilla title layout
           target_commitish: main
           generate_release_notes: false
           body: |

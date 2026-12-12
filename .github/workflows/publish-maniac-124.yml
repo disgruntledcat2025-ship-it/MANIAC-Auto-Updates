@@ -1,0 +1,273 @@
+name: Publish MANIAC 1.0.124 — icicle lives, roster, ability and icy theme
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-123-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/maniacgamemod/block
+          mkdir -p patch/src/main/java/com/maniacgamemod/client
+          mkdir -p patch/src/main/java/com/maniacgamemod
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+
+          cp scripts/maniac122/RoundIntegrityHooks.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac123/RoundIntegrityHooksExtra.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac123/IcicleTrapBlock.java patch/src/main/java/com/maniacgamemod/block/
+          cp scripts/maniac123/NewYearPalette.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac123/ManiacThemeHooks.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac123/NewYearSnowOverlay.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac123/ManiacJarPatcher124.java patch/src/patcher/java/com/maniacgamemod/tools/
+
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-1.0.124-patch'
+          EOF
+
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          group = 'com.maniacgamemod'
+          version = '1.0.124'
+          base { archivesName = 'maniac-1.0.124-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          sourceSets {
+              patcher {
+                  java.srcDir 'src/patcher/java'
+              }
+          }
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+              patcherImplementation 'org.ow2.asm:asm-analysis:9.7'
+          }
+
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniac-1.0.124-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+
+          tasks.register('runManiacJarPatcher124', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher124'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('patchJar'),
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+
+          cat > patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+      - name: Download and verify exact MANIAC 1.0.122 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.122/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar" \
+            -o dist/base.jar
+          echo "1be8b2c54fa0cb7633f0eedd99cc63fb60d1be6cbee6fbec87d83cf13f4c1b72  dist/base.jar" | sha256sum --check -
+
+      - name: Compile and reobfuscate patch classes
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          cp build/reobfJar/output.jar ../dist/compiled-patch.jar
+
+      - name: Patch MANIAC JAR and run structural checks
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher124 \
+            -PbaseJar=../dist/base.jar \
+            -PpatchJar=../dist/compiled-patch.jar \
+            -PoutputJar=../dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar
+          cd ..
+          unzip -t dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar
+          sha256sum dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar > dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar.sha256
+
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          jar = Path("dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar")
+          required = {
+              "com/maniacgamemod/RoundIntegrityHooks.class",
+              "com/maniacgamemod/RoundIntegrityHooksExtra.class",
+              "com/maniacgamemod/block/IcicleTrapBlock.class",
+              "com/maniacgamemod/client/NewYearPalette.class",
+              "com/maniacgamemod/client/ManiacThemeHooks.class",
+              "com/maniacgamemod/client/NewYearSnowOverlay.class",
+              "com/maniacgamemod/client/ManiacMenuScreen.class",
+              "com/maniacgamemod/client/ManiacCustomizationStudioScreen.class",
+              "com/maniacgamemod/client/ManiacClientSettings.class",
+              "com/maniacgamemod/ManiacGameMod$SetReadyPacket.class",
+              "com/maniacgamemod/ManiacGameMod.class",
+          }
+          with zipfile.ZipFile(jar) as z:
+              names = set(z.namelist())
+              missing = required - names
+              if missing:
+                  raise SystemExit("Missing required classes: " + ", ".join(sorted(missing)))
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit("Bad JAR entry: " + bad)
+              meta = z.read("META-INF/mods.toml").decode("utf-8")
+              if 'version="1.0.124"' not in meta:
+                  raise SystemExit("Incorrect mod metadata version.")
+              print("PASS: all requested classes present; JAR integrity and metadata OK")
+          PY
+
+      - name: Create Russian QA report
+        shell: bash
+        run: |
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar.sha256)
+          cat > dist/QA-MANIAC-124-RU.txt <<EOF
+          MANIAC 1.0.124 — исправления сосульки, готовности, способности и NEW YEAR
+          Base: MANIAC 1.0.122
+          Minecraft: 1.20.1
+          Forge build target: 47.4.29
+          SHA-256: $HASH
+
+          Changes:
+          - Icicle item drop suppressed for both falling-block and ordinary block-break paths.
+          - An icicle hit still deals the existing 4 vanilla damage points and consumes one full Lives life (two half-life units) exactly once per falling entity and survivor. Lives storage, downed state and HUD are synchronized through LivesHandler.
+          - Ready packet is idempotent without rewriting IFNE/GOTO control flow: Set.add is redirected to a same-signature helper; original StackMapTable frames remain intact. Duplicate packets no longer toggle readiness off.
+          - After roster reconciliation, the server re-applies the saved spawn position to every connected non-spectator on their assigned team.
+          - Ability type resolution uses the assigned per-player round type when two different Maniacs are selected.
+          - Main-menu button label center is shifted away from the left icon to prevent overlap.
+          - Theme dropdown removes LIQUID GLASS from the visible options while preserving NEW YEAR's saved ID 6. Existing old ID 5 falls back to default dark theme.
+          - NEW YEAR now uses a dark base with an icy blue tint and a subtle falling-snow overlay on MANIAC screens.
+          - Existing role roulette/Yeti equipment crash protection and the rest of 1.0.122 are retained.
+
+          Automated checks:
+          - Java 17 + ForgeGradle compile and reobfuscation: required to pass.
+          - Exact 1.0.122 source JAR hash: required to pass.
+          - ASM transformation counts for ready, ability, saved spawn, menu alignment and theme dropdown: required to pass.
+          - ASM BasicVerifier data-flow analysis of lambda$handle$1: required to pass.
+          - Ready-packet conditional branch remains IFNE; no branch opcode or StackMapTable frame offsets are rewritten.
+          - JAR ZIP integrity, required classes and metadata version: required to pass.
+          - Live Minecraft multiplayer test: NOT PERFORMED in CI.
+          EOF
+
+      - name: Publish MANIAC 1.0.124
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.124
+          name: MANIAC 1.0.124 — icicle lives, roster, ability and icy theme
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            Исправления MANIAC 1.0.124:
+            - Критическая ошибка загрузки из-за отсутствующего StackMap frame исправлена: обработчик готовности больше не переписывает IFNE на GOTO, а сохраняет исходную структуру байткода.
+            - Сосулька больше не выпадает предметом при падении или обычном разрушении.
+            - Попадание сосульки сохраняет урон и снимает одну полную игровую жизнь через Maniac Lives; повторное событие от той же сосульки не списывает жизнь повторно.
+            - Повторные пакеты «Готов» больше не отменяют готовность; общий ручной/автоматический сценарий готовности исправлен.
+            - После распределения ролей игроки повторно отправляются на сохранённые точки появления.
+            - Тип способности определяется по назначенному типу конкретного Маньяка.
+            - Надписи главного меню смещены от иконок.
+            - LIQUID GLASS удалена из видимых тем; старый ID переводится на стандартную тёмную.
+            - NEW YEAR — тёмная ледяная палитра со спокойным снегом.
+            CI проверяет компиляцию, патч байткода и целостность JAR. Полный онлайн-тест Minecraft в CI не выполняется.
+          files: |
+            dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar
+            dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar.sha256
+            dist/QA-MANIAC-124-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          jar = Path("dist/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar")
+          path = Path("manifest.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          mods = data.setdefault("mods", [])
+          entry = next((item for item in mods if item.get("name") == "MANIAC"), None)
+          if entry is None:
+              entry = {"name": "MANIAC"}
+              mods.append(entry)
+          entry.update({
+              "version": "1.0.124",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.124/maniacgamemod-1.0.124-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest is already current."
+          else
+            git commit -m "Publish MANIAC 1.0.124 icicle, roster, ability and theme fixes"
+            git push
+          fi

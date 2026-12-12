@@ -81,8 +81,8 @@ jobs:
               assert left["rotation"]==[0,90,-55]
               assert right["translation"]==[0,4,0]
               assert left["translation"]==[0,4,0]
-              assert right["scale"]==[0.62,0.62,0.62]
-              assert left["scale"]==[0.62,0.62,0.62]
+              assert right["scale"]==[0.85,0.85,0.85]
+              assert left["scale"]==[0.85,0.85,0.85]
               assert model["display"]["firstperson_righthand"]["scale"]==[0.68,0.68,0.68]
               assert len(model["elements"])==20
               for name in textures:
@@ -91,7 +91,7 @@ jobs:
               meta=z.read("META-INF/mods.toml").decode("utf-8")
               if 'version="1.0.129"' not in meta:
                   raise SystemExit("Incorrect MANIAC metadata version.")
-              print("PASS: exact vanilla sword rotations and pivots; third-person scale 0.62; first-person unchanged; 20 model elements; five 16x16 UV textures; ZIP integrity.")
+              print("PASS: exact vanilla sword rotations and pivots; third-person scale 0.85; first-person unchanged; 20 model elements; five 16x16 UV textures; ZIP integrity.")
           PY
 
       - name: Create Russian QA report
@@ -107,7 +107,7 @@ jobs:
 
           Changes:
           - The existing 1.0.128 sword asset patch was present in the repository but had not been invoked in its release workflow. In 1.0.129 it is now actually applied to the shipped JAR.
-          - Third-person Yeti sword scale is set to 0.62 for both hands, with the exact vanilla handheld sword rotation [0,-90,55]/[0,90,-55] and translation [0,4,0].
+          - Third-person Yeti sword scale is set to 0.85 for both hands, with the exact vanilla handheld sword rotation [0,-90,55]/[0,90,-55] and translation [0,4,0].
           - First-person transform remains [0,-90,25]/[0,90,-25] at scale 0.68.
           - Five icy UV textures retain their original 16x16 size and are recolored as one cold-blue family.
           - Yeti sword combat stats and cooldowns are untouched.
@@ -131,7 +131,7 @@ jobs:
           body: |
             MANIAC 1.0.129:
             - Исправлено применение патча пропорций меча Йети: в 1.0.128 скрипт был в репозитории, но не запускался при сборке.
-            - В третьем лице меч теперь использует масштаб 0.62 для обеих рук при сохранении стандартных ванильных углов и точки удержания.
+            - В третьем лице меч теперь использует масштаб 0.85 для обеих рук при сохранении стандартных ванильных углов и точки удержания.
             - Первое лицо не менялось.
             - Пять ледяных UV-текстур остаются 16×16; палитра приведена к единому холодно-голубому тону.
             - Изменения боевых параметров меча не вносились.

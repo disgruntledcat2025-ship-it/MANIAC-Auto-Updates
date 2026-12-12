@@ -1,0 +1,58 @@
+name: Inspect MANIAC 1.0.132 settings and HUD layout
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-132-SETTINGS-HUD"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify MANIAC 1.0.132
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.132/maniacgamemod-1.0.132-GLOBAL-ICE-SKIN-PREVIEW.jar" -o inspect/maniac.jar
+          echo "17c4209417aa15142249e0cbeb63a741e39e34d29434872b62cb1555d13e75e1  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Extract settings, skin and HUD classes
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("inspect/src")
+          name_rx=re.compile(r"(Maniac.*(Settings|Menu|Hud|Overlay|Skin|Player|Interface)|.*(Hud|Overlay).*Maniac).*\\.java$",re.I)
+          terms=re.compile(r"(render|draw|blit|fill|font|width|height|player|skin|preview|hud|overlay|label|text|screen|mouseScrolled|scroll)",re.I)
+          out=Path("inspect/maniac-132-ui-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for p in sorted(root.rglob("*.java")):
+                  if not name_rx.search(p.name): continue
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  dst.write(f"\\n{'='*88}\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n{'='*88}\\n")
+                  if re.search(r"(Settings|SkinCatalog|SkinIntegration|Hud|Overlay)",p.name,re.I):
+                      chosen=range(len(lines))
+                  else:
+                      selected=set()
+                      for i,line in enumerate(lines):
+                          if terms.search(line):
+                              selected.update(range(max(0,i-8),min(len(lines),i+15)))
+                      chosen=sorted(selected)
+                  for i in chosen:
+                      dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:100000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-132-SETTINGS-HUD-INSPECTION
+          path: inspect/maniac-132-ui-report.txt
+          if-no-files-found: error

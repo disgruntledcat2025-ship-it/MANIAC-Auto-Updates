@@ -8,6 +8,7 @@ import sys
 import tempfile
 import zipfile
 from pathlib import Path
+from io import BytesIO
 from PIL import Image, ImageDraw
 
 MODEL = "assets/maniaclives/models/item/flashlight.json"

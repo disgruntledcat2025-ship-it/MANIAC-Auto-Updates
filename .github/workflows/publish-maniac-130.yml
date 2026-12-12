@@ -82,7 +82,7 @@ jobs:
           mkdir -p dist
           curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.129/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar" -o dist/base.jar
           curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.129/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar.sha256" -o dist/base.jar.sha256
-          (cd dist && sha256sum --check base.jar.sha256)
+          sed 's/  .*/  base.jar/' dist/base.jar.sha256 | (cd dist && sha256sum --check -)
           unzip -t dist/base.jar
 
       - name: Compile and reobfuscate corrected title layout

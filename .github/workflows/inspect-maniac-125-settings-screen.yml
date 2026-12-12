@@ -1,0 +1,58 @@
+name: Inspect MANIAC settings screen for NEW YEAR snow control
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-125-SETTINGS-SCREEN"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify MANIAC 1.0.125
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.125/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar" \
+            -o inspect/maniac.jar
+          echo "b07fb990942b61bca17cd975e9f64a1025c6b06a74f4c14d6732a3857345d8c0  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Extract settings screens and theme configuration
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("inspect/src")
+          wanted=re.compile(r"ManiacSettingsScreen|ManiacClientSettings|ManiacMenuScreen|ManiacCustomizationStudioScreen",re.I)
+          term=re.compile(r"render|mouse|slider|button|settings|theme|snow|section|drawCentered|addRenderable|m_6858_",re.I)
+          out=Path("inspect/settings-screen-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for p in sorted(root.rglob("*.java")):
+                  if not wanted.search(p.name): continue
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  dst.write(f"\\n{'='*88}\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n{'='*88}\\n")
+                  for i,line in enumerate(lines):
+                      if p.name in {"ManiacSettingsScreen.java","ManiacClientSettings.java","ManiacMenuScreen.java"}:
+                          dst.write(f"{i+1:5}: {line}\\n")
+                      elif term.search(line):
+                          for j in range(max(0,i-6),min(len(lines),i+12)):
+                              dst.write(f"{j+1:5}: {lines[j]}\\n")
+          print(out.read_text(encoding="utf-8")[:80000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-125-SETTINGS-SCREEN-INSPECTION
+          path: inspect/settings-screen-report.txt
+          if-no-files-found: error

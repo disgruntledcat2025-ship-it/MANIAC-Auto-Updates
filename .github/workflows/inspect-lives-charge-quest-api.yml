@@ -52,7 +52,8 @@ jobs:
                   lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
                   dst.write("\\nSKILL TREE METHOD SIGNATURES\\n")
                   for i,line in enumerate(lines):
-                      if re.match(r"\\s*(public|private|protected)\\s+.*\\(",line):
+                      stripped=line.strip()
+                      if stripped.startswith(("public ","private ","protected ")) and "(" in stripped:
                           dst.write(f"{i+1:5}: {line.strip()}\\n")
           data=out.read_text(encoding="utf-8")
           print(data[:70000])

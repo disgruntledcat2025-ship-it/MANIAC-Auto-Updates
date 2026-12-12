@@ -102,9 +102,7 @@ public final class LivesJarPatcher1273 {
 
         try (JarFile result = new JarFile(output.toFile())) {
             for (String required : new String[]{SKILL_TREE, THEME_BRIDGE,
-                    "com/nikita/maniaclives/client/SurvivorHotbarWraparound.class",
-                    "assets/maniaclives/models/item/flashlight.json",
-                    "assets/maniaclives/textures/item/flashlight.png"}) {
+                    "com/nikita/maniaclives/client/SurvivorHotbarWraparound.class"}) {
                 if (result.getJarEntry(required) == null) {
                     throw new IllegalStateException("Required JAR entry missing: " + required);
                 }

@@ -37,6 +37,7 @@ jobs:
           mkdir -p patch/src/main/java/com/maniacgamemod
           mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
 
+          cp scripts/maniac122/RoundIntegrityHooks.java patch/src/main/java/com/maniacgamemod/
           cp scripts/maniac123/RoundIntegrityHooksExtra.java patch/src/main/java/com/maniacgamemod/
           cp scripts/maniac123/IcicleTrapBlock.java patch/src/main/java/com/maniacgamemod/block/
           cp scripts/maniac123/NewYearPalette.java patch/src/main/java/com/maniacgamemod/client/

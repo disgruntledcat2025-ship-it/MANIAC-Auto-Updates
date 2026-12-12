@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.129",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.129/maniacgamemod-1.0.129-YETI-POSE-PROPORTION.jar",
-      "sha256": "5dbc8c16690c0b01e55d14e42676bac7f331a7745c824314812b76dee50e4fe4",
+      "version": "1.0.130",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.130/maniacgamemod-1.0.130-VANILLA-TITLE-LAYOUT.jar",
+      "sha256": "36046961b9f6b4e736a1b8af4b3600787d02f37c100fdb02ece761cf8e2a471f",
       "fileName": "maniacgamemod.jar"
     },
     {

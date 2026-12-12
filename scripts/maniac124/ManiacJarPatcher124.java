@@ -4,6 +4,9 @@ import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.*;
+import org.objectweb.asm.tree.analysis.Analyzer;
+import org.objectweb.asm.tree.analysis.AnalyzerException;
+import org.objectweb.asm.tree.analysis.BasicVerifier;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -94,6 +97,7 @@ public final class ManiacJarPatcher124 {
                     case READY -> {
                         TransformStats stats = transformReady(data);
                         data = stats.bytes;
+                        verifyReadyStack(data);
                         readyFixes += stats.readyFixes;
                     }
                     case ROUND_HOOKS -> {
@@ -282,6 +286,19 @@ public final class ManiacJarPatcher124 {
             throw new IllegalStateException("Expected one original IFNE ready branch, found " + preservedIfne);
         }
         return new TransformStats(fixes == 0 ? original : writeNode(node), fixes, 0, 0, 0, 0, 0, 0, 0);
+    }
+
+    private static void verifyReadyStack(byte[] bytes) throws AnalyzerException {
+        ClassNode node = readNode(bytes);
+        int verified = 0;
+        for (MethodNode method : node.methods) {
+            if (!method.name.equals("lambda$handle$1")) continue;
+            new Analyzer<>(new BasicVerifier()).analyze(node.name, method);
+            verified++;
+        }
+        if (verified != 1) {
+            throw new IllegalStateException("Expected exactly one ready-packet lambda to verify, found " + verified);
+        }
     }
 
     private static TransformStats transformRoundHooks(byte[] original) {

@@ -1,0 +1,83 @@
+name: Inspect skin click lifecycle, preview restore, New Year palette and quest draw calls
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SKIN-RESTORE-QUEST-COLORS"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Fetch verified mod releases
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" -o inspect/maniac.jar
+          echo "2be5d59d20c7f45d977a1df139eb4977445d62a201c1fb7dc25388afa546f6db  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" -o inspect/lives.jar
+          echo "c6509d2bbdd5cdecf69246fd459fe7d103e6f8e32d96c01f8cda09affd50d9e0  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives --silent true
+      - name: Print narrow code ranges and Lives draw APIs
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          jobs=[
+            ("MAIN",Path("inspect/main"),{
+              "com/maniacgamemod/client/ManiacSkinCatalogScreen.java":[(1000,1150),(1280,1360),(1650,1830),(2400,2481)],
+              "com/maniacgamemod/client/NewYearPalette.java":[(1,200)],
+              "com/maniacgamemod/client/ManiacGuiUtils.java":[(420,569)],
+              "com/maniacgamemod/client/ManiacSkinIntegration.java":[(1,164)],
+              "com/maniacgamemod/client/ManiacMenuScreen.java":[(300,393)]
+            }),
+            ("LIVES",Path("inspect/lives"),{
+              "com/nikita/maniaclives/SkillTreeScreen.java":[(1,500),(500,1000),(1000,1600)],
+              "com/nikita/maniaclives/ProgressionQuest.java":[(1,300)]
+            })
+          ]
+          out=Path("inspect/narrow-source.txt")
+          with out.open("w",encoding="utf-8") as dst:
+            for label,root,files in jobs:
+              dst.write(f"\\n### {label}\\n")
+              for rel,ranges in files.items():
+                p=root/rel
+                if not p.exists(): continue
+                lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                dst.write(f"\\n===== {rel} ({len(lines)} lines) =====\\n")
+                for a,b in ranges:
+                  dst.write(f"\\n--- {a}-{min(b,len(lines))} ---\\n")
+                  for i in range(a-1,min(b,len(lines))):
+                    dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:85000])
+          PY
+      - name: Print method call signature inventory for quest screen
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("inspect/lives/com/nikita/maniaclives/SkillTreeScreen.java")
+          if not p.exists():
+              print("SkillTreeScreen source missing")
+          else:
+              lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if re.match(r"\\s*(public|private|protected)\\s+.*\\(",line):
+                      print(f"{i+1}: {line.strip()}")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-SKIN-QUEST-RESTORE-COLOR-CHECK
+          path: inspect/narrow-source.txt
+          if-no-files-found: error

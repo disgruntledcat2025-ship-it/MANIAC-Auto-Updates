@@ -1,0 +1,149 @@
+name: Targeted source inspection for skins, quests, menus and items
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SKIN-QUEST-UI-TARGETED"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify exact current JARs
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" -o inspect/maniac.jar
+          echo "2be5d59d20c7f45d977a1df139eb4977445d62a201c1fb7dc25388afa546f6db  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" -o inspect/lives.jar
+          echo "c6509d2bbdd5cdecf69246fd459fe7d103e6f8e32d96c01f8cda09affd50d9e0  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+
+      - name: Print targeted skin, quest and menu methods
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          targets = [
+              ("MANIAC", Path("inspect/main-src"), [
+                  "com/maniacgamemod/client/ManiacSkinCatalogScreen.java",
+                  "com/maniacgamemod/client/ManiacMenuScreen.java",
+                  "com/maniacgamemod/client/ManiacGuiUtils.java",
+                  "com/maniacgamemod/client/ManiacThemeHooks.java",
+                  "com/maniacgamemod/client/NewYearPalette.java",
+                  "com/maniacgamemod/client/ManiacCustomizationStudioScreen.java",
+                  "com/maniacgamemod/item/YetiSwordSupplier.java"
+              ]),
+              ("LIVES", Path("inspect/lives-src"), None)
+          ]
+          method_name = re.compile(
+              r"skin|slot|render|draw|mouse|scroll|upload|download|reload|cache|"
+              r"quest|skill|theme|palette|color|menu|sword|held|item|model",
+              re.I
+          )
+          class_name = re.compile(r"Skin|Quest|Skill|Menu|Hud|Theme|Client|Item|Render|Yeti|Sword", re.I)
+
+          def extract_method(lines, start):
+              i = start
+              depth = 0
+              seen_open = False
+              out = []
+              while i < len(lines):
+                  line = lines[i]
+                  out.append(f"{i+1:5}: {line}")
+                  depth += line.count("{") - line.count("}")
+                  if "{" in line:
+                      seen_open = True
+                  if seen_open and depth <= 0:
+                      break
+                  i += 1
+                  if len(out) >= 190:
+                      break
+              return "\n".join(out)
+
+          out = Path("inspect/targeted-methods.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              for label, root, explicit in targets:
+                  dst.write(f"\n### {label}\n")
+                  files = [root / p for p in explicit] if explicit else [
+                      p for p in sorted(root.rglob("*.java"))
+                      if class_name.search(p.name)
+                  ]
+                  for p in files:
+                      if not p.exists():
+                          continue
+                      lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                      dst.write(f"\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n")
+                      declarations=[]
+                      for i,line in enumerate(lines):
+                          stripped=line.strip()
+                          if (("(" in stripped and ")" in stripped)
+                              and re.search(r"^(public|private|protected)\s+",stripped)
+                              and not stripped.startswith(("if ","for ","while ","switch "))) :
+                              name=re.search(r"([A-Za-z_$][\w$]*)\s*\(",stripped)
+                              if name and method_name.search(name.group(1)):
+                                  declarations.append((i,name.group(1)))
+                      if not declarations:
+                          dst.write("  No matching method declarations.\n")
+                          continue
+                      for i,name in declarations:
+                          dst.write(f"\n--- METHOD {name} line {i+1} ---\n")
+                          dst.write(extract_method(lines,i))
+                          dst.write("\n")
+          data=out.read_text(encoding="utf-8")
+          print(data[:78000])
+          PY
+
+      - name: List all Lives screen classes and model resources
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, json
+          from io import BytesIO
+          try:
+              from PIL import Image
+          except ImportError:
+              Image=None
+          for label, jarname in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+              print(f"\n### {label} RESOURCES")
+              with zipfile.ZipFile(jarname) as z:
+                  for name in z.namelist():
+                      if name.endswith(".class") and re.search(r"(Skin|Quest|Skill|Theme|Hud|Menu|Screen)",name,re.I):
+                          print("CLASS",name[:-6].replace("/","." ) )
+                      if name.startswith("assets/") and name.endswith(".json") and re.search(r"(models/item|yeti|sword|flashlight|electroshocker|fire_axe)",name,re.I):
+                          try:
+                              obj=json.loads(z.read(name))
+                              print("MODEL",name,"elements",len(obj.get("elements",[])),"display",obj.get("display",{}))
+                          except Exception as exc:
+                              print("MODEL_ERROR",name,exc)
+                      if Image and name.startswith("assets/") and name.endswith(".png") and re.search(r"(textures/item|texture.*(flash|shock|axe|sword))",name,re.I):
+                          try:
+                              im=Image.open(BytesIO(z.read(name)))
+                              print("TEXTURE",name,im.size,im.mode)
+                          except Exception:
+                              pass
+          PY
+          if python3 -c "import PIL" 2>/dev/null; then true; else echo "Pillow not installed; texture dimension check skipped."; fi
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-SKIN-QUEST-TARGETED-INSPECTION
+          path: inspect/targeted-methods.txt
+          if-no-files-found: error

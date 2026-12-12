@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.74",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.74/maniaclives-1.2.74-CYCLIC-HOTBAR.jar",
-      "sha256": "01cc613e661b8a865111b4a6e3d9a1eba367a224df0abbca7684b21b38b5ee24",
+      "version": "1.2.75",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.75/maniaclives-1.2.75-CYCLIC-HOTBAR.jar",
+      "sha256": "0c3d22752118d0e386ce93c84253d9ec260d6556a5c3449b4c036212e2534590",
       "fileName": "maniaclives.jar"
     }
   ]

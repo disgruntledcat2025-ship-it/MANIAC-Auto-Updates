@@ -55,7 +55,8 @@ public final class NewYearPalette {
     }
 
     public static boolean gradientEnabled(int theme, boolean original) {
-        return theme == 6 || original;
+        // NEW YEAR follows the regular dark theme's gradient preference.
+        return original;
     }
 
     public static int gradientStart(int theme, int original) {

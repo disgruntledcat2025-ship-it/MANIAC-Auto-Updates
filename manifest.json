@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.133",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.133/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar",
-      "sha256": "9b8de091d5caf6c55c2467cd9d96a3fb7bbdf9f0778e8419e10e18c817a5c9af",
+      "version": "1.0.134",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.134/maniacgamemod-1.0.134-PREVIEW-SKINS-FIX.jar",
+      "sha256": "1acad85b8ab3daa355a50514892496a0521d804a909b376e1786da7b14775825",
       "fileName": "maniacgamemod.jar"
     },
     {

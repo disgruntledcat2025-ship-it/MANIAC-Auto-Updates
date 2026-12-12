@@ -1,0 +1,104 @@
+name: Inspect MANIAC 1.0.125 sword, stamina, menu and inventory
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-125-SWORD-STAMINA-MENU"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.125
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.125/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar" \
+            -o inspect/maniac.jar
+          echo "b07fb990942b61bca17cd975e9f64a1025c6b06a74f4c14d6732a3857345d8c0  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+
+      - name: Extract source, models and exact textures
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, shutil
+
+          jar = Path("inspect/maniac.jar")
+          src = Path("inspect/src")
+          output = Path("inspect/relevant-source.txt")
+          file_terms = re.compile(
+              r"SurvivorStamina|Stamina|ManiacMenuScreen|"
+              r"Inventory|Survivor.*Screen|QuickAccess|Hotbar|"
+              r"ModItems|Yeti|Sword|ManiacGameMod|NewYear",
+              re.I
+          )
+          terms = re.compile(
+              r"applyExhaustedSlow|stamina|exhaust|sprint|isSprinting|"
+              r"nextSlot|selectedSlot|slotIndex|scroll|carousel|inventory|"
+              r"drawCentered|drawString|label|yeti|sword|attack|"
+              r"theme|snow|icicle|settings|slider",
+              re.I
+          )
+          files = sorted(src.rglob("*.java"))
+          with output.open("w", encoding="utf-8") as dst:
+              for p in files:
+                  data = p.read_text(encoding="utf-8", errors="replace")
+                  if not file_terms.search(p.name) and not (
+                      terms.search(data) and any(x in data.lower() for x in ("stamina","inventory","yeti","sword","snow"))
+                  ):
+                      continue
+                  lines = data.splitlines()
+                  hits = [i for i,line in enumerate(lines) if terms.search(line)]
+                  if not hits:
+                      continue
+                  dst.write(f"\\n{'='*90}\\nFILE {p.relative_to(src)} ({len(lines)} lines)\\n{'='*90}\\n")
+                  selected = set()
+                  if len(lines) <= 1700 and file_terms.search(p.name):
+                      selected.update(range(len(lines)))
+                  else:
+                      for i in hits:
+                          selected.update(range(max(0,i-10),min(len(lines),i+22)))
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(output.read_text(encoding="utf-8")[:80000])
+
+          assets = Path("inspect/assets")
+          assets.mkdir(parents=True, exist_ok=True)
+          with zipfile.ZipFile(jar) as z:
+              names = z.namelist()
+              print("\\n--- ITEM MODEL / TEXTURE INDEX ---")
+              for name in names:
+                  if name.startswith("assets/maniacgamemod/") and (
+                      name.endswith(".png") or name.endswith(".json")
+                  ):
+                      if re.search(r"(sword|yeti|axe|inventory|item|snow|icicle)", name, re.I):
+                          print(name)
+                          if name.endswith(".png") and re.search(r"(sword|yeti)", name, re.I):
+                              dest = assets / Path(name).name
+                              dest.write_bytes(z.read(name))
+                          if name.endswith(".json") and re.search(r"(sword|yeti)", name, re.I):
+                              dest = assets / Path(name).name
+                              dest.write_bytes(z.read(name))
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-125-SWORD-STAMINA-MENU-INSPECTION
+          path: |
+            inspect/relevant-source.txt
+            inspect/assets/
+          if-no-files-found: error

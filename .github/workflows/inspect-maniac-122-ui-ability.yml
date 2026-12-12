@@ -1,4 +1,4 @@
-name: Inspect MANIAC theme and role ability UI systems
+name: Inspect MANIAC theme, snow and specialization logic
 
 on:
   push:
@@ -18,7 +18,7 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Download and verify current JARs
+      - name: Download and verify current mods
         shell: bash
         run: |
           mkdir -p inspect
@@ -27,63 +27,62 @@ jobs:
             -o inspect/maniac.jar
           echo "1be8b2c54fa0cb7633f0eedd99cc63fb60d1be6cbee6fbec87d83cf13f4c1b72  inspect/maniac.jar" | sha256sum --check -
           curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.71/maniaclives-1.2.71.jar" \
+            -o inspect/lives.jar
+          echo "ea4af559e01a9e33a4c8c386dc6baff4a44dff019b09a5291f0dc0ec1303dff7  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
             "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
-          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
 
-      - name: Extract requested UI and ability source
+      - name: Extract exact theme and specialization classes
         shell: bash
         run: |
           python3 - <<'PY'
           from pathlib import Path
           import re
 
-          root = Path("inspect/src")
+          roots = [("MANIAC", Path("inspect/main-src")), ("LIVES", Path("inspect/lives-src"))]
           names = re.compile(
-              r"ManiacGuiUtils|ManiacClientSettings|ManiacMenuScreen|"
+              r"NewYearPalette|ManiacGuiUtils|ManiacClientSettings|"
               r"ManiacCustomizationStudioScreen|ManiacSpecialization|"
-              r"ManiacGameMod",
+              r"LivesHandler|ManiacGameMod",
               re.I
           )
           patterns = re.compile(
-              r"theme|liquid|glass|new.?year|snow|particle|drawCentered|"
-              r"font|label|menu|setReady|ready|allPlayersReady|"
-              r"useManiacAbility|initializeManiacAbility|abilityMode|"
-              r"MANIAC_ABILITY|MANIAC_CLASS|classId|specialization",
+              r"theme|liquid|glass|new.?year|snow|particle|"
+              r"ability|specialization|MANIAC_CLASS|"
+              r"getManiacAbility|selectManiacSpecialization|"
+              r"useManiacAbility|initializeManiacAbility|"
+              r"getAbilityCooldown|abilityMode|"
+              r"lifeUnits|enterDowned|sync\(",
               re.I
           )
-          out = Path("inspect/ui-ability-report.txt")
+          out = Path("inspect/theme-specialization-report.txt")
           with out.open("w", encoding="utf-8") as dst:
-              for p in sorted(root.rglob("*.java")):
-                  if not names.search(p.name):
-                      continue
-                  lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
-                  hits = [i for i, line in enumerate(lines) if patterns.search(line)]
-                  if not hits:
-                      continue
-                  dst.write(f"\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n")
-                  selected = set()
-                  if p.name in {"ManiacGuiUtils.java", "ManiacClientSettings.java", "ManiacSpecialization.java"} and len(lines) <= 2000:
-                      selected.update(range(len(lines)))
-                  else:
-                      for i in hits:
-                          selected.update(range(max(0, i-6), min(len(lines), i+13)))
-                  for i in sorted(selected):
-                      dst.write(f"{i+1:5}: {lines[i]}\n")
+              for label, root in roots:
+                  dst.write(f"\n### {label}\n")
+                  for p in sorted(root.rglob("*.java")):
+                      if not names.search(p.name):
+                          continue
+                      lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                      hits = [i for i, line in enumerate(lines) if patterns.search(line)]
+                      if not hits:
+                          continue
+                      dst.write(f"\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n")
+                      selected = set()
+                      if p.name in {"NewYearPalette.java", "ManiacSpecialization.java", "ManiacGuiUtils.java"} and len(lines) <= 2000:
+                          selected.update(range(len(lines)))
+                      else:
+                          for i in hits:
+                              selected.update(range(max(0, i-8), min(len(lines), i+18)))
+                      for i in sorted(selected):
+                          dst.write(f"{i+1:5}: {lines[i]}\n")
           print(out.read_text(encoding="utf-8")[:55000])
           PY
 
-      - name: Inspect main menu label bytecode
-        shell: bash
-        run: |
-          javap -classpath inspect/maniac.jar -c -p com.maniacgamemod.client.ManiacMenuScreen > inspect/menu-bytecode.txt
-          grep -n -A90 -B5 "renderStatic" inspect/menu-bytecode.txt > inspect/menu-render-bytecode.txt
-          cat inspect/menu-render-bytecode.txt
-
       - uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-122-UI-ABILITY-INSPECTION
-          path: |
-            inspect/ui-ability-report.txt
-            inspect/menu-bytecode.txt
-            inspect/menu-render-bytecode.txt
+          name: MANIAC-122-THEME-SPECIALIZATION-INSPECTION
+          path: inspect/theme-specialization-report.txt
           if-no-files-found: error

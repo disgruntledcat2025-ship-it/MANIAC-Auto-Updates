@@ -1,0 +1,69 @@
+name: Inspect Lives charge item and skill tree palette methods
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-CHARGE-QUEST-API"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download verified mods and decompile Lives
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" -o inspect/main.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" -o inspect/lives.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives --silent true
+          java -jar inspect/cfr.jar inspect/main.jar --outputdir inspect/main --silent true
+      - name: Print charge references, class list and exact SkillTreeScreen signatures
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,zipfile
+          root=Path("inspect/lives")
+          out=Path("inspect/charge-quest-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              files=sorted(root.rglob("*.java"))
+              dst.write(f"Java files: {len(files)}\\n")
+              for p in files:
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  hits=[i for i,line in enumerate(lines) if re.search(r"charge|battery|flash|electro|100%|\%|stun|light|taser|shock",line,re.I)]
+                  if not hits: continue
+                  dst.write(f"\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n")
+                  selected=set()
+                  for i in hits:
+                      selected.update(range(max(0,i-3),min(len(lines),i+7)))
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\\n")
+              p=root/"com/nikita/maniaclives/SkillTreeScreen.java"
+              if p.exists():
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  dst.write("\\nSKILL TREE METHOD SIGNATURES\\n")
+                  for i,line in enumerate(lines):
+                      if re.match(r"\\s*(public|private|protected)\\s+.*\\(",line):
+                          dst.write(f"{i+1:5}: {line.strip()}\\n")
+          data=out.read_text(encoding="utf-8")
+          print(data[:70000])
+          print("\\nMAIN ITEM MODEL AND REGISTRATION RESOURCE NAMES")
+          with zipfile.ZipFile("inspect/main.jar") as z:
+              for n in z.namelist():
+                  if n.endswith(".json") and n.startswith("assets/maniacgamemod/models/item/"):
+                      print(n)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-CHARGE-QUEST-INSPECTION
+          path: inspect/charge-quest-report.txt
+          if-no-files-found: error

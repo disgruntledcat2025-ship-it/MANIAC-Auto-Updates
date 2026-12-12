@@ -1,0 +1,63 @@
+name: Inspect skin screen exact input lifecycle and quest palette fields
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SKIN-INPUT-QUEST-FIELDS"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Fetch and decompile MANIAC + Lives
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" -o inspect/main.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" -o inspect/lives.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/main.jar --outputdir inspect/main --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives --silent true
+      - name: Extract mouse handling, preview render and skill colors
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          jobs=[
+            ("MAIN",Path("inspect/main"),{
+              "com/maniacgamemod/client/ManiacSkinCatalogScreen.java":[(1650,1830),(2160,2410)],
+              "com/maniacgamemod/client/ManiacMenuScreen.java":[(350,393)]
+            }),
+            ("LIVES",Path("inspect/lives"),{
+              "com/nikita/maniaclives/SkillTreeScreen.java":[(480,877)]
+            })
+          ]
+          out=Path("inspect/skin-input-quest-fields.txt")
+          with out.open("w",encoding="utf-8") as dst:
+            for label,root,files in jobs:
+              dst.write(f"\\n### {label}\\n")
+              for rel,ranges in files.items():
+                p=root/rel
+                if not p.exists(): continue
+                lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                dst.write(f"\\n===== {rel} ({len(lines)} lines) =====\\n")
+                for a,b in ranges:
+                  dst.write(f"\\n--- {a}-{min(b,len(lines))} ---\\n")
+                  for i in range(a-1,min(b,len(lines))):
+                    dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:80000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-SKIN-INPUT-QUEST-FIELDS
+          path: inspect/skin-input-quest-fields.txt
+          if-no-files-found: error

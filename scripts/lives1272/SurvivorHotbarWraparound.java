@@ -33,8 +33,12 @@ public final class SurvivorHotbarWraparound {
         if (delta == 0.0) return;
 
         Inventory inventory = minecraft.player.getInventory();
-        int step = delta > 0.0 ? -1 : 1;
-        inventory.selected = Math.floorMod(inventory.selected + step, slotCount);
+        // Preserve the full wheel delta: fast wheel movement can report more
+        // than one notch in a single event. floorMod makes both directions
+        // wrap cleanly between the first and last unlocked Survivor slots.
+        int steps = Math.max(1, Math.abs((int) Math.round(delta)));
+        int direction = delta > 0.0 ? -1 : 1;
+        inventory.selected = Math.floorMod(inventory.selected + direction * steps, slotCount);
 
         // Prevent vanilla's 9-slot handler from overwriting the wrapped selection.
         event.setCanceled(true);

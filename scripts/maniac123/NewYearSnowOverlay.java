@@ -1,5 +1,6 @@
 package com.maniacgamemod.client;
 
+import java.lang.reflect.Method;
 import net.minecraft.Util;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
@@ -13,9 +14,20 @@ import net.minecraftforge.fml.common.Mod;
 public final class NewYearSnowOverlay {
     private NewYearSnowOverlay() {}
 
+    private static boolean isNewYearTheme() {
+        try {
+            Class<?> settings = Class.forName("com.maniacgamemod.client.ManiacClientSettings");
+            Method theme = settings.getDeclaredMethod("theme");
+            theme.setAccessible(true);
+            return ((Number) theme.invoke(null)).intValue() == 6;
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
     @SubscribeEvent
     public static void onScreenRender(ScreenEvent.Render.Post event) {
-        if (ManiacClientSettings.theme() != 6) return;
+        if (!isNewYearTheme()) return;
         Screen screen = event.getScreen();
         if (screen == null || !screen.getClass().getName().startsWith("com.maniacgamemod.client.")) return;
 

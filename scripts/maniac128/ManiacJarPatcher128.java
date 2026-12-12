@@ -251,7 +251,6 @@ public final class ManiacJarPatcher128 {
             method.instructions.add(new InsnNode(Opcodes.ACONST_NULL));
             method.instructions.add(new InsnNode(Opcodes.ARETURN));
             method.maxStack = 1;
-            method.maxLocals = 3;
             fixes++;
         }
 

@@ -18,4 +18,8 @@ public final class ManiacThemeHooks {
         if (theme == 5) return 0;
         return theme;
     }
+
+    public static int accentForTheme(int original, int theme) {
+        return theme == 6 ? 0xFF8FC8F2 : original;
+    }
 }

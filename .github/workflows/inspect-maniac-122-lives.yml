@@ -41,7 +41,7 @@ jobs:
           java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main-src --silent true
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
 
-      - name: Create source index and targeted excerpts
+      - name: Create targeted report for non-combat fixes
         shell: bash
         run: |
           python3 - <<'PY'
@@ -51,13 +51,12 @@ jobs:
           roots = [("MANIAC", Path("inspect/main-src")), ("LIVES", Path("inspect/lives-src"))]
           patterns = re.compile(
               r"ready|allReady|isReady|startRound|startGame|teleport|spawnPlayer|spawnManiacPlayer|"
-              r"roulette|icicle|life|lives|loseLife|removeLife|consumeLife|damage|ability|special|"
-              r"skill|cooldown|yeti|sword|pose|arm|menu|theme|new.?year|light.?glass|"
-              r"customization|MainMenu|TitleScreen",
+              r"roulette|icicle|life|lives|loseLife|removeLife|consumeLife|ability|special|"
+              r"skill|menu|theme|new.?year|light.?glass|customization|MainMenu|TitleScreen",
               re.I
           )
-          primary = re.compile(
-              r"ManiacGameMod|Icicle|Life|Lives|Ability|Skill|Yeti|ManiacMenu|MenuScreen|"
+          filename_filter = re.compile(
+              r"ManiacGameMod|Icicle|Life|Lives|Ability|Skill|ManiacMenu|MenuScreen|"
               r"Theme|Customization|Ready|Lobby|Round",
               re.I
           )
@@ -67,33 +66,24 @@ jobs:
                   dst.write("\n" + "#" * 96 + "\n" + label + " SOURCE INDEX\n" + "#" * 96 + "\n")
                   files = sorted(root.rglob("*.java"))
                   dst.write(f"Java files: {len(files)}\n")
-                  matches = []
                   for p in files:
-                      data = p.read_text(encoding="utf-8", errors="replace")
-                      if patterns.search(data) or primary.search(p.name):
-                          matches.append((p, data))
-                  for p, data in matches:
-                      lines = data.splitlines()
-                      dst.write(f"\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n")
+                      if not filename_filter.search(p.name):
+                          continue
+                      lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
                       hits = [i for i, line in enumerate(lines) if patterns.search(line)]
-                      if primary.search(p.name) and len(lines) <= 1800:
-                          selected = set(range(len(lines)))
-                      else:
-                          selected = set()
-                          for i in hits:
-                              selected.update(range(max(0, i-8), min(len(lines), i+15)))
+                      if not hits:
+                          continue
+                      selected = set()
+                      for i in hits:
+                          selected.update(range(max(0, i-8), min(len(lines), i+15)))
+                      dst.write(f"\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n")
                       for i in sorted(selected):
                           dst.write(f"{i+1:5}: {lines[i]}\n")
-          print(out.read_text(encoding="utf-8")[:65000])
+          print(out.read_text(encoding="utf-8")[:55000])
           PY
 
       - uses: actions/upload-artifact@v4
         with:
           name: MANIAC-122-LIVES-SOURCE-INSPECTION
-          path: |
-            inspect/targeted-report.txt
-            inspect/main-src/
-            inspect/lives-src/
-            inspect/maniac.jar
-            inspect/lives.jar
+          path: inspect/targeted-report.txt
           if-no-files-found: error

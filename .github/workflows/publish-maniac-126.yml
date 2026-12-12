@@ -1,0 +1,258 @@
+name: Publish MANIAC 1.0.126 — stamina correction, snow control and menu alignment
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-126-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/maniacgamemod/client
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+
+          cp scripts/maniac126/NewYearPalette.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac126/NewYearSnowOverlay.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac126/NewYearSnowSettings.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac126/ManiacJarPatcher126.java patch/src/patcher/java/com/maniacgamemod/tools/
+
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-1.0.126-patch'
+          EOF
+
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          group = 'com.maniacgamemod'
+          version = '1.0.126'
+          base { archivesName = 'maniac-1.0.126-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          sourceSets {
+              patcher {
+                  java.srcDir 'src/patcher/java'
+              }
+          }
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+              patcherImplementation 'org.ow2.asm:asm-analysis:9.7'
+          }
+
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniac-1.0.126-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+
+          tasks.register('runManiacJarPatcher126', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher126'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('patchJar'),
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+
+          cat > patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+      - name: Download and verify exact MANIAC 1.0.125 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.125/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar" \
+            -o dist/base.jar
+          echo "b07fb990942b61bca17cd975e9f64a1025c6b06a74f4c14d6732a3857345d8c0  dist/base.jar" | sha256sum --check -
+
+      - name: Compile and reobfuscate patch classes
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          cp build/reobfJar/output.jar ../dist/compiled-patch.jar
+
+      - name: Patch MANIAC and validate all requested changes
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher126 \
+            -PbaseJar=../dist/base.jar \
+            -PpatchJar=../dist/compiled-patch.jar \
+            -PoutputJar=../dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar
+          cd ..
+          unzip -t dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar
+          sha256sum dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar > dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar.sha256
+
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          jar=Path("dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar")
+          required={
+              "com/maniacgamemod/ManiacGameMod.class",
+              "com/maniacgamemod/ManiacGameMod$SetReadyPacket.class",
+              "com/maniacgamemod/client/SurvivorStaminaClientEvents.class",
+              "com/maniacgamemod/stamina/SurvivorStaminaServerEvents.class",
+              "com/maniacgamemod/client/ManiacMenuScreen.class",
+              "com/maniacgamemod/client/ManiacSettingsScreen.class",
+              "com/maniacgamemod/client/NewYearPalette.class",
+              "com/maniacgamemod/client/NewYearSnowOverlay.class",
+              "com/maniacgamemod/client/NewYearSnowSettings.class",
+          }
+          with zipfile.ZipFile(jar) as z:
+              missing=required-set(z.namelist())
+              if missing:
+                  raise SystemExit("Missing required classes: "+", ".join(sorted(missing)))
+              bad=z.testzip()
+              if bad:
+                  raise SystemExit("Bad JAR entry: "+bad)
+              meta=z.read("META-INF/mods.toml").decode("utf-8")
+              if 'version="1.0.126"' not in meta:
+                  raise SystemExit("Incorrect mod metadata version.")
+              print("PASS: required classes, ZIP integrity and metadata.")
+          PY
+
+      - name: Create Russian QA report
+        shell: bash
+        run: |
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar.sha256)
+          cat > dist/QA-MANIAC-126-RU.txt <<EOF
+          MANIAC 1.0.126 — исправление истощения стамины, снег NEW YEAR и выравнивание меню
+          Base: MANIAC 1.0.125
+          Minecraft: 1.20.1
+          Forge build target: 47.4.29
+          SHA-256: $HASH
+
+          Changes:
+          - When a Survivor requests sprint with zero stamina, the client now sets sprinting to false instead of true.
+          - The exhausted Slowness effect remains Slowness; its duration is shortened from 8 to 2 ticks on both client and server so it does not linger into normal stamina consumption/recovery.
+          - Main M-menu labels are shifted slightly to the right to align in the free text area beside the icons.
+          - Interface settings gain a third row, "Снег NEW YEAR", with an adjustable 0–240% snowfall slider.
+          - The snowfall amount is stored in config/maniacgamemod-newyear-snow.txt; default is 160%, above the previous fixed 120 particles.
+          - NEW YEAR palette is more glacial-blue while retaining dark navy panels and light icy text.
+          - NEW YEAR retains decorative icicles beside the left navigation sections.
+          - Ready-packet StackMap verification and all earlier 1.0.125 fixes remain intact.
+
+          Automated validation:
+          - Java 17 / ForgeGradle compile and reobfuscation: required to pass.
+          - Exact 1.0.125 base SHA-256: required to pass.
+          - Stamina, menu-label and settings-row ASM patch counts: required to pass.
+          - BasicVerifier on the ready-packet lambda: required to pass.
+          - JAR ZIP integrity, required classes and metadata: required to pass.
+          - Live Minecraft test and visual review: NOT PERFORMED in CI.
+          EOF
+
+      - name: Publish MANIAC 1.0.126
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.126
+          name: MANIAC 1.0.126 — exhausted stamina, snow control and icy menu
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            MANIAC 1.0.126:
+            - При нулевой стамине клиент больше не включает спринт: он выключается до восстановления шкалы.
+            - Эффект замедления при истощении остаётся Slowness, но действует только короткими 2-тиковыми импульсами, чтобы не тянуться на обычное расходование и восстановление стамины.
+            - Надписи главного M-меню немного сдвинуты для более ровного выравнивания рядом с иконками.
+            - Во вкладке «Интерфейс» добавлен ползунок количества снега NEW YEAR (0–240%, стандартно 160%).
+            - NEW YEAR стал более ледяным синим при сохранении тёмных панелей; снег и декоративные сосульки сохранены.
+            - Предыдущие исправления готовности и проверка StackMapTable сохранены.
+            CI проверяет компиляцию, байткод, ZIP целостность и метаданные. Полный игровой тест Minecraft не выполняется в CI.
+          files: |
+            dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar
+            dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar.sha256
+            dist/QA-MANIAC-126-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path("dist/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          mods=data.setdefault("mods",[])
+          entry=next((x for x in mods if x.get("name")=="MANIAC"),None)
+          if entry is None:
+              entry={"name":"MANIAC"}
+              mods.append(entry)
+          entry.update({
+              "version":"1.0.126",
+              "jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.126/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar",
+              "sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName":"maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.126."
+          else
+            git commit -m "Publish MANIAC 1.0.126 stamina, snow and menu fixes"
+            git push
+          fi

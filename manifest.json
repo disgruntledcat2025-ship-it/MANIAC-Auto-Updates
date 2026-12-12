@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.127",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar",
-      "sha256": "2be5d59d20c7f45d977a1df139eb4977445d62a201c1fb7dc25388afa546f6db",
+      "version": "1.0.128",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.128/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar",
+      "sha256": "a4a5311ad452fd10d738f9e2c71fb251638aac871484caa84e3c916fa918f0ca",
       "fileName": "maniacgamemod.jar"
     },
     {

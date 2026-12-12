@@ -434,17 +434,22 @@ public final class ManiacJarPatcher123 {
             }
 
             if (method.name.equals("themeAccentColor") && method.desc.equals("()I")) {
-                LabelNode ordinary = new LabelNode();
-                InsnList guard = new InsnList();
-                guard.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
-                        "com/maniacgamemod/client/ManiacClientSettings", "theme", "()I", false));
-                guard.add(new IntInsnNode(Opcodes.BIPUSH, 6));
-                guard.add(new JumpInsnNode(Opcodes.IF_ICMPNE, ordinary));
-                guard.add(new LdcInsnNode(0xFF8FC8F2));
-                guard.add(new InsnNode(Opcodes.IRETURN));
-                guard.add(ordinary);
-                method.instructions.insert(guard);
-                accentFixes++;
+                int patchedReturns = 0;
+                for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+                    AbstractInsnNode next = insn.getNext();
+                    if (insn.getOpcode() == Opcodes.IRETURN) {
+                        InsnList accent = new InsnList();
+                        accent.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
+                                "com/maniacgamemod/client/ManiacClientSettings", "theme", "()I", false));
+                        accent.add(new MethodInsnNode(Opcodes.INVOKESTATIC,
+                                "com/maniacgamemod/client/ManiacThemeHooks",
+                                "accentForTheme", "(II)I", false));
+                        method.instructions.insertBefore(insn, accent);
+                        patchedReturns++;
+                    }
+                    insn = next;
+                }
+                if (patchedReturns > 0) accentFixes++;
             }
         }
 

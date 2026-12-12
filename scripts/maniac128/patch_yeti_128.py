@@ -61,19 +61,18 @@ def patch_model(data: bytes) -> bytes:
     if len(model.get("elements", [])) != 20:
         raise SystemExit("Unexpected Yeti sword model geometry; expected 20 elements.")
 
-    # Keep standard Minecraft sword rotations and pivot, but reduce the
-    # oversized third-person display scale so the blade no longer dominates
-    # the Maniac's torso. First-person remains the normal handheld scale.
+    # Keep the vanilla sword grip and pivot. The previous 0.62 scale made
+    # the third-person sword visibly too small; restore a full-size held item.
     model["display"] = {
         "thirdperson_righthand": {
             "rotation": [0, -90, 55],
             "translation": [0, 4, 0],
-            "scale": [0.62, 0.62, 0.62]
+            "scale": [0.85, 0.85, 0.85]
         },
         "thirdperson_lefthand": {
             "rotation": [0, 90, -55],
             "translation": [0, 4, 0],
-            "scale": [0.62, 0.62, 0.62]
+            "scale": [0.85, 0.85, 0.85]
         },
         "firstperson_righthand": {
             "rotation": [0, -90, 25],
@@ -139,14 +138,14 @@ def main() -> None:
             left = model["display"]["thirdperson_lefthand"]
             assert right["rotation"] == [0, -90, 55]
             assert left["rotation"] == [0, 90, -55]
-            assert right["scale"] == [0.62, 0.62, 0.62]
-            assert left["scale"] == [0.62, 0.62, 0.62]
+            assert right["scale"] == [0.85, 0.85, 0.85]
+            assert left["scale"] == [0.85, 0.85, 0.85]
             for name in TEXTURES:
                 image = Image.open(BytesIO(check.read(name)))
                 assert image.size == (16, 16), (name, image.size)
 
         os.replace(temp_path, jar)
-        print("PASS: Yeti third-person sword reduced to 0.62 scale; five UV maps unified into a brighter ice-blue palette.")
+        print("PASS: Yeti third-person sword restored to 0.85 held-item scale; five UV maps unified into a brighter ice-blue palette.")
     finally:
         if temp_path.exists():
             temp_path.unlink()

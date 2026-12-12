@@ -1,0 +1,106 @@
+name: Inspect MANIAC 1.0.128 skin catalog and Yeti entity pose
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-128-SKIN-YETI-POSE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify current releases
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.128/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar" \
+            -o inspect/maniac.jar
+          echo "a4a5311ad452fd10d738f9e2c71fb251638aac871484caa84e3c916fa918f0ca  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.73/maniaclives-1.2.73-ICY-QUESTS-FLASHLIGHT.jar" \
+            -o inspect/lives.jar
+          echo "2e2d2160664fdaeca307aa19bea2ccc826056e00694c402232d27ea65c01b3ea  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/maniac-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+
+      - name: Inspect skin catalog lifecycle and entity renderers
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          roots=[("MANIAC",Path("inspect/maniac-src")),("LIVES",Path("inspect/lives-src"))]
+          file_rx=re.compile(
+              r"ManiacSkinCatalogScreen|ManiacSkinIntegration|Skin|"
+              r"Yeti|Maniac.*Render|.*Player.*Model|.*Player.*Render|"
+              r".*Entity.*Render|.*Arm.*Model",
+              re.I
+          )
+          terms=re.compile(
+              r"render|preview|skin|profile|TLSkinCape|"
+              r"HumanoidModel|HumanoidArm|rightArm|leftArm|"
+              r"ItemInHand|itemInHand|translateToHand|"
+              r"yeti|sword|pose|armPose|MAIN_HAND|setRotation",
+              re.I
+          )
+          out=Path("inspect/skin-yeti-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for label,root in roots:
+                  files=sorted(root.rglob("*.java"))
+                  dst.write(f"\\n{'='*90}\\n{label}: {len(files)} java files\\n{'='*90}\\n")
+                  matches=[]
+                  for p in files:
+                      data=p.read_text(encoding="utf-8",errors="replace")
+                      if file_rx.search(p.name) and terms.search(data):
+                          matches.append((p,data))
+                  dst.write("Relevant files:\\n")
+                  for p,data in matches:
+                      dst.write(f" - {p.relative_to(root)} ({len(data.splitlines())} lines)\\n")
+                  for p,data in matches:
+                      lines=data.splitlines()
+                      hits=[i for i,line in enumerate(lines) if terms.search(line)]
+                      dst.write(f"\\n{'-'*80}\\nFILE: {p.relative_to(root)}\\n{'-'*80}\\n")
+                      selected=set()
+                      if p.name in {"ManiacSkinCatalogScreen.java","ManiacSkinIntegration.java"}:
+                          selected.update(range(len(lines)))
+                      else:
+                          for i in hits:
+                              selected.update(range(max(0,i-8),min(len(lines),i+17)))
+                      for i in sorted(selected):
+                          dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:80000])
+          PY
+
+      - name: Export all relevant Lives item resources
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile,re
+          jars=[("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]
+          for label,path in jars:
+              print("\\n###",label,"resources")
+              with zipfile.ZipFile(path) as z:
+                  for name in z.namelist():
+                      if name.startswith("assets/") and (name.endswith(".json") or name.endswith(".png")):
+                          if re.search(r"(flashlight|charge|battery|stamina|yeti|sword)",name,re.I):
+                              print(name)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-128-SKIN-YETI-INSPECTION
+          path: inspect/skin-yeti-report.txt
+          if-no-files-found: error

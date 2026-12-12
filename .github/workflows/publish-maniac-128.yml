@@ -1,0 +1,264 @@
+name: Publish MANIAC 1.0.128 — stable skin catalog, title layout and Yeti hold
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-128-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/maniacgamemod/client
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+
+          cp scripts/maniac128/SkinEmptySlotUploadHooks.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac128/SkinCatalogVisualHooks.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac128/VanillaTitleScreenLayout.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac128/ManiacJarPatcher128.java patch/src/patcher/java/com/maniacgamemod/tools/
+
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-1.0.128-patch'
+          EOF
+
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          group = 'com.maniacgamemod'
+          version = '1.0.128'
+          base { archivesName = 'maniac-1.0.128-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          sourceSets {
+              patcher {
+                  java.srcDir 'src/patcher/java'
+              }
+          }
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+          }
+
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniac-1.0.128-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+
+          tasks.register('runManiacJarPatcher128', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher128'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('patchJar'),
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+
+          cat > patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+      - name: Download and verify exact MANIAC 1.0.127 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" \
+            -o dist/base.jar
+          echo "2be5d59d20c7f45d977a1df139eb4977445d62a201c1fb7dc25388afa546f6db  dist/base.jar" | sha256sum --check -
+
+      - name: Compile and reobfuscate patch classes
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          cp build/reobfJar/output.jar ../dist/compiled-patch.jar
+
+      - name: Patch skin catalog, title screen and validate bytecode
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher128 \
+            -PbaseJar=../dist/base.jar \
+            -PpatchJar=../dist/compiled-patch.jar \
+            -PoutputJar=../dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
+          cd ..
+          python3 -m venv "$RUNNER_TEMP/asset-venv"
+          "$RUNNER_TEMP/asset-venv/bin/pip" install --quiet pillow
+          "$RUNNER_TEMP/asset-venv/bin/python" scripts/maniac128/patch_yeti_128.py dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
+          unzip -t dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
+          sha256sum dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar > dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar.sha256
+
+          python3 - <<'PY'
+          import zipfile, json
+          from pathlib import Path
+
+          jar=Path("dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar")
+          required={
+              "com/maniacgamemod/client/ManiacSkinCatalogScreen.class",
+              "com/maniacgamemod/client/ManiacSkinIntegration.class",
+              "com/maniacgamemod/client/SkinEmptySlotUploadHooks.class",
+              "com/maniacgamemod/client/SkinCatalogVisualHooks.class",
+              "com/maniacgamemod/client/VanillaTitleScreenLayout.class",
+              "com/maniacgamemod/client/ManiacMenuScreen.class",
+              "com/maniacgamemod/ManiacGameMod$SetReadyPacket.class",
+              "assets/maniacgamemod/models/item/yeti_sword.json",
+              "assets/maniacgamemod/textures/item/yeti_blade.png",
+          }
+          with zipfile.ZipFile(jar) as z:
+              names=set(z.namelist())
+              missing=required-names
+              if missing:
+                  raise SystemExit("Missing required entries: "+", ".join(sorted(missing)))
+              bad=z.testzip()
+              if bad:
+                  raise SystemExit("Bad JAR entry: "+bad)
+              meta=z.read("META-INF/mods.toml").decode("utf-8")
+              if 'version="1.0.128"' not in meta:
+                  raise SystemExit("Incorrect MANIAC metadata version.")
+              model=json.loads(z.read("assets/maniacgamemod/models/item/yeti_sword.json"))
+              assert model["display"]["thirdperson_righthand"]["scale"] == [0.62,0.62,0.62]
+              assert model["display"]["thirdperson_lefthand"]["scale"] == [0.62,0.62,0.62]
+              assert model["display"]["firstperson_righthand"]["rotation"] == [0,-90,25]
+              print("PASS: skin hooks, title layout, Yeti sword transforms and JAR integrity.")
+          PY
+
+      - name: Create Russian QA report
+        shell: bash
+        run: |
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar.sha256)
+          cat > dist/QA-MANIAC-128-RU.txt <<EOF
+          MANIAC 1.0.128 — каталог скинов, главное меню Minecraft и меч Йети
+          Base: MANIAC 1.0.127
+          Minecraft: 1.20.1
+          Forge build target: 47.4.29
+          SHA-256: $HASH
+
+          Changes:
+          - Skin preview no longer applies TLSkinCape external preview overrides to the actual local PlayerInfo profile; the normal skin apply path remains available.
+          - Clicking an empty catalog card opens the existing three-choice skin import dialog.
+          - A skin imported from an empty card is saved to that exact slot rather than the first empty slot in the order.
+          - The two plus rectangles are replaced with one symmetric centered plus glyph.
+          - Vanilla Minecraft TitleScreen language, options and accessibility buttons are laid out as a centered row with widths suitable for each label.
+          - Yeti sword third-person right/left hand size is reduced to 0.62 while retaining standard sword rotations and hand placement.
+          - Earlier 1.0.127 fixes are retained.
+
+          Automated validation:
+          - Java 17 / ForgeGradle compile and reobfuscation: required to pass.
+          - Exact 1.0.127 base SHA-256: required to pass.
+          - ASM transformation counts for empty-slot save, plus icon and preview isolation: required to pass.
+          - Vanilla title screen helper class compile: required to pass.
+          - Yeti model/texture check and JAR ZIP integrity: required to pass.
+          - Live Minecraft visual test: NOT PERFORMED in CI.
+          EOF
+
+      - name: Publish MANIAC 1.0.128
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.128
+          name: MANIAC 1.0.128 — skin catalog, title layout and Yeti hand pose
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            MANIAC 1.0.128:
+            - Превью каталога больше не использует внешнюю TLSkinCape-подмену профиля игрока; обычное применение скина сохранено.
+            - Клик по пустому слоту открывает общий диалог импорта с теми же тремя способами.
+            - Загруженный в пустой слот скин записывается именно в выбранную ячейку.
+            - Значок «+» выровнен и рисуется симметрично.
+            - Язык, настройки и специальные возможности в главном меню Minecraft выровнены в один центрированный ряд, ширины кнопок соответствуют надписям.
+            - Меч Йети в третьем лице уменьшен; стандартный угол удержания обычного меча сохранён.
+            Все предыдущие исправления MANIAC 1.0.127 сохранены. CI проверяет сборку, байткод, модель и JAR; визуальный тест Minecraft не выполняется в CI.
+          files: |
+            dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar
+            dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar.sha256
+            dist/QA-MANIAC-128-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path("dist/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          mods=data.setdefault("mods",[])
+          entry=next((x for x in mods if x.get("name")=="MANIAC"),None)
+          if entry is None:
+              entry={"name":"MANIAC"}
+              mods.append(entry)
+          entry.update({
+              "version":"1.0.128",
+              "jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.128/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar",
+              "sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName":"maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.128."
+          else
+            git commit -m "Publish MANIAC 1.0.128 skin catalog, title layout and Yeti pose"
+            git push
+          fi

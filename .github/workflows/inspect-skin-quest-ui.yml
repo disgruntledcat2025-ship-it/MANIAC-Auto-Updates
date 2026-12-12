@@ -1,0 +1,135 @@
+name: Inspect MANIAC 1.0.127 and Lives 1.2.72 skin, quest and render UI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SKIN-QUEST-UI"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify exact current JARs
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.127/maniacgamemod-1.0.127-YETI-SWORD-ICY-MODEL.jar" \
+            -o inspect/maniac.jar
+          echo "2be5d59d20c7f45d977a1df139eb4977445d62a201c1fb7dc25388afa546f6db  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" \
+            -o inspect/lives.jar
+          echo "c6509d2bbdd5cdecf69246fd459fe7d103e6f8e32d96c01f8cda09affd50d9e0  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+
+      - name: Extract skin, quest, theme and held-item source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, json
+
+          roots = [("MANIAC", Path("inspect/main-src")), ("LIVES", Path("inspect/lives-src"))]
+          file_filter = re.compile(
+              r"Skin|Quest|MenuScreen|SettingsScreen|Customization|Theme|Palette|"
+              r"ClientHud|PlayerRenderer|ItemInHand|ItemRenderer|Yeti|Sword|"
+              r"Model|Screen",
+              re.I
+          )
+          term = re.compile(
+              r"skin|texture|resource|reload|download|upload|png|empty|slot|plus|"
+              r"quest|theme|palette|snow|new.?year|render|drawString|drawCentered|"
+              r"mouseClicked|mouseScrolled|keyPressed|itemInHand|displayContext|"
+              r"transform|thirdperson|firstperson|yeti|sword|inventory",
+              re.I
+          )
+          out = Path("inspect/ui-source-report.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              for label, root in roots:
+                  files = sorted(root.rglob("*.java"))
+                  dst.write(f"\\n{'#'*96}\\n{label}: {len(files)} Java files\\n{'#'*96}\\n")
+                  matched = []
+                  for p in files:
+                      data = p.read_text(encoding="utf-8", errors="replace")
+                      if not file_filter.search(p.name) and not term.search(data):
+                          continue
+                      lines = data.splitlines()
+                      hits = [i for i,line in enumerate(lines) if term.search(line)]
+                      if not hits:
+                          continue
+                      if len(hits) < 2 and not file_filter.search(p.name):
+                          continue
+                      matched.append((p,lines,hits))
+                  dst.write("MATCHED CLASSES:\\n")
+                  for p,lines,hits in matched:
+                      dst.write(f" - {p.relative_to(root)} ({len(lines)} lines; {len(hits)} relevant lines)\\n")
+                  for p,lines,hits in matched:
+                      if len(lines) > 2400:
+                          continue
+                      dst.write(f"\\n{'='*92}\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n{'='*92}\\n")
+                      selected=set()
+                      if file_filter.search(p.name) and len(lines)<=1600:
+                          selected.update(range(len(lines)))
+                      else:
+                          for i in hits:
+                              selected.update(range(max(0,i-8),min(len(lines),i+16)))
+                      for i in sorted(selected):
+                          dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:85000])
+
+          for label, jarname in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+              print(f"\\n{'='*80}\\n{label} RESOURCE INDEX\\n{'='*80}")
+              with zipfile.ZipFile(jarname) as z:
+                  names = z.namelist()
+                  for name in names:
+                      if name.startswith("assets/") and (
+                          name.endswith(".png") or name.endswith(".json")
+                      ):
+                          if re.search(r"(item|sword|yeti|flash|axe|med|skin|quest|gui|menu|icon|texture|model)",name,re.I):
+                              print(name)
+          PY
+
+      - name: Inspect relevant model, texture and menu dimensions
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile, re, json
+          from pathlib import Path
+          from PIL import Image
+          for label, jarname in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+              print("\\n"+label+" ITEM MODELS AND TEXTURE DIMENSIONS")
+              with zipfile.ZipFile(jarname) as z:
+                  for name in z.namelist():
+                      if name.endswith(".png") and re.search(r"(item|skin|quest|gui)",name,re.I):
+                          try:
+                              import io
+                              image=Image.open(io.BytesIO(z.read(name)))
+                              print(name, image.size, image.mode)
+                          except Exception as exc:
+                              print(name,"IMAGE ERROR",exc)
+                      elif name.endswith(".json") and name.startswith("assets/") and re.search(r"(item|yeti|sword|axe|flash)",name,re.I):
+                          try:
+                              obj=json.loads(z.read(name))
+                              print("MODEL",name,"elements=",len(obj.get("elements",[])),"display=",obj.get("display",{}))
+                          except Exception:
+                              pass
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-127-LIVES-1272-SKIN-QUEST-UI-INSPECTION
+          path: inspect/ui-source-report.txt
+          if-no-files-found: error

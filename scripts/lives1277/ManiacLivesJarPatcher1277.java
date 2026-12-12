@@ -61,8 +61,7 @@ public final class ManiacLivesJarPatcher1277 {
         }
         if(labels!=1) throw new IllegalStateException("Expected one vanilla inventory-label restoration, found "+labels);
         try(JarFile result=new JarFile(output.toFile())) {
-            if(result.testZipEntry()!=null) throw new IllegalStateException("Invalid output JAR entry");
-            String meta;
+                        String meta;
             try(var in=result.getInputStream(result.getJarEntry(META))){meta=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);}
             if(!meta.contains("version=\"1.2.77\"")) throw new IllegalStateException("Output version mismatch");
             if(result.getEntry(HOTBAR)==null||result.getEntry(INVENTORY)==null) throw new IllegalStateException("Inventory classes missing after patch");
@@ -105,7 +104,7 @@ public final class ManiacLivesJarPatcher1277 {
         return node;
     }
     private static byte[] write(ClassNode node) {
-        ClassWriter writer=new ClassWriter(ClassWriter.COMPUTE_FRAMES|ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer=new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
     }

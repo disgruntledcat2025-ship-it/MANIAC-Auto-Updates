@@ -21,10 +21,10 @@ jobs:
       - name: Download exact published JARs
         run: |
           mkdir -p inspect
-          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.132/maniacgamemod-1.0.132-GLOBAL-ICE-SKIN-PREVIEW.jar" -o inspect/maniac.jar
-          echo "17c4209417aa15142249e0cbeb63a741e39e34d29434872b62cb1555d13e75e1  inspect/maniac.jar" | sha256sum --check -
-          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.75/maniaclives-1.2.75-CYCLIC-HOTBAR.jar" -o inspect/lives.jar
-          echo "0c3d22752118d0e386ce93c84253d9ec260d6556a5c3449b4c036212e2534590  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.133/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar" -o inspect/maniac.jar
+          echo "9b8de091d5caf6c55c2467cd9d96a3fb7bbdf9f0778e8419e10e18c817a5c9af  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.76/maniaclives-1.2.76-TWO-WAY-HOTBAR.jar" -o inspect/lives.jar
+          echo "529b94d9fa88ae7dae73fdcb6d2a7ee8b271bc2bd18aa6b91e97b239bc7b1f37  inspect/lives.jar" | sha256sum --check -
           curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
           java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/maniac-src --silent true
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true

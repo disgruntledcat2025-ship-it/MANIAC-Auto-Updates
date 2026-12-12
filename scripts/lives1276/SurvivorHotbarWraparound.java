@@ -9,7 +9,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-/** Keeps the restricted survivor hotbar cyclic even when other client listeners consume wheel input. */
+/** Keeps the restricted survivor hotbar cyclic and wraps at both ends. */
 @Mod.EventBusSubscriber(modid="maniaclives", value={Dist.CLIENT}, bus=Mod.EventBusSubscriber.Bus.FORGE)
 public final class SurvivorHotbarWraparound {
     private static final String HUD_CLASS = "com.nikita.maniaclives.ManiacLivesClientHud";
@@ -18,8 +18,8 @@ public final class SurvivorHotbarWraparound {
 
     @SubscribeEvent(priority=EventPriority.LOWEST)
     public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
-        Minecraft minecraft = Minecraft.m_91087_();
-        if (minecraft == null || minecraft.f_91074_ == null || minecraft.f_91080_ != null) return;
+        Minecraft minecraft = Minecraft.getInstance();
+        if (minecraft == null || minecraft.player == null || minecraft.screen != null) return;
         if (!shouldRestrictInventory()) return;
 
         int slotCount = inventoryHudSlotCount();
@@ -28,12 +28,12 @@ public final class SurvivorHotbarWraparound {
         double delta = event.getScrollDelta();
         if (delta == 0.0) return;
 
-        // Cancel at LOWEST so this is the final handler for restricted hotbar scrolling.
-        event.setCanceled(true);
-        Inventory inventory = minecraft.f_91074_.m_150109_();
-        int selected = Math.floorMod(inventory.f_35977_, slotCount);
+        Inventory inventory = minecraft.player.getInventory();
+        int selected = Math.floorMod(inventory.selected, slotCount);
         int steps = Math.max(1, (int)Math.round(Math.abs(delta)));
 
+        // Consume the input at the final Forge event priority and apply every notch.
+        event.setCanceled(true);
         for (int i = 0; i < steps; i++) {
             if (delta > 0.0) {
                 selected = selected == 0 ? slotCount - 1 : selected - 1;
@@ -41,7 +41,7 @@ public final class SurvivorHotbarWraparound {
                 selected = selected == slotCount - 1 ? 0 : selected + 1;
             }
         }
-        inventory.f_35977_ = selected;
+        inventory.selected = selected;
     }
 
     private static boolean shouldRestrictInventory() {

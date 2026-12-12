@@ -4,7 +4,7 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "TEMP-MANIAC-123-RELEASE"
+      - "TEMP-MANIAC-124-RELEASE"
   workflow_dispatch:
 
 permissions:

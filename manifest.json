@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.125",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.125/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar",
-      "sha256": "b07fb990942b61bca17cd975e9f64a1025c6b06a74f4c14d6732a3857345d8c0",
+      "version": "1.0.126",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.126/maniacgamemod-1.0.126-STAMINA-SNOW-MENU-FIX.jar",
+      "sha256": "b46547bf6b9d5a2f18f3f39322cf7b3b1cbe04686ab81efcdafbf4ef3ed58cae",
       "fileName": "maniacgamemod.jar"
     },
     {

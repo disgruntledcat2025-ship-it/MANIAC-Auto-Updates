@@ -38,8 +38,7 @@ public final class LivesJarPatcher1273 {
 
         int applyThemeHooks = 0;
         int mappedColorArgs = 0;
-        int mappedRenderFills = 0;
-        int mappedTextColors = 0;
+        int mappedTextCalls = 0;
 
         output.toAbsolutePath().getParent().toFile().mkdirs();
         try (JarFile baseJar = new JarFile(base.toFile());
@@ -75,8 +74,7 @@ public final class LivesJarPatcher1273 {
                         data = stats.bytes;
                         applyThemeHooks += stats.applyHooks;
                         mappedColorArgs += stats.colorArgs;
-                        mappedRenderFills += stats.renderFills;
-                        mappedTextColors += stats.textColors;
+                        mappedTextCalls += stats.textCalls;
                     }
                     default -> { }
                 }
@@ -97,9 +95,10 @@ public final class LivesJarPatcher1273 {
         }
 
         require("post-accent theme hook", applyThemeHooks, 1);
-        require("skill-tree/quest color argument maps", mappedColorArgs, 12);
-        require("skill-tree render fill color maps", mappedRenderFills, 1);
-        require("skill-tree text/muted maps", mappedTextColors, 2);
+        require("skill-tree/quest color argument maps", mappedColorArgs, 19);
+        if (mappedTextCalls < 4) {
+            throw new IllegalStateException("Expected several themed skill-tree/quest text calls, found " + mappedTextCalls);
+        }
 
         try (JarFile result = new JarFile(output.toFile())) {
             for (String required : new String[]{SKILL_TREE, THEME_BRIDGE,
@@ -122,8 +121,7 @@ public final class LivesJarPatcher1273 {
         System.out.println("PASS: Maniac Lives 1.2.73 patched.");
         System.out.println("Skill tree/quest theme apply hooks: " + applyThemeHooks);
         System.out.println("Color argument maps: " + mappedColorArgs);
-        System.out.println("Background fill maps: " + mappedRenderFills);
-        System.out.println("Text/muted palette maps: " + mappedTextColors);
+        System.out.println("Themed skill-tree/quest text draw calls: " + mappedTextCalls);
         System.out.println("New classes merged: " + replacements.keySet());
     }
 
@@ -147,7 +145,7 @@ public final class LivesJarPatcher1273 {
     }
 
     private record TransformStats(byte[] bytes, int applyHooks,
-                                  int colorArgs, int renderFills, int textColors) {}
+                                  int colorArgs, int textCalls) {}
 
     private static ClassNode readNode(byte[] original) {
         ClassNode node = new ClassNode(Opcodes.ASM9);
@@ -159,6 +157,25 @@ public final class LivesJarPatcher1273 {
         ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
+    }
+
+    private static int mapTextCalls(MethodNode method) {
+        int count = 0;
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+            AbstractInsnNode next = insn.getNext();
+            if (insn instanceof MethodInsnNode call
+                    && call.getOpcode() == Opcodes.INVOKEVIRTUAL
+                    && call.owner.equals("net/minecraft/client/gui/GuiGraphics")
+                    && call.name.equals("m_280137_")
+                    && call.desc.endsWith("III)V")) {
+                method.instructions.insertBefore(call, new MethodInsnNode(Opcodes.INVOKESTATIC,
+                        "com/nikita/maniaclives/client/ManiacLivesThemeBridge",
+                        "mapColor", "(I)I", false));
+                count++;
+            }
+            insn = next;
+        }
+        return count;
     }
 
     private static void mapLocal(MethodNode method, int local) {
@@ -175,8 +192,7 @@ public final class LivesJarPatcher1273 {
         ClassNode node = readNode(original);
         int applyHooks = 0;
         int colorArgs = 0;
-        int renderFills = 0;
-        int textColors = 0;
+        int textCalls = 0;
 
         for (MethodNode method : node.methods) {
             switch (method.name) {
@@ -204,31 +220,20 @@ public final class LivesJarPatcher1273 {
                         if (insn instanceof MethodInsnNode call
                                 && call.getOpcode() == Opcodes.INVOKEVIRTUAL
                                 && call.owner.equals("net/minecraft/client/gui/GuiGraphics")
-                                && call.name.equals("m_280509_")
-                                && call.desc.equals("(IIIII)V")) {
+                                && call.name.equals("m_280137_")
+                                && call.desc.endsWith("III)V")) {
                             method.instructions.insertBefore(call, new MethodInsnNode(Opcodes.INVOKESTATIC,
                                     "com/nikita/maniaclives/client/ManiacLivesThemeBridge",
                                     "mapColor", "(I)I", false));
-                            renderFills++;
-                        }
-
-                        // text and muted local variables are initialized from
-                        // fixed neutral colors; remap those integer constants.
-                        if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof Integer color
-                                && (color == -7173502 || color == -1843756)) {
-                            method.instructions.insert(insn, new MethodInsnNode(Opcodes.INVOKESTATIC,
-                                    "com/nikita/maniaclives/client/ManiacLivesThemeBridge",
-                                    "mapColor", "(I)I", false));
-                            textColors++;
+                            textCalls++;
                         }
                         insn = next;
                     }
                 }
                 case "renderUpgrades", "renderQuests" -> {
-                    // instance locals: this=0, graphics=1, text=2, muted=3
-                    mapLocal(method, 2);
-                    mapLocal(method, 3);
-                    colorArgs += 2;
+                    // Direct labels use GuiGraphics.drawString. Colors passed
+                    // into child helpers are mapped by those helpers below.
+                    textCalls += mapTextCalls(method);
                 }
                 case "drawDiagonalProgressBranch" -> {
                     mapLocal(method, 5);
@@ -236,6 +241,10 @@ public final class LivesJarPatcher1273 {
                 }
                 case "drawProgressBranch" -> {
                     mapLocal(method, 6);
+                    colorArgs++;
+                }
+                case "node" -> {
+                    mapLocal(method, 5);
                     colorArgs++;
                 }
                 case "nodeFade" -> {
@@ -284,6 +293,6 @@ public final class LivesJarPatcher1273 {
             }
         }
 
-        return new TransformStats(writeNode(node), applyHooks, colorArgs, renderFills, textColors);
+        return new TransformStats(writeNode(node), applyHooks, colorArgs, textCalls);
     }
 }

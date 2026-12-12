@@ -46,19 +46,25 @@ public final class VanillaTitleScreenLayout {
         if (accessibility != null) row.add(accessibility);
         if (row.size() != 3) return;
 
-        int[] widths = {54, 198, 252};
-        int gap = 8;
-        int total = widths[0] + widths[1] + widths[2] + gap * 2;
+        // Keep Minecraft's native button dimensions. The old fixed widths
+        // (54/198/252) stretched the row to over 500 px and made the controls
+        // look detached from the vanilla title-screen layout.
+        int gap = 4;
+        int total = row.stream().mapToInt(AbstractWidget::getWidth).sum()
+                + gap * (row.size() - 1);
         int x = Math.max(4, (screen.width - total) / 2);
         int y = row.stream().mapToInt(AbstractWidget::getY).min().orElse(screen.height - 28);
-        int height = Math.max(20, row.stream().mapToInt(AbstractWidget::getHeight).max().orElse(20));
 
-        for (int i = 0; i < row.size(); i++) {
-            AbstractWidget widget = row.get(i);
-            widget.setWidth(widths[i]);
-            widget.setHeight(height);
+        for (AbstractWidget widget : row) {
+            int width = widget.getWidth();
+            int height = widget.getHeight();
             widget.setPosition(x, y);
-            x += widths[i] + gap;
+            // Do not resize native language/options/accessibility controls.
+            if (widget.getWidth() != width || widget.getHeight() != height) {
+                widget.setWidth(width);
+                widget.setHeight(height);
+            }
+            x += width + gap;
         }
     }
 }

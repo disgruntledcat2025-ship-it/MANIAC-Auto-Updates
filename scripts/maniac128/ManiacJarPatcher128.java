@@ -172,26 +172,26 @@ public final class ManiacJarPatcher128 {
         boolean foundCardMethod = false;
 
         for (MethodNode method : node.methods) {
-            // Replace the one order.indexOf("-") invocation wherever it is
-            // located; keep the clicked empty slot if the import was opened
-            // from a particular card.
-            for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
-                AbstractInsnNode next = insn.getNext();
-                if (insn instanceof MethodInsnNode call
-                        && call.name.equals("indexOf")
-                        && call.desc.equals("(Ljava/lang/Object;)I")
-                        && (call.owner.equals("java/util/List") || call.owner.equals("java/util/ArrayList"))) {
-                    AbstractInsnNode marker = previousOpcode(insn);
-                    if (marker instanceof LdcInsnNode constant && "-".equals(constant.cst)) {
-                        call.setOpcode(Opcodes.INVOKESTATIC);
-                        call.owner = "com/maniacgamemod/client/SkinEmptySlotUploadHooks";
-                        call.name = "chooseOrderIndex";
-                        call.desc = "(Ljava/util/List;Ljava/lang/Object;)I";
-                        call.itf = false;
-                        saveRoute++;
+            // Only the persistence path should choose the clicked empty slot.
+            // The other indexOf("-") calls manage unrelated catalog ordering.
+            if (method.name.equals("saveAndApplySkin")) {
+                for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+                    AbstractInsnNode next = insn.getNext();
+                    if (insn instanceof MethodInsnNode call
+                            && call.name.equals("indexOf")
+                            && call.desc.equals("(Ljava/lang/Object;)I")) {
+                        AbstractInsnNode marker = previousOpcode(insn);
+                        if (marker instanceof LdcInsnNode constant && "-".equals(constant.cst)) {
+                            call.setOpcode(Opcodes.INVOKESTATIC);
+                            call.owner = "com/maniacgamemod/client/SkinEmptySlotUploadHooks";
+                            call.name = "chooseOrderIndex";
+                            call.desc = "(Ljava/util/List;Ljava/lang/Object;)I";
+                            call.itf = false;
+                            saveRoute++;
+                        }
                     }
+                    insn = next;
                 }
-                insn = next;
             }
 
             if (method.name.equals("drawSkinCard")) {

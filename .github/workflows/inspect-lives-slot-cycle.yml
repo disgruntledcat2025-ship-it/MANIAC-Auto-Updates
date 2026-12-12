@@ -1,0 +1,76 @@
+name: Inspect Maniac Lives 1.2.71 five-slot cycling
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-SLOT-CYCLE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify Maniac Lives 1.2.71
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.71/maniaclives-1.2.71.jar" \
+            -o inspect/lives.jar
+          echo "ea4af559e01a9e33a4c8c386dc6baff4a44dff019b09a5291f0dc0ec1303dff7  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+
+      - name: Find five-slot inventory navigation
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("inspect/src")
+          file_pattern = re.compile(r"Inventory|Hotbar|Quick|Slot|Hud|Client|Screen|Key", re.I)
+          term = re.compile(
+              r"slot|selected|scroll|wheel|next|previous|wrap|index|"
+              r"keyPressed|mouseScrolled|mouseClicked|HOTBAR|inventory",
+              re.I
+          )
+          out = Path("inspect/five-slot-report.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              files = sorted(root.rglob("*.java"))
+              dst.write(f"Java files: {len(files)}\\n")
+              for p in files:
+                  data = p.read_text(encoding="utf-8", errors="replace")
+                  if not file_pattern.search(p.name) and not term.search(data):
+                      continue
+                  lines = data.splitlines()
+                  hits = [i for i,line in enumerate(lines) if term.search(line)]
+                  if not hits:
+                      continue
+                  if not file_pattern.search(p.name) and len(hits)<2:
+                      continue
+                  dst.write(f"\\n{'='*88}\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n{'='*88}\\n")
+                  selected=set()
+                  if file_pattern.search(p.name) and len(lines)<=1500:
+                      selected.update(range(len(lines)))
+                  else:
+                      for i in hits:
+                          selected.update(range(max(0,i-12),min(len(lines),i+24)))
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:85000])
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1271-FIVE-SLOT-INSPECTION
+          path: inspect/five-slot-report.txt
+          if-no-files-found: error

@@ -1,0 +1,80 @@
+name: Inspect vanilla Yeti sword model and hand pose paths
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-YETI-HAND-TRANSFORMS"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download exact MANIAC 1.0.128
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.128/maniacgamemod-1.0.128-SKIN-CATALOG-MENU-YETI-POSE.jar" \
+            -o inspect/maniac.jar
+          echo "a4a5311ad452fd10d738f9e2c71fb251638aac871484caa84e3c916fa918f0ca  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+
+      - name: Search every class for custom arm transforms
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, json
+
+          root=Path("inspect/src")
+          patterns=re.compile(
+              r"setRotation|xRot|yRot|zRot|rightArm|leftArm|armPose|"
+              r"HumanoidArm|ItemInHandRenderer|translateToHand|"
+              r"MANIAC|maniac|Yeti|yeti|sword|heldItem|mainHand|"
+              r"ItemDisplayContext|thirdperson_righthand|PoseStack",
+              re.I
+          )
+          out=Path("inspect/hand-pose-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for p in sorted(root.rglob("*.java")):
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  hits=[i for i,line in enumerate(lines) if patterns.search(line)]
+                  # Print only likely mod-owned renderer / player state / sword sources.
+                  if not hits or not re.search(r"Maniac|Yeti|Sword|Player|Render|Animation|Role|Skin",p.name,re.I):
+                      continue
+                  dst.write(f"\\nFILE: {p.relative_to(root)} ({len(lines)} lines)\\n")
+                  selected=set()
+                  for i in hits:
+                      selected.update(range(max(0,i-5),min(len(lines),i+10)))
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\\n")
+
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+              model=json.loads(z.read("assets/maniacgamemod/models/item/yeti_sword.json"))
+              vanilla=json.loads(z.read("assets/minecraft/models/item/iron_sword.json"))
+              out2=Path("inspect/yeti-model-comparison.json")
+              out2.write_text(json.dumps({
+                  "yeti_parent":model.get("parent"),
+                  "yeti_display":model.get("display"),
+                  "yeti_element_count":len(model.get("elements",[])),
+                  "vanilla_iron_sword":vanilla,
+              },ensure_ascii=False,indent=2),encoding="utf-8")
+              print("YETI VS VANILLA MODEL:")
+              print(out2.read_text(encoding="utf-8"))
+          print("\\nARM / ITEM POSE SEARCH:")
+          print(out.read_text(encoding="utf-8")[:50000])
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YETI-HAND-TRANSFORM-COMPARISON
+          path: |
+            inspect/hand-pose-report.txt
+            inspect/yeti-model-comparison.json
+          if-no-files-found: error

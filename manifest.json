@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.122",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.122/maniacgamemod-1.0.122-ROUND-ROSTER-SLAB-ICICLE.jar",
-      "sha256": "1be8b2c54fa0cb7633f0eedd99cc63fb60d1be6cbee6fbec87d83cf13f4c1b72",
+      "version": "1.0.123",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.123/maniacgamemod-1.0.123-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar",
+      "sha256": "e513cc7d7091b7bce17dd256f88759a47fe961ab357eaed6badeff0c4a1a61fb",
       "fileName": "maniacgamemod.jar"
     },
     {

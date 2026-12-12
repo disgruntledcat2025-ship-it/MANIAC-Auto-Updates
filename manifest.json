@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.76",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.76/maniaclives-1.2.76-TWO-WAY-HOTBAR.jar",
-      "sha256": "529b94d9fa88ae7dae73fdcb6d2a7ee8b271bc2bd18aa6b91e97b239bc7b1f37",
+      "version": "1.2.77",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.77/maniaclives-1.2.77-UNIVERSAL-INVENTORY-HOTBAR.jar",
+      "sha256": "883293f9d9da6928acb163fb4914fedd756aaba852926572917c6c38e48db810",
       "fileName": "maniaclives.jar"
     }
   ]

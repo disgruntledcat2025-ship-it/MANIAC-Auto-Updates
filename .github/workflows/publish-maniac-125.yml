@@ -1,0 +1,260 @@
+name: Publish MANIAC 1.0.125 — ability recovery, exhaustion and icy NEW YEAR
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-125-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/maniacgamemod/client
+          mkdir -p patch/src/main/java/com/maniacgamemod
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+
+          cp scripts/maniac125/ManiacAbilityRecoveryHooks.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac125/NewYearPalette.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac125/NewYearSnowOverlay.java patch/src/main/java/com/maniacgamemod/client/
+          cp scripts/maniac125/ManiacJarPatcher125.java patch/src/patcher/java/com/maniacgamemod/tools/
+
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-1.0.125-patch'
+          EOF
+
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          group = 'com.maniacgamemod'
+          version = '1.0.125'
+          base { archivesName = 'maniac-1.0.125-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          sourceSets {
+              patcher {
+                  java.srcDir 'src/patcher/java'
+              }
+          }
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+              patcherImplementation 'org.ow2.asm:asm-analysis:9.7'
+          }
+
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniac-1.0.125-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+
+          tasks.register('runManiacJarPatcher125', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher125'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('patchJar'),
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+
+          cat > patch/gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8
+          org.gradle.daemon=false
+          EOF
+
+      - name: Download and verify exact MANIAC 1.0.124 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.124/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar" \
+            -o dist/base.jar
+          echo "2b982b542cace1f7203611b5a12c3a949d7f41328845ad7b612a012048f09f84  dist/base.jar" | sha256sum --check -
+
+      - name: Compile and reobfuscate patch classes
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          cp build/reobfJar/output.jar ../dist/compiled-patch.jar
+
+      - name: Patch MANIAC JAR and verify bytecode
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher125 \
+            -PbaseJar=../dist/base.jar \
+            -PpatchJar=../dist/compiled-patch.jar \
+            -PoutputJar=../dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar
+          cd ..
+          unzip -t dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar
+          sha256sum dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar > dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar.sha256
+
+          python3 - <<'PY'
+          import zipfile
+          from pathlib import Path
+
+          jar = Path("dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar")
+          required = {
+              "com/maniacgamemod/ManiacGameMod.class",
+              "com/maniacgamemod/ManiacGameMod$SetReadyPacket.class",
+              "com/maniacgamemod/ManiacAbilityRecoveryHooks.class",
+              "com/maniacgamemod/client/SurvivorStaminaClientEvents.class",
+              "com/maniacgamemod/stamina/SurvivorStaminaServerEvents.class",
+              "com/maniacgamemod/client/NewYearPalette.class",
+              "com/maniacgamemod/client/NewYearSnowOverlay.class",
+          }
+          with zipfile.ZipFile(jar) as z:
+              names = set(z.namelist())
+              missing = required - names
+              if missing:
+                  raise SystemExit("Missing required classes: " + ", ".join(sorted(missing)))
+              bad = z.testzip()
+              if bad:
+                  raise SystemExit("Bad JAR entry: " + bad)
+              meta = z.read("META-INF/mods.toml").decode("utf-8")
+              if 'version="1.0.125"' not in meta:
+                  raise SystemExit("Incorrect mod metadata version.")
+              print("PASS: required classes, ZIP integrity and metadata")
+          PY
+
+      - name: Create Russian QA report
+        shell: bash
+        run: |
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar.sha256)
+          cat > dist/QA-MANIAC-125-RU.txt <<EOF
+          MANIAC 1.0.125 — восстановление способности, стамина и ледяная тема
+          Base: MANIAC 1.0.124
+          Minecraft: 1.20.1
+          Forge build target: 47.4.29
+          SHA-256: $HASH
+
+          Changes:
+          - Limited ability mode restores one charge after the configured cooldown, then starts the cooldown for the next charge until maximum charges are restored.
+          - Existing cooldown mode (mode 0) is not modified.
+          - If an old limited-mode save has no pending cooldown while charges are missing, the first missing charge is restored and the recovery cycle is started.
+          - Exhausted survivors receive a longer, stronger Slowness effect (8 ticks, amplifier 3) on the client and server when sprint is requested.
+          - The common sprint-request branch covers CTRL+W, CTRL+SPACE and CTRL+SPACE+W.
+          - NEW YEAR uses a deeper icy-blue palette while preserving dark panels and readable pale-blue text.
+          - Snow particles increased from 26 to 120; small decorative icicles are drawn in the gap beside the eight left navigation rows of the customization screen.
+          - The verifier-safe ready handler and other 1.0.124 fixes are retained.
+
+          Automated validation:
+          - Java 17 / ForgeGradle compilation and reobfuscation: required to pass.
+          - Exact 1.0.124 base SHA-256: required to pass.
+          - Limited ability hooks and client/server exhausted-slow transforms: required to match exact expected counts.
+          - BasicVerifier on the 1.0.124 ready-packet handler: required to pass.
+          - JAR ZIP integrity, required classes and metadata: required to pass.
+          - Live Minecraft match and visual playtest: NOT PERFORMED in CI.
+          EOF
+
+      - name: Publish MANIAC 1.0.125
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.125
+          name: MANIAC 1.0.125 — ability recovery, exhausted stamina and icy NEW YEAR
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            MANIAC 1.0.125:
+            - В ограниченном режиме способность восстанавливает по одному заряду после перезарядки, пока не заполнится весь лимит.
+            - Обычный режим кулдауна сохранён.
+            - При попытке спринта с нулевой стаминой Выживший получает более длительное и сильное замедление; обработаны CTRL+W, CTRL+SPACE и CTRL+SPACE+W.
+            - NEW YEAR теперь заметно более ледяная и синяя, но остаётся тёмной.
+            - Снега стало больше; около восьми пунктов слева в меню кастомизации добавлены небольшие декоративные сосульки.
+            - Сохранена проверка загрузки из 1.0.124.
+            CI проверяет компиляцию, преобразование байткода и целостность JAR. Полный игровой тест Minecraft не выполняется в CI.
+          files: |
+            dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar
+            dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar.sha256
+            dist/QA-MANIAC-125-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib
+          import json
+          from pathlib import Path
+
+          jar = Path("dist/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar")
+          path = Path("manifest.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          mods = data.setdefault("mods", [])
+          entry = next((item for item in mods if item.get("name") == "MANIAC"), None)
+          if entry is None:
+              entry = {"name": "MANIAC"}
+              mods.append(entry)
+          entry.update({
+              "version": "1.0.125",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.125/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest is already current."
+          else
+            git commit -m "Publish MANIAC 1.0.125 ability, stamina and icy UI fixes"
+            git push
+          fi

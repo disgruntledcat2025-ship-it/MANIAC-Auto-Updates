@@ -57,13 +57,7 @@ public final class VanillaTitleScreenLayout {
 
         for (AbstractWidget widget : row) {
             int width = widget.getWidth();
-            int height = widget.getHeight();
             widget.setPosition(x, y);
-            // Do not resize native language/options/accessibility controls.
-            if (widget.getWidth() != width || widget.getHeight() != height) {
-                widget.setWidth(width);
-                widget.setHeight(height);
-            }
             x += width + gap;
         }
     }

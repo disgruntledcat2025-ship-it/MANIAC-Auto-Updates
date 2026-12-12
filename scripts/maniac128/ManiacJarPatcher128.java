@@ -57,7 +57,7 @@ public final class ManiacJarPatcher128 {
                 meta = new String(in.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
             }
             if (!meta.contains("modId=\"maniacgamemod\"")
-                    || !meta.contains("version=\"1.0.127\"")) {
+                    || !meta.contains("version=\"1.0.126\"")) {
                 throw new IllegalStateException("Expected exact MANIAC 1.0.127 base JAR.");
             }
 
@@ -74,7 +74,7 @@ public final class ManiacJarPatcher128 {
 
                 switch (name) {
                     case MODS_TOML -> data = meta.replaceFirst(
-                            "version=\"1\\.0\\.127\"", "version=\"1.0.128\"")
+                            "version=\"1\\.0\\.126\"", "version=\"1.0.128\"")
                             .getBytes(java.nio.charset.StandardCharsets.UTF_8);
                     case SKIN_SCREEN -> {
                         TransformStats stats = transformSkinCatalog(data);

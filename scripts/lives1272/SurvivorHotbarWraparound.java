@@ -1,6 +1,6 @@
 package com.nikita.maniaclives.client;
 
-import com.nikita.maniaclives.ManiacLivesClientHud;
+import java.lang.reflect.Method;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.scores.Team;
@@ -13,18 +13,20 @@ import net.minecraftforge.fml.common.Mod;
 /** Wrap the restricted Survivor hotbar when the mouse wheel passes its last unlocked slot. */
 @Mod.EventBusSubscriber(modid = "maniaclives", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class SurvivorHotbarWraparound {
+    private static final String HUD_CLASS = "com.nikita.maniaclives.ManiacLivesClientHud";
+
     private SurvivorHotbarWraparound() {}
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onMouseScroll(InputEvent.MouseScrollingEvent event) {
         Minecraft minecraft = Minecraft.getInstance();
         if (minecraft == null || minecraft.player == null || minecraft.screen != null) return;
-        if (!ManiacLivesClientHud.shouldRestrictInventory()) return;
+        if (!shouldRestrictInventory()) return;
 
         Team team = minecraft.player.getTeam();
         if (team == null || !"survivors".equalsIgnoreCase(team.getName())) return;
 
-        int slotCount = ManiacLivesClientHud.inventoryHudSlotCount();
+        int slotCount = inventoryHudSlotCount();
         if (slotCount < 2 || slotCount >= 9) return;
 
         double delta = event.getScrollDelta();
@@ -34,7 +36,30 @@ public final class SurvivorHotbarWraparound {
         int step = delta > 0.0 ? -1 : 1;
         inventory.selected = Math.floorMod(inventory.selected + step, slotCount);
 
-        // Prevent vanilla's 9-slot handler from immediately overwriting the wrapped selection.
+        // Prevent vanilla's 9-slot handler from overwriting the wrapped selection.
         event.setCanceled(true);
+    }
+
+    private static boolean shouldRestrictInventory() {
+        try {
+            Class<?> hud = Class.forName(HUD_CLASS);
+            Method method = hud.getDeclaredMethod("shouldRestrictInventory");
+            method.setAccessible(true);
+            return Boolean.TRUE.equals(method.invoke(null));
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static int inventoryHudSlotCount() {
+        try {
+            Class<?> hud = Class.forName(HUD_CLASS);
+            Method method = hud.getDeclaredMethod("inventoryHudSlotCount");
+            method.setAccessible(true);
+            Object result = method.invoke(null);
+            return result instanceof Number number ? number.intValue() : 9;
+        } catch (Throwable ignored) {
+            return 9;
+        }
     }
 }

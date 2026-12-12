@@ -1,0 +1,131 @@
+name: Publish MANIAC 1.0.133 — fix maniac preview and players navigation
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-133-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download Gradle 8.8
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors "https://services.gradle.org/distributions/gradle-8.8-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+      - name: Create isolated Forge patch project
+        run: |
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+          cp scripts/maniac133/ManiacJarPatcher133.java patch/src/patcher/java/com/maniacgamemod/tools/
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { gradlePluginPortal(); maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
+          }
+          rootProject.name = 'maniac-1.0.133-patch'
+          EOF
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+          group = 'com.maniacgamemod'
+          version = '1.0.133'
+          base { archivesName = 'maniac-1.0.133-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          sourceSets { patcher { java.srcDir 'src/patcher/java' } }
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs { configureEach { workingDirectory project.file('run') }; client {}; server { args '--nogui' } }
+          }
+          repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+          }
+          tasks.named('jar', Jar).configure { archiveFileName = 'maniac-1.0.133-patch.jar'; finalizedBy 'reobfJar' }
+          tasks.register('runManiacJarPatcher133', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher133'
+              doFirst { args = [project.property('baseJar'),project.property('outputJar')] }
+          }
+          EOF
+          echo 'org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8' > patch/gradle.properties
+          echo 'org.gradle.daemon=false' >> patch/gradle.properties
+      - name: Download and verify exact MANIAC 1.0.132 base
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.132/maniacgamemod-1.0.132-GLOBAL-ICE-SKIN-PREVIEW.jar" -o dist/base.jar
+          echo "17c4209417aa15142249e0cbeb63a741e39e34d29434872b62cb1555d13e75e1  dist/base.jar" | sha256sum --check -
+          unzip -t dist/base.jar
+      - name: Compile patcher and run bytecode patches
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean compilePatcherJava
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacJarPatcher133 -PbaseJar=../dist/base.jar -PoutputJar=../dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar
+          cd ..
+          unzip -t dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar
+          sha256sum dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar > dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar.sha256
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar.sha256)
+          cat > dist/QA-MANIAC-133-RU.txt <<EOF
+          MANIAC 1.0.133
+          Base: MANIAC 1.0.132
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Исправления:
+          - В 3D-превью настроек маньяка очищается ModelData.url: раньше туда ошибочно записывался путь PNG-текстуры. Модель сбрасывается в штатный MPM preview-режим как в каталоге скинов, а сама текстура по-прежнему задаётся через skin override.
+          - Навигация «ИГРОКИ» выравнивается по той же верхней координате и шагу строк, что и шесть штатных категорий; исключено наложение на «ИНТЕРФЕЙС».
+          - В ручном режиме ролей высота панели настроек не меньше 310 условных единиц, чтобы нижний пункт и «НАЗАД» не пересекались.
+          - Стили кнопок и их стандартная Minecraft-отрисовка не менялись.
+          - Целостность JAR и счётчики внедрений проверяются в CI.
+          Визуальная проверка в работающем Minecraft не выполнялась.
+          EOF
+      - name: Publish MANIAC 1.0.133
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.133
+          name: MANIAC 1.0.133 — maniac preview and navigation fixes
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Corrected the MPM model preview URL handling in the maniac settings preview.
+            - Aligned the manual Players navigation entry with the six normal settings categories.
+            - Preserved the existing Minecraft button rendering.
+            - CI verifies bytecode patch counts and JAR integrity; in-game visual testing is not performed.
+          files: |
+            dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar
+            dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar.sha256
+            dist/QA-MANIAC-133-RU.txt
+      - name: Update updater manifest
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib,json
+          from pathlib import Path
+          jar=Path("dist/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar")
+          path=Path("manifest.json")
+          data=json.loads(path.read_text(encoding="utf-8"))
+          entry=next((x for x in data.setdefault("mods",[]) if x.get("name")=="MANIAC"),None)
+          if entry is None:
+              entry={"name":"MANIAC"}
+              data["mods"].append(entry)
+          entry.update({"version":"1.0.133","jarUrl":"https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.133/maniacgamemod-1.0.133-MANIAC-PREVIEW-NAV-FIX.jar","sha256":hashlib.sha256(jar.read_bytes()).hexdigest(),"fileName":"maniacgamemod.jar"})
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+"\n",encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if ! git diff --cached --quiet; then git commit -m "Publish MANIAC 1.0.133 preview and navigation fixes"; git push; fi

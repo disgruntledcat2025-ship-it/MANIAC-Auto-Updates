@@ -1,0 +1,86 @@
+name: Inspect Yeti sword mechanics and hand pose
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-YETI-SWORD"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.123
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.123/maniacgamemod-1.0.123-ICICLE-LIVES-ROSTER-ABILITY-ICY-UI.jar" \
+            -o inspect/maniac.jar
+          echo "e513cc7d7091b7bce17dd256f88759a47fe961ab357eaed6badeff0c4a1a61fb  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+
+      - name: Extract Yeti sword, item registration, damage and renderer paths
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("inspect/src")
+          terms = re.compile(
+              r"YETI_SWORD|yeti_sword|YetiSword|SwordItem|sword|"
+              r"AttackEntityEvent|LivingHurtEvent|LivingAttackEvent|"
+              r"attackStrength|attackCooldown|attackSpeed|"
+              r"getUseAnimation|UseAnim|HumanoidArm|swing|"
+              r"PlayerRenderer|HumanoidModel|ItemInHand|"
+              r"ItemAttributeModifierEvent|ATTACK_SPEED|ATTACK_DAMAGE",
+              re.I
+          )
+          preferred = re.compile(
+              r"ModItems|Yeti|Sword|ServerEvents|ManiacGameMod|"
+              r"ClientEvents|Renderer|Animation|Item"
+          )
+          out = Path("inspect/yeti-sword-report.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              files = sorted(root.rglob("*.java"))
+              matches = []
+              for p in files:
+                  data = p.read_text(encoding="utf-8", errors="replace")
+                  if terms.search(data) or preferred.search(p.name):
+                      matches.append((p, data))
+              dst.write(f"Total Java source files: {len(files)}\nRelevant files: {len(matches)}\n")
+              for p, data in matches:
+                  lines = data.splitlines()
+                  # Avoid dumping generic base-game helpers unless they contain exact Yeti references.
+                  hits = [i for i, line in enumerate(lines) if terms.search(line)]
+                  if not hits and not re.search(r"Yeti|YETI_SWORD", data):
+                      continue
+                  dst.write(f"\n{'='*96}\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n{'='*96}\n")
+                  selected = set()
+                  if p.name in {"ModItems.java", "ServerEvents.java"} and len(lines) <= 1800:
+                      selected.update(range(len(lines)))
+                  else:
+                      for i in hits:
+                          selected.update(range(max(0, i-15), min(len(lines), i+28)))
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\n")
+          print(out.read_text(encoding="utf-8")[:75000])
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-123-YETI-SWORD-INSPECTION
+          path: inspect/yeti-sword-report.txt
+          if-no-files-found: error

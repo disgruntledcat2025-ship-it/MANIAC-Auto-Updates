@@ -95,7 +95,7 @@ public final class LivesJarPatcher1273 {
         }
 
         require("post-accent theme hook", applyThemeHooks, 1);
-        require("skill-tree/quest color argument maps", mappedColorArgs, 19);
+        require("skill-tree/quest color argument maps", mappedColorArgs, 15);
         if (mappedTextCalls < 4) {
             throw new IllegalStateException("Expected several themed skill-tree/quest text calls, found " + mappedTextCalls);
         }

@@ -1,0 +1,50 @@
+name: Inspect MANIAC settings bytecode for snow slider insertion
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SETTINGS-BYTECODE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download MANIAC 1.0.125
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.125/maniacgamemod-1.0.125-ABILITY-RECOVERY-ICY-UI.jar" -o maniac.jar
+      - name: Dump target method bytecode
+        shell: bash
+        run: |
+          javap -classpath maniac.jar -c -p com.maniacgamemod.client.ManiacSettingsScreen > settings.javap.txt
+          javap -classpath maniac.jar -c -p com.maniacgamemod.client.ManiacMenuScreen > menu.javap.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          for file, names in [
+              ("settings.javap.txt", ["contentRowCount", "panelHeightForLayout", "drawInterfaceSettings", "m_6375_"]),
+              ("menu.javap.txt", ["renderStatic"])
+          ]:
+              s=Path(file).read_text()
+              print("\\n###",file)
+              for name in names:
+                  starts=[m.start() for m in re.finditer(r"(?m)^\\s*(?:private|public|protected).*\\b"+re.escape(name)+r"\\(",s)]
+                  for i in starts:
+                      j=s.find("\\n  ",i+10)
+                      print(s[i:j if j>0 else None])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-125-SETTINGS-BYTECODE
+          path: |
+            settings.javap.txt
+            menu.javap.txt
+          if-no-files-found: error

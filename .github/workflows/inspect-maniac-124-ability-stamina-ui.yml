@@ -1,0 +1,111 @@
+name: Inspect MANIAC 1.0.124 ability, stamina and icy UI
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-124-ABILITY-STAMINA-UI"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify current jars
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.124/maniacgamemod-1.0.124-READY-STACKMAP-FIX.jar" \
+            -o inspect/maniac.jar
+          echo "2b982b542cace1f7203611b5a12c3a949d7f41328845ad7b612a012048f09f84  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.71/maniaclives-1.2.71.jar" \
+            -o inspect/lives.jar
+          echo "ea4af559e01a9e33a4c8c386dc6baff4a44dff019b09a5291f0dc0ec1303dff7  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+
+      - name: Extract ability, stamina and theme source
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          roots = [("MANIAC", Path("inspect/main-src")), ("LIVES", Path("inspect/lives-src"))]
+          filename = re.compile(
+              r"ManiacGameMod|SurvivorStamina|Stamina|Ability|ManiacClientSettings|"
+              r"ManiacGuiUtils|ManiacMenuScreen|ManiacCustomizationStudioScreen|"
+              r"NewYearPalette|ManiacThemeHooks|Snow",
+              re.I
+          )
+          terms = re.compile(
+              r"stamina|sprint|isSprinting|key.?sprint|key.?jump|"
+              r"consume|exhaust|exhausted|recover|regener|cooldown|"
+              r"ManiacAbility|useManiacAbility|ability|cooldownTicks|"
+              r"theme|snow|icicle|section|sidebar|tab|draw",
+              re.I
+          )
+          out = Path("inspect/ability-stamina-theme-report.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              for label, root in roots:
+                  files = sorted(root.rglob("*.java"))
+                  dst.write(f"\n{'='*100}\n{label} SOURCE INDEX — {len(files)} Java files\n{'='*100}\n")
+                  candidates = []
+                  for p in files:
+                      data = p.read_text(encoding="utf-8", errors="replace")
+                      if filename.search(p.name) or terms.search(data):
+                          if terms.search(data) or filename.search(p.name):
+                              candidates.append((p, data))
+                  dst.write("Relevant classes:\n")
+                  for p, data in candidates:
+                      dst.write(f" - {p.relative_to(root)} ({len(data.splitlines())} lines)\n")
+                  for p, data in candidates:
+                      lines = data.splitlines()
+                      hits = [i for i, line in enumerate(lines) if terms.search(line)]
+                      if not hits:
+                          continue
+                      dst.write(f"\n{'-'*90}\nFILE: {p.relative_to(root)} ({len(lines)} lines)\n{'-'*90}\n")
+                      selected = set()
+                      if p.name in {"ManiacGameMod.java", "SurvivorStaminaServerEvents.java",
+                                    "SurvivorStaminaClientEvents.java", "ManiacClientSettings.java",
+                                    "NewYearPalette.java", "ManiacThemeHooks.java"} and len(lines) <= 2200:
+                          selected.update(range(len(lines)))
+                      else:
+                          for i in hits:
+                              selected.update(range(max(0, i-10), min(len(lines), i+22)))
+                      for i in sorted(selected):
+                          dst.write(f"{i+1:5}: {lines[i]}\n")
+          report = out.read_text(encoding="utf-8")
+          print(report[:78000])
+          PY
+
+      - name: Export resource index for non-weapon items
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import zipfile, re
+          for name, jar in [('MANIAC','inspect/maniac.jar'),('LIVES','inspect/lives.jar')]:
+              print("\\n"+name+" TEXTURE / MODEL RESOURCE INDEX")
+              with zipfile.ZipFile(jar) as z:
+                  for n in z.namelist():
+                      if n.startswith('assets/') and (n.endswith('.png') or n.endswith('.json')):
+                          if re.search(r'(medkit|battery|flashlight|generator|stamina|snow|icicle)', n, re.I):
+                              print(n)
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-124-ABILITY-STAMINA-UI-INSPECTION
+          path: inspect/ability-stamina-theme-report.txt
+          if-no-files-found: error

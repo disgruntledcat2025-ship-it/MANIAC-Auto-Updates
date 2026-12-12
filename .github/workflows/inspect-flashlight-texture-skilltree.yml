@@ -1,0 +1,68 @@
+name: Inspect Lives flashlight texture and SkillTree draw methods
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-FLASHLIGHT-TEXTURE-SKILLTREE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Fetch and inspect Maniac Lives 1.2.72 assets
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.72/maniaclives-1.2.72-SURVIVOR-HOTBAR-WRAP.jar" -o inspect/lives.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+      - name: Print relevant source and resource inventory
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile, json
+          try:
+              from PIL import Image
+          except ImportError:
+              Image = None
+          root=Path("inspect/src")
+          p=root/"com/nikita/maniaclives/SkillTreeScreen.java"
+          print("SKILL TREE METHOD SIGNATURES")
+          lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          for i,line in enumerate(lines):
+              s=line.strip()
+              if s.startswith(("public ","private ","protected ")) and "(" in s:
+                  print(f"{i+1:5}: {s}")
+          print("\\nSKILL TREE CONSTRUCTOR/RENDER/PALETTE SOURCE")
+          for a,b in [(152,350),(350,485),(625,695)]:
+              print(f"\\n-- {a}-{b} --")
+              for i in range(a-1,min(b,len(lines))):
+                  print(f"{i+1:5}: {lines[i]}")
+          print("\\nMANIAC LIVES RESOURCE INDEX")
+          with zipfile.ZipFile("inspect/lives.jar") as z:
+              for n in z.namelist():
+                  if n.startswith("assets/") and (n.endswith(".json") or n.endswith(".png")):
+                      if any(t in n.lower() for t in ("flashlight","electroshocker","taser","battery","quest","skin","fire_axe")):
+                          if n.endswith(".json"):
+                              try:
+                                  obj=json.loads(z.read(n))
+                                  print("MODEL",n,json.dumps(obj,ensure_ascii=False)[:2600])
+                              except Exception as exc:
+                                  print("MODEL ERROR",n,exc)
+                          elif n.endswith(".png"):
+                              if Image:
+                                  import io
+                                  im=Image.open(io.BytesIO(z.read(n)))
+                                  print("PNG",n,im.size,im.mode)
+                              else:
+                                  print("PNG",n)
+          PY

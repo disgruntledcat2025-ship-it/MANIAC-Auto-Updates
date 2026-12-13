@@ -71,9 +71,7 @@ public final class YetiFreezeHooks {
         if (user == null || target == null || held == null || held.isEmpty() ||
             user.level().isClientSide || !user.isShiftKeyDown() || !(target instanceof ServerPlayer)) return;
 
-        ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(held.getItem());
-        if (itemId == null || !"maniaclives".equals(itemId.getNamespace()) ||
-            !"flashlight".equals(itemId.getPath())) return;
+        if (!held.is(ManiacLivesContent.FLASHLIGHT.get())) return;
 
         ServerPlayer frozen = (ServerPlayer)target;
         MobEffectInstance effect = frozen.getEffect(MobEffects.MOVEMENT_SLOWDOWN);

@@ -200,6 +200,16 @@ public final class ManiacJarPatcher141 {
         return writer.toByteArray();
     }
 
+    private static AbstractInsnNode nextCode(AbstractInsnNode node) {
+        AbstractInsnNode current = node == null ? null : node.getNext();
+        while (current != null && (current instanceof LabelNode
+                || current instanceof LineNumberNode
+                || current instanceof FrameNode)) {
+            current = current.getNext();
+        }
+        return current;
+    }
+
     private static void put(JarOutputStream destination, String name, byte[] data,
                             long time, Set<String> written) throws Exception {
         if (!written.add(name)) throw new IllegalStateException("Duplicate JAR entry: " + name);

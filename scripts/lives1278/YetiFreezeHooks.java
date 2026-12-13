@@ -1,6 +1,6 @@
 package com.nikita.maniaclives;
 
-import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
@@ -18,6 +18,7 @@ import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
 import net.minecraftforge.registries.ForgeRegistries;
 
 /** Server-side movement lock and five-second flashlight thaw for the Yeti freeze marker. */
@@ -71,7 +72,8 @@ public final class YetiFreezeHooks {
         if (user == null || target == null || held == null || held.isEmpty() ||
             user.level().isClientSide || !user.isShiftKeyDown() || !(target instanceof ServerPlayer)) return;
 
-        if (!held.is(ManiacLivesContent.FLASHLIGHT.get())) return;
+        ResourceLocation itemId = ForgeRegistries.ITEMS.getKey(held.getItem());
+        if (itemId == null || !"maniaclives".equals(itemId.getNamespace()) || !"flashlight".equals(itemId.getPath())) return;
 
         ServerPlayer frozen = (ServerPlayer)target;
         MobEffectInstance effect = frozen.getEffect(MobEffects.MOVEMENT_SLOWDOWN);

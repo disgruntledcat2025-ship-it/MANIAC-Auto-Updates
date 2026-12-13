@@ -50,6 +50,7 @@ public final class PatchPreviewFieldNames142 {
             }
         }
 
+        Map<String, byte[]> baseEntries = new HashMap<>(originals);
         byte[] settings = originals.get(SETTINGS);
         if (settings == null) throw new IllegalStateException("Missing settings screen class");
         PatchResult patched = patchSettingsClass(settings);
@@ -94,6 +95,21 @@ public final class PatchPreviewFieldNames142 {
                     || result.getEntry("assets/maniacgamemod/textures/entity/scream_skin.png") == null
                     || result.getEntry("assets/maniacgamemod/textures/entity/yeti_skin.png") == null) {
                 throw new IllegalStateException("A local preview texture is missing");
+            }
+            if (!baseEntries.keySet().equals(originals.keySet())) {
+                throw new IllegalStateException("JAR entry list changed unexpectedly");
+            }
+            for (String name : baseEntries.keySet()) {
+                byte[] before = baseEntries.get(name);
+                byte[] after = read(result, name);
+                boolean allowedChange = name.equals(SETTINGS) || name.equals(META);
+                if (allowedChange) {
+                    if (java.util.Arrays.equals(before, after)) {
+                        throw new IllegalStateException("Expected patched entry to change: " + name);
+                    }
+                } else if (!java.util.Arrays.equals(before, after)) {
+                    throw new IllegalStateException("Unexpected JAR entry changed: " + name);
+                }
             }
             Enumeration<JarEntry> entries = result.entries();
             while (entries.hasMoreElements()) {

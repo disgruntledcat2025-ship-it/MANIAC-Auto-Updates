@@ -66,7 +66,11 @@ public final class ManiacJarPatcher135 {
         if(batteryPoints!=2) throw new IllegalStateException("Expected exactly two Mill battery coordinates to change, found "+batteryPoints);
         if(yetiProfile!=4) throw new IllegalStateException("Expected four Yeti live model scale strings to change, found "+yetiProfile);
         try(JarFile result=new JarFile(output.toFile())) {
-            if(result.testZipEntry()!=null) throw new IllegalStateException("Output JAR integrity failed");
+            Enumeration<JarEntry> verified=result.entries();
+            while(verified.hasMoreElements()) {
+                JarEntry entry=verified.nextElement();
+                try(var in=result.getInputStream(entry)){in.transferTo(java.io.OutputStream.nullOutputStream());}
+            }
             String meta;
             try(var in=result.getInputStream(result.getJarEntry(META))){meta=new String(in.readAllBytes(),java.nio.charset.StandardCharsets.UTF_8);}
             if(!meta.contains("version=\"1.0.135\"")) throw new IllegalStateException("Output version mismatch");

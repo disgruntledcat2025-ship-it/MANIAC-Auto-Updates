@@ -31,7 +31,6 @@ public final class CustomItemPickupHooks {
             "medikit",
             "medical_kit",
             "first_aid_kit",
-            "flashlight",
             "battery",
             "small_battery"
     );

@@ -106,7 +106,13 @@ jobs:
           grep -q 'RenderPlayerEvent' dist/YetiFreezeVisuals-145.javap.txt
           grep -q 'ComputeCameraAngles' dist/YetiFreezeVisuals-145.javap.txt
           grep -q 'SNOWFLAKE' dist/YetiFreezeVisuals-145.javap.txt
+          grep -q 'DustParticleOptions' dist/YetiFreezeVisuals-145.javap.txt
+          grep -q 'renderIceShell' dist/YetiFreezeVisuals-145.javap.txt
           grep -q 'yeti_freeze_ice.png' dist/YetiFreezeVisuals-145.javap.txt
+          if grep -q 'setCanceled' dist/YetiFreezeVisuals-145.javap.txt; then
+            echo 'The freeze visuals must not hide/cancel the player model.'
+            exit 1
+          fi
           python3 - <<'PY'
           import struct, zipfile
           from pathlib import Path
@@ -140,11 +146,11 @@ jobs:
           SHA-256: $HASH
 
           Только клиентская графика основного MANIAC:
-          - Замороженная модель заменяется единой цельной ледяной оболочкой размером 3×3×3 блока.
-          - Оболочка постепенно поднимается от ног к голове за 36 клиентских тиков.
-          - Вокруг игрока появляются голубые частицы Blue Ice и снежинки.
+          - Модель игрока остаётся видимой внутри единой полупрозрачной ледяной оболочки размером 3×3×3 блока.
+          - Оболочка постепенно поднимается от ног к голове за 60 клиентских тиков (3 секунды).
+          - Вокруг игрока появляются голубые магические пылинки, осколки Blue Ice и снежинки.
           - По краям экрана появляется полупрозрачная морозная кайма с плавным затуханием.
-          - Лёгкая дрожь камеры работает в первом и третьем лице; сама ледяная оболочка немного дрожит в третьем лице.
+          - Лёгкая дрожь камеры работает в первом и третьем лице; модель игрока и оболочка слегка дрожат от холода.
           - Определение визуального состояния использует уже существующий маркер MOVEMENT_SLOWDOWN с усилителем 255.
           - Не изменены applyYetiFreeze, эффекты, длительность, перемещение, серверные обработчики, урон или прочая игровая логика.
           - Изменён только mods.toml; добавлены один клиентский визуальный класс и две PNG-текстуры. Все существующие JAR-записи, включая ManiacGameMod.class, совпадают с базой побайтно.
@@ -167,8 +173,8 @@ jobs:
           target_commitish: main
           generate_release_notes: false
           body: |
-            - Add a single 3×3×3 rising blue ice shell around frozen players.
-            - Add blue-ice particles and snowflakes around frozen players.
+            - Add a translucent 3×3×3 rising blue ice shell around frozen players, keeping the avatar visible inside.
+            - Add cyan magical dust motes, blue-ice shards and snowflakes around frozen players.
             - Add a frosted screen-edge vignette and subtle first-/third-person camera shiver.
             - Visual-only: the existing Yeti ability, freeze marker, duration, movement rules, and server/gameplay classes are not changed.
             - CI verifies compilation, bytecode references, PNG resources and byte-for-byte preservation of existing JAR entries. Live Minecraft rendering still needs confirmation.

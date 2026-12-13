@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.80",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.80/maniaclives-1.2.80-SOLID-ICE-CUBE-FIX.jar",
-      "sha256": "b4f4399b8c3e80625f12c39a4558b69a30b3f784010b5f10b0201c6e0dc5c598",
+      "version": "1.2.81",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.81/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar",
+      "sha256": "96f8f7ba1401be4b5594e2a41fc90ab2f1bdb415506df9d6a3ea2ee107fcc8b7",
       "fileName": "maniaclives.jar"
     }
   ]

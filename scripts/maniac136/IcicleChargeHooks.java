@@ -14,6 +14,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.registries.ForgeRegistries;
+import java.lang.reflect.Method;
 
 /**
  * Three-charge Yeti icicle supply. The 30-second cooldown begins after the
@@ -44,7 +45,7 @@ public final class IcicleChargeHooks {
     public static void preventPlacementDuringRecharge(PlayerInteractEvent.RightClickBlock event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
                 || player.level().isClientSide
-                || !ManiacGameMod.isYeti(player)
+                || !isYeti(player)
                 || !isIcicleItem(event.getItemStack())) {
             return;
         }
@@ -156,6 +157,16 @@ public final class IcicleChargeHooks {
         player.getInventory().setItem(1, restored);
         player.inventoryMenu.broadcastChanges();
         player.displayClientMessage(Component.literal("Сосульки перезаряжены: 3/3."), true);
+    }
+
+    private static boolean isYeti(ServerPlayer player) {
+        try {
+            Class<?> core = Class.forName("com.maniacgamemod.ManiacGameMod");
+            Method method = core.getMethod("isYeti", ServerPlayer.class);
+            return Boolean.TRUE.equals(method.invoke(null, player));
+        } catch (Throwable ignored) {
+            return false;
+        }
     }
 
     private static boolean isIcicleItem(ItemStack stack) {

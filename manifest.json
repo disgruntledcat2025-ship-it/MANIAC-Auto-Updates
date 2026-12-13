@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.140",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.140/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar",
-      "sha256": "cf26b1682ea8726d6d3a7eae6f0fade6c6ae77aca252e3e9d9be1927d36dd9f0",
+      "version": "1.0.139",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.139/maniacgamemod-1.0.139-TEST-TRAP.jar",
+      "sha256": "5c2ed852d0e9f8f0f48a39709f68e946ee14d2112e9a069e3c3a1426b0e58692",
       "fileName": "maniacgamemod.jar"
     },
     {

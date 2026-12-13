@@ -1,0 +1,55 @@
+name: Inspect MANIAC 1.0.137 test commands and Yeti icicle server logic
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-137-TEST-TRAP"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and decompile exact published MANIAC 1.0.137
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.137/maniacgamemod-1.0.137-YETI-ICICLE-WALK-DAMAGE-SKIN-PREVIEW.jar" -o inspect/maniac.jar
+          echo "93d55df84f768139b3713d40dee101ec7393c9b2bd97bd19b4bb3ed5c73b7e18  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Extract command registration and icicle methods
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          out=Path("inspect/test-trap-report.txt")
+          wanted=re.compile(r"test|icicle|yeti|trap",re.I)
+          with out.open("w",encoding="utf-8") as dst:
+              for p in sorted(root.rglob("*.java")):
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  hits=[i for i,line in enumerate(lines) if wanted.search(line)]
+                  if not hits: continue
+                  dst.write(f"\n===== {p.relative_to(root)} ({len(lines)} lines) =====\n")
+                  selected=set()
+                  for i in hits:
+                      selected.update(range(max(0,i-14),min(len(lines),i+22)))
+                  for i in sorted(selected):
+                      dst.write(f"{i+1:5}: {lines[i]}\n")
+          print(out.read_text(encoding="utf-8")[:100000])
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+              print("\nTEST/COMMAND CLASSES:")
+              for n in z.namelist():
+                  if n.endswith(".class") and re.search(r"Test|Command|Icicle|Trap",n,re.I):
+                      print(n)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-137-TEST-TRAP-INSPECTION
+          path: inspect/test-trap-report.txt
+          if-no-files-found: error

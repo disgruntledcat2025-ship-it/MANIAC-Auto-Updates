@@ -1,1 +1,1 @@
-Build and publish MANIAC Updater 1.0.12. Migrate the old default MANIAC_TEST mods path to the current Windows user's standard %APPDATA%\.minecraft\mods path while preserving all user-selected custom profiles and all strict MANIAC-only/Maniac-Lives-only updater safety checks.
+Build and publish MANIAC Updater 1.0.14. Preserve the exact previously selected mods directory, including C:\MANIAC_TEST\Minecraft\mods; only use %APPDATA%\.minecraft\mods for a new setup with no saved custom profile. Keep SHA-256, Forge modId validation and MANIAC/Lives-only update scope.

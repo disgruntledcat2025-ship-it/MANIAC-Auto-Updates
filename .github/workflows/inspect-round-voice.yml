@@ -1,0 +1,64 @@
+name: Inspect MANIAC round voice routing
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-ROUND-VOICE"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download current MANIAC JAR and decompile voice routing
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.145/maniacgamemod-1.0.145-YETI-ICE-FREEZE-VISUALS.jar" -o inspect/maniac.jar
+          echo "11971b7927a815e2e0df027d54e0e46f8306e4739192926a6fb67a32275a5551  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Export all round voice classes and callsites
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          out=[]
+          def emit(s=""): out.append(str(s))
+          terms=re.compile(r"ManiacRoundVoice|VoiceFrame|round|DIRECT_CALL_BY_PLAYER|direct_call|relay|send\(",re.I)
+          for p in sorted(root.rglob("*.java")):
+              data=p.read_text(encoding="utf-8",errors="replace")
+              lines=data.splitlines()
+              hits=[i for i,line in enumerate(lines) if terms.search(line)]
+              name=p.name.lower()
+              if "voice" not in name and not any("ManiacRoundVoice" in l for l in lines):
+                  continue
+              emit(f"\n{'='*100}\nFILE {p.relative_to(root)} ({len(lines)} lines)")
+              selected=set(range(len(lines))) if "RoundVoice" in p.name else set()
+              for i in hits:
+                  selected.update(range(max(0,i-10),min(len(lines),i+24)))
+              last=-2
+              for i in sorted(selected):
+                  if i>last+1: emit("  ...")
+                  emit(f"{i+1:5}: {lines[i]}")
+                  last=i
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+              emit("\nCLASS INDEX")
+              for n in z.namelist():
+                  if n.endswith(".class") and re.search(r"(RoundVoice|Voice|SocialServerPackets)",n,re.I):
+                      emit(n)
+          Path("inspect/round-voice.txt").write_text("\n".join(out),encoding="utf-8")
+          print(Path("inspect/round-voice.txt").read_text(encoding="utf-8")[:100000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-ROUND-VOICE-ROUTING
+          path: inspect/round-voice.txt
+          if-no-files-found: error

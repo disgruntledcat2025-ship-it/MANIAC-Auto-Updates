@@ -1,0 +1,182 @@
+name: Publish Maniac Lives 1.2.81 — survivor utility pickup and full ice-block rendering
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1281-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors "https://services.gradle.org/distributions/gradle-8.8-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/nikita/maniaclives
+          mkdir -p patch/src/main/java/com/nikita/maniaclives/client
+          mkdir -p patch/src/patcher/java/com/nikita/maniaclives/tools
+          cp scripts/lives1281/CustomItemPickupHooks.java patch/src/main/java/com/nikita/maniaclives/
+          cp scripts/lives1281/YetiIceShellRender.java patch/src/main/java/com/nikita/maniaclives/client/
+          cp scripts/lives1281/ManiacLivesJarPatcher1281.java patch/src/patcher/java/com/nikita/maniaclives/tools/
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { gradlePluginPortal(); maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
+          }
+          rootProject.name = 'maniaclives-1.2.81-patch'
+          EOF
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.81'
+          base { archivesName = 'maniaclives-1.2.81-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          sourceSets { patcher { java.srcDir 'src/patcher/java' } }
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs { configureEach { workingDirectory project.file('run') }; client {}; server { args '--nogui' } }
+          }
+          repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+          }
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniaclives-1.2.81-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+          tasks.register('runManiacLivesJarPatcher1281', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava'), tasks.named('reobfJar')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1281'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.layout.buildDirectory.file('reobfJar/output.jar').get().asFile.absolutePath,
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+          echo 'org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8' > patch/gradle.properties
+          echo 'org.gradle.daemon=false' >> patch/gradle.properties
+
+      - name: Download and verify exact Maniac Lives 1.2.80 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.80/maniaclives-1.2.80-SOLID-ICE-CUBE-FIX.jar" \
+            -o dist/base.jar
+          echo "b4f4399b8c3e80625f12c39a4558b69a30b3f784010b5f10b0201c6e0dc5c598  dist/base.jar" | sha256sum --check -
+          unzip -t dist/base.jar
+
+      - name: Compile and package Maniac Lives 1.2.81
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon runManiacLivesJarPatcher1281 \
+            -PbaseJar=../dist/base.jar \
+            -PoutputJar=../dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar
+          cd ..
+          unzip -t dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar
+          sha256sum dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar > dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar.sha256
+
+      - name: Verify pickup event, visual replacement, and unchanged freeze core
+        shell: bash
+        run: |
+          javap -classpath dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar -p -c \
+            com.nikita.maniaclives.CustomItemPickupHooks > dist/pickup-bytecode.txt
+          javap -classpath dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar -p -c \
+            com.nikita.maniaclives.client.YetiIceShellRender > dist/ice-render-bytecode.txt
+          grep -q 'EntityItemPickupEvent' dist/pickup-bytecode.txt
+          grep -q 'getItem' dist/pickup-bytecode.txt
+          grep -q 'RenderPlayerEvent$Pre' dist/ice-render-bytecode.txt
+          grep -q 'setCanceled' dist/ice-render-bytecode.txt
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar.sha256)
+          cat > dist/QA-LIVES-1281-RU.txt <<EOF
+          Maniac Lives 1.2.81
+          Base: Maniac Lives 1.2.80
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Исправления:
+          - Подбор полезных пользовательских предметов выжившими теперь обрабатывается событием обычного столкновения с предметом на земле; ПКМ больше не является единственным способом.
+          - Перенос выполняется в открытые слоты инвентаря и сначала объединяет одинаковые предметы.
+          - При заполненных открытых слотах предмет остаётся на земле; ванильный обработчик не переносит остаток в закрытые слоты.
+          - Во время заморозки Йети обычная модель игрока заменяется шестигранной ледяной глыбой. Серверная длительность, отметка заморозки и прочая серверная логика сохранены побайтно.
+          - Изменены только два клиентских/подборных класса и версия в mods.toml; класс серверной заморозки и текстура льда сохранены побайтно.
+          - CI проверяет компиляцию, методы Forge-событий и целостность JAR. Визуальная и сетевая проверка в запущенном Minecraft не выполнялась.
+          EOF
+
+      - name: Publish Maniac Lives 1.2.81
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.81
+          name: Maniac Lives 1.2.81 — survivor utility pickup and full ice block
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Add normal proximity pickup for survivor utility loot, respecting unlocked inventory slots.
+            - Replace the frozen player's rendered model with a complete six-sided ice block.
+            - Preserve the server freeze marker, timer, and existing ice texture.
+            - CI checks compilation, Forge event references and archive integrity; no live Minecraft test is performed.
+          files: |
+            dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar
+            dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar.sha256
+            dist/QA-LIVES-1281-RU.txt
+            dist/pickup-bytecode.txt
+            dist/ice-render-bytecode.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar = Path("dist/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar")
+          path = Path("manifest.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          entry = next((item for item in data.setdefault("mods", []) if item.get("name") == "Maniac Lives"), None)
+          if entry is None:
+              entry = {"name": "Maniac Lives"}
+              data["mods"].append(entry)
+          entry.update({
+              "version": "1.2.81",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.81/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniaclives.jar"
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains Maniac Lives 1.2.81."
+          else
+            git commit -m "Publish Maniac Lives 1.2.81 utility pickup and full ice block"
+            git push
+          fi

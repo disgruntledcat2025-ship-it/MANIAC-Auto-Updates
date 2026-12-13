@@ -34,6 +34,7 @@ jobs:
           mkdir -p patch/src/patcher/java/com/nikita/maniaclives/tools
           cp scripts/lives1281/CustomItemPickupHooks.java patch/src/main/java/com/nikita/maniaclives/
           cp scripts/lives1281/YetiIceShellRender.java patch/src/main/java/com/nikita/maniaclives/client/
+          cp scripts/lives1280/YetiFreezeHooks.java patch/src/main/java/com/nikita/maniaclives/
           cp scripts/lives1281/ManiacLivesJarPatcher1281.java patch/src/patcher/java/com/nikita/maniaclives/tools/
           cat > patch/settings.gradle <<'EOF'
           pluginManagement {

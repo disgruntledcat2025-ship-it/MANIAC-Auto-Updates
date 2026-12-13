@@ -1,4 +1,4 @@
-name: Inspect latest MANIAC freeze, icicle and skin source
+name: Inspect exact published MANIAC/Lives freeze, icicle and skin source
 
 on:
   push:
@@ -20,10 +20,10 @@ jobs:
       - name: Download exact latest JARs
         run: |
           mkdir -p inspect
-          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.135/maniacgamemod-1.0.135-KILLER-MODELS-MILL-BATTERIES.jar" -o inspect/maniac.jar
-          echo "a905735c362fa5b15c2d4ee14d661c0799234869c45818e1b92b8f08e31324e3  inspect/maniac.jar" | sha256sum --check -
-          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.78/maniaclives-1.2.78-FREEZE-FLASHLIGHT-PICKUP.jar" -o inspect/lives.jar
-          echo "9a329f86805fe1ae4a0c4e7da992dbbd37a38ba904df10f480c2c11a845b8f48  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.136/maniacgamemod-1.0.136-YETI-FREEZE-ICICLE-CHARGES-SKINS.jar" -o inspect/maniac.jar
+          echo "8c170a38991c070602ba0c453c902d5dc244fbf28efd3a03e70a902da8544009  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.79/maniaclives-1.2.79-FULL-FREEZE-ICE-SHELL.jar" -o inspect/lives.jar
+          echo "6f7c45e68fe4971d3ebd1e74e2aca6e610b779b09a42d1eba3613e3d51441bb3  inspect/lives.jar" | sha256sum --check -
           curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
           java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main --silent true
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives --silent true

@@ -51,8 +51,8 @@ public final class ManiacJarPatcher136 {
                 try (var in = src.getInputStream(old)) { data = in.readAllBytes(); }
 
                 if (name.equals(META)) {
-                    data = meta.replaceFirst("version=\\"1\\.0\\.135\\"",
-                            "version=\\"1.0.136\\"").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    data = meta.replaceFirst("version=\"1\\.0\\.135\"",
+                            "version=\"1.0.136\"").getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 } else if (name.equals(CORE)) {
                     ClassNode node = read(data);
                     freezeEffect = replaceYetiFreezeEffect(node);
@@ -219,7 +219,7 @@ public final class ManiacJarPatcher136 {
     }
 
     private static byte[] write(ClassNode node) {
-        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_MAXS);
         node.accept(writer);
         return writer.toByteArray();
     }

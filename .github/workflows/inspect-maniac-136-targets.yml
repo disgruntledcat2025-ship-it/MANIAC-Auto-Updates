@@ -66,8 +66,12 @@ jobs:
               print("\\nRESOURCE INDEX",label)
               with zipfile.ZipFile(jar) as z:
                   for n in z.namelist():
-                      if n.endswith(".class") and re.search(r"Yeti|ManiacSettings|SkinCatalog|Icicle|ManiacGameMod|Render",n,re.I):
+                      if (n.endswith(".class") and re.search(r"Yeti|ManiacSettings|SkinCatalog|ManiacPatchHelpers|Icicle|ManiacGameMod|Render",n,re.I)) or (n.endswith(".png") and re.search(r"(jason_skin|scream_skin|yeti_skin)",n,re.I)):
                           print(n)
+          for root in [Path("inspect/main"),Path("inspect/lives")]:
+              for p in root.rglob("ManiacPatchHelpers.java"):
+                  print("\\n===== MANIAC PATCH HELPERS =====")
+                  print(p.read_text(encoding="utf-8",errors="replace"))
           PY
       - uses: actions/upload-artifact@v4
         with:

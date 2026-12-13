@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.139",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.139/maniacgamemod-1.0.139-TEST-TRAP.jar",
-      "sha256": "5c2ed852d0e9f8f0f48a39709f68e946ee14d2112e9a069e3c3a1426b0e58692",
+      "version": "1.0.141",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.141/maniacgamemod-1.0.141-KILLER-SKIN-PREVIEW-FIX.jar",
+      "sha256": "4b55568d897ea14c6e121fcc5cd1b19044d6ad188365f1906c7858728efd3d49",
       "fileName": "maniacgamemod.jar"
     },
     {

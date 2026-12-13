@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.143",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.143/maniacgamemod-1.0.143-PREVIEW-ZOOM.jar",
-      "sha256": "77f7bbc0501daad31411aa353e9d993042b54e15f737e79872514ff43a2b71e5",
+      "version": "1.0.144",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.144/maniacgamemod-1.0.144-PREVIEW-ZOOM-VERIFY-FIX.jar",
+      "sha256": "9548650e81a9a8a7e5c172b9651aeecc061da4a076f1b8c2b6609d2e34450a6d",
       "fileName": "maniacgamemod.jar"
     },
     {

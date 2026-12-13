@@ -1,0 +1,109 @@
+name: Publish MANIAC 1.0.140 — Yeti sword straight hand pose
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-MANIAC-140-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download and verify exact MANIAC 1.0.139 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.139/maniacgamemod-1.0.139-TEST-TRAP.jar" \
+            -o dist/base.jar
+          echo "5c2ed852d0e9f8f0f48a39709f68e946ee14d2112e9a069e3c3a1426b0e58692  dist/base.jar" | sha256sum --check -
+          unzip -t dist/base.jar
+
+      - name: Change only the Yeti sword hand rotations
+        shell: bash
+        run: |
+          cp dist/base.jar dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar
+          python3 scripts/maniac140/patch_yeti_hand_pose.py dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar
+          unzip -t dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar
+          sha256sum dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar > dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar.sha256
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar.sha256)
+          cat > dist/QA-MANIAC-140-RU.txt <<EOF
+          MANIAC 1.0.140 — выравнивание меча Йети в руке
+          Base: MANIAC 1.0.139
+          Minecraft: 1.20.1
+          Forge: 47.4.29
+          Java: 17
+          SHA-256: $HASH
+
+          Изменено:
+          - В модели меча Йети выровнен наклон предмета в правой и левой руке.
+          - Изменены только углы вращения четырёх display-профилей (оба вида от третьего лица и оба вида от первого лица).
+          - Координаты хвата и масштаб сохранены без изменений.
+          - Геометрия 3D-модели и все текстуры сохранены.
+
+          Гарантии проверки:
+          - В JAR изменены только assets/maniacgamemod/models/item/yeti_sword.json и META-INF/mods.toml (номер версии).
+          - Все .class-файлы, игровые механики, характеристики предметов и остальные ресурсы побайтно совпадают с MANIAC 1.0.139.
+          - Проверены четыре конечных угла поворота, сохранение координат/масштаба и целостность архива.
+          - Визуальная проверка внутри запущенного Minecraft не выполнялась.
+          EOF
+
+      - name: Publish MANIAC 1.0.140
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.140
+          name: MANIAC 1.0.140 — Yeti sword hand alignment
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Выровнено положение меча Йети в правой и левой руке.
+            - Изменены только углы отображения предмета в первом и третьем лице.
+            - Положение хвата, масштаб, геометрия, текстуры и игровые характеристики не менялись.
+            - Все игровые классы и прочие записи JAR сохранены побайтно.
+            - CI проверяет только визуальные JSON-трансформации и целостность архива; живой визуальный тест Minecraft не выполнялся.
+          files: |
+            dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar
+            dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar.sha256
+            dist/QA-MANIAC-140-RU.txt
+
+      - name: Update MANIAC Updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          jar = Path("dist/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar")
+          path = Path("manifest.json")
+          data = json.loads(path.read_text(encoding="utf-8"))
+          entry = next((item for item in data.setdefault("mods", []) if item.get("name") == "MANIAC"), None)
+          if entry is None:
+              entry = {"name": "MANIAC"}
+              data["mods"].append(entry)
+          entry.update({
+              "version": "1.0.140",
+              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.140/maniacgamemod-1.0.140-YETI-SWORD-HAND-ALIGNMENT.jar",
+              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
+              "fileName": "maniacgamemod.jar"
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.140."
+          else
+            git commit -m "Publish MANIAC 1.0.140 Yeti sword hand alignment"
+            git push
+          fi

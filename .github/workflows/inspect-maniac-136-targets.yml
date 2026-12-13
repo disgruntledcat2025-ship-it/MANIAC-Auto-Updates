@@ -1,0 +1,76 @@
+name: Inspect latest MANIAC freeze, icicle and skin source
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-136-TRAPS-FREEZE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download exact latest JARs
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.135/maniacgamemod-1.0.135-KILLER-MODELS-MILL-BATTERIES.jar" -o inspect/maniac.jar
+          echo "a905735c362fa5b15c2d4ee14d661c0799234869c45818e1b92b8f08e31324e3  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.78/maniaclives-1.2.78-FREEZE-FLASHLIGHT-PICKUP.jar" -o inspect/lives.jar
+          echo "9a329f86805fe1ae4a0c4e7da992dbbd37a38ba904df10f480c2c11a845b8f48  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives --silent true
+      - name: Export target classes and relevant call paths
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, json
+          roots=[("MANIAC",Path("inspect/main")),("LIVES",Path("inspect/lives"))]
+          out=Path("inspect/report.txt")
+          patterns=re.compile(r"icicle|freeze|frozen|yeti|skin|renderManiacPreview|maniacType|MOVEMENT_SLOWDOWN|falling|ManiacGameMod",re.I)
+          with out.open("w",encoding="utf-8") as dst:
+              for label,root in roots:
+                  files=sorted(root.rglob("*.java"))
+                  dst.write(f"\\n{'='*90}\\n{label}: {len(files)} classes\\n{'='*90}\\n")
+                  candidates=[]
+                  for p in files:
+                      name=p.name.lower()
+                      data=p.read_text(encoding="utf-8",errors="replace")
+                      hits=[i for i,line in enumerate(data.splitlines()) if patterns.search(line)]
+                      if (any(k in name for k in ("maniacgamemod","maniacsettingsscreen","maniacski","icicle","yeti","roundintegrity"))
+                          or (len(hits)>=3 and any(k in name for k in ("ability","render","player","block","effect")))):
+                          candidates.append((p,data,hits))
+                  dst.write("FILES:\\n")
+                  for p,data,hits in candidates:
+                      dst.write(f" - {p.relative_to(root)} ({len(data.splitlines())} lines, hits={len(hits)})\\n")
+                  for p,data,hits in candidates:
+                      lines=data.splitlines()
+                      dst.write(f"\\n{'-'*90}\\nFILE {p.relative_to(root)}\\n{'-'*90}\\n")
+                      if len(lines)<=1800 or p.name in ("ManiacGameMod.java","ManiacSettingsScreen.java","ManiacSkinCatalogScreen.java","IcicleTrapBlock.java"):
+                          selected=set(range(len(lines)))
+                      else:
+                          selected=set()
+                          for i in hits:
+                              selected.update(range(max(0,i-12),min(len(lines),i+22)))
+                      for i in sorted(selected):
+                          dst.write(f"{i+1:5}: {lines[i]}\\n")
+          print(out.read_text(encoding="utf-8")[:110000])
+          for label,jar in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+              print("\\nRESOURCE INDEX",label)
+              with zipfile.ZipFile(jar) as z:
+                  for n in z.namelist():
+                      if n.endswith(".class") and re.search(r"Yeti|ManiacSettings|SkinCatalog|Icicle|ManiacGameMod|Render",n,re.I):
+                          print(n)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LATEST-136-TARGET-SOURCE
+          path: inspect/report.txt
+          if-no-files-found: error

@@ -1,6 +1,5 @@
 package com.maniacgamemod;
 
-import com.maniacgamemod.block.ModBlocks;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
@@ -8,11 +7,13 @@ import net.minecraft.core.Direction;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.item.FallingBlockEntity;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.PointedDripstoneBlock;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
@@ -21,6 +22,7 @@ import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.registries.ForgeRegistries;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -95,7 +97,7 @@ public final class YetiTrapTestCommand {
             return 0;
         }
 
-        var icicleBlock = ModBlocks.ICICLE_TRAP_BLOCK.get();
+        Block icicleBlock = ForgeRegistries.BLOCKS.getValue(new ResourceLocation("maniacgamemod", "icicle_trap_block"));
         if (icicleBlock == null) {
             source.sendFailure(Component.literal("Не удалось найти блок сосульки MANIAC."));
             return 0;

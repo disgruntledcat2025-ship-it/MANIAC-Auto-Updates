@@ -72,11 +72,12 @@ public final class YetiTrapTestCommand {
 
     private static int launchTestIcicle(CommandSourceStack source) {
         Entity entity = source.getEntity();
-        if (!(entity instanceof ServerPlayer player) || !(player.serverLevel() instanceof ServerLevel level)) {
+        if (!(entity instanceof ServerPlayer player)) {
             source.sendFailure(Component.literal("Эту команду может использовать только игрок."));
             return 0;
         }
 
+        ServerLevel level = player.serverLevel();
         AABB searchArea = player.getBoundingBox().inflate(SEARCH_RADIUS, 8.0D, SEARCH_RADIUS);
         List<Mob> nearby = level.getEntitiesOfClass(
                 Mob.class,

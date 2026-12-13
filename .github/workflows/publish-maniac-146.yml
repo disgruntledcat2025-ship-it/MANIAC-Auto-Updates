@@ -51,7 +51,11 @@ jobs:
               runs { configureEach { workingDirectory project.file('run') }; client {}; server { args '--nogui' } }
           }
           repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
-          dependencies {\n              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'\n              patcherImplementation 'com.google.code.gson:gson:2.10.1'\n              patcherImplementation 'org.ow2.asm:asm:9.7'\n          }
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'com.google.code.gson:gson:2.10.1'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+          }
           tasks.named('jar', Jar).configure {
               archiveFileName = 'maniac-1.0.146-patch.jar'
           }

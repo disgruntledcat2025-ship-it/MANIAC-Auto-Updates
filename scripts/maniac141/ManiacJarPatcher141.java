@@ -139,6 +139,22 @@ public final class ManiacJarPatcher141 {
                 }
             }
         }
+        if (textureSlot < 0) {
+            // Fallback to the local that receives the new ResourceLocation
+            // immediately after its constructor call if debug names were stripped.
+            for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (!(insn instanceof MethodInsnNode call)
+                        || call.getOpcode() != Opcodes.INVOKESPECIAL
+                        || !call.owner.equals("net/minecraft/resources/ResourceLocation")
+                        || !call.name.equals("<init>")
+                        || !call.desc.equals("(Ljava/lang/String;Ljava/lang/String;)V")) continue;
+                AbstractInsnNode next = nextCode(insn);
+                if (next instanceof VarInsnNode store && store.getOpcode() == Opcodes.ASTORE) {
+                    textureSlot = store.var;
+                    break;
+                }
+            }
+        }
         if (textureSlot < 0) throw new IllegalStateException("ResourceLocation texture local not found in preview");
 
         int count = 0;

@@ -166,35 +166,3 @@ jobs:
             dist/maniacgamemod-1.0.141-KILLER-SKIN-PREVIEW-FIX.jar.sha256
             dist/QA-MANIAC-141-RU.txt
 
-      - name: Update updater manifest
-        shell: bash
-        run: |
-          git fetch origin main
-          git reset --hard origin/main
-          python3 - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-          jar = Path("dist/maniacgamemod-1.0.141-KILLER-SKIN-PREVIEW-FIX.jar")
-          path = Path("manifest.json")
-          data = json.loads(path.read_text(encoding="utf-8"))
-          entry = next((item for item in data.setdefault("mods", []) if item.get("name") == "MANIAC"), None)
-          if entry is None:
-              entry = {"name": "MANIAC"}
-              data["mods"].append(entry)
-          entry.update({
-              "version": "1.0.141",
-              "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.141/maniacgamemod-1.0.141-KILLER-SKIN-PREVIEW-FIX.jar",
-              "sha256": hashlib.sha256(jar.read_bytes()).hexdigest(),
-              "fileName": "maniacgamemod.jar"
-          })
-          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add manifest.json
-          if git diff --cached --quiet; then
-            echo "Updater manifest already contains MANIAC 1.0.141."
-          else
-            git commit -m "Publish MANIAC 1.0.141 killer skin preview fix"
-            git push
-          fi

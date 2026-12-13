@@ -1,0 +1,74 @@
+name: Inspect main MANIAC 1.0.144 Yeti freeze implementation
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MAIN-YETI-FREEZE"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify exact MANIAC 1.0.144
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.144/maniacgamemod-1.0.144-PREVIEW-ZOOM-VERIFY-FIX.jar" \
+            -o inspect/maniac.jar
+          echo "9548650e81a9a8a7e5c172b9651aeecc061da4a076f1b8c2b6609d2e34450a6d  inspect/maniac.jar" | sha256sum --check -
+          unzip -t inspect/maniac.jar
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Find freeze entry points, visuals, and client hooks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          patterns=re.compile(r"applyYetiFreeze|yetiFreeze|YetiFreeze|freeze|frozen|ice|icicle|ParticleTypes|addParticle|RenderPlayerEvent|RenderGui|GuiOverlay|Overlay|PlayerTickEvent|MOVEMENT_SLOWDOWN",re.I)
+          selected=[]
+          for p in root.rglob("*.java"):
+              data=p.read_text(encoding="utf-8",errors="replace")
+              lines=data.splitlines()
+              hits=[i for i,line in enumerate(lines) if patterns.search(line)]
+              if hits:
+                  selected.append((p,lines,hits))
+          selected.sort(key=lambda x:(0 if any(k in x[0].name.lower() for k in ("maniacgamemod","yeti","freeze","render","overlay")) else 1,-len(x[2]),str(x[0])))
+          out=Path("inspect/freeze-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for p,lines,hits in selected:
+                  dst.write(f"\\n{'='*100}\\nFILE {p.relative_to(root)} ({len(lines)} lines, {len(hits)} matches)\\n{'='*100}\\n")
+                  chosen=set()
+                  for i in hits:
+                      chosen.update(range(max(0,i-12),min(len(lines),i+24)))
+                  last=-2
+                  for i in sorted(chosen):
+                      if i>last+1: dst.write("  ...\\n")
+                      dst.write(f"{i+1:5}: {lines[i]}\\n")
+                      last=i
+          print(out.read_text(encoding="utf-8")[:105000])
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+              print("\\nCLASS INDEX:")
+              for n in z.namelist():
+                  if n.endswith(".class") and re.search(r"(ManiacGameMod|Yeti|Freeze|Render|Overlay|Particle)",n,re.I): print(n)
+              print("\\nRELEVANT RESOURCES:")
+              for n in z.namelist():
+                  if n.endswith((".png",".json")) and re.search(r"(ice|frost|freeze|yeti|particle)",n,re.I): print(n)
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-144-MAIN-YETI-FREEZE-SOURCE
+          path: inspect/freeze-report.txt
+          if-no-files-found: error

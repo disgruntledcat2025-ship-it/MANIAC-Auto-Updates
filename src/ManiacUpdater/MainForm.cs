@@ -263,7 +263,7 @@ public sealed partial class MainForm : Form
 
     // The user's isolated Steam/Forge test instance created for MANIAC.
     private static string ManiacTestDirectory =>
-        Path.Combine(@"C:\\", "MANIAC_TEST", "Minecraft");
+        Path.Combine("C:\\", "MANIAC_TEST", "Minecraft");
 
     private static bool IsSamePath(string? left, string right)
     {

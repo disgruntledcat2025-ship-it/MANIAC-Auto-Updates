@@ -1,1 +1,1 @@
-Retry MANIAC 1.0.138 build after switching test command to Forge block registry lookup. Compile and publish /test trap mob test.
+Final retry MANIAC 1.0.138: use Forge registered icicle block, private constructor-free FallingBlockEntity.fall factory, reflective host/lobby access. Compile, package, publish and update manifest.

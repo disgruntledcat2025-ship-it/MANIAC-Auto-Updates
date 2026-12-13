@@ -261,23 +261,6 @@ public sealed partial class MainForm : Form
     private static string StandardMinecraftModsDirectory =>
         Path.Combine(StandardMinecraftDirectory, "mods");
 
-    private static bool IsLegacyTestModsPath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return false;
-
-        try
-        {
-            var directory = new DirectoryInfo(Path.GetFullPath(path));
-            return string.Equals(directory.Name, "mods", StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(directory.Parent?.Name, "Minecraft", StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(directory.Parent?.Parent?.Name, "MANIAC_TEST", StringComparison.OrdinalIgnoreCase);
-        }
-        catch
-        {
-            return false;
-        }
-    }
-
     private void LoadSettings()
     {
         try
@@ -288,32 +271,39 @@ public sealed partial class MainForm : Form
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath));
                 if (s is not null)
                 {
+                    // A saved mods path is an explicit profile choice. Preserve it
+                    // exactly, including isolated instances such as C:\\MANIAC_TEST\\Minecraft.
                     modsBox.Text = s.ModsDirectory ?? "";
                     gameBox.Text = s.GameDirectory ?? "";
                     launcherBox.Text = s.LauncherPath ?? "";
 
-                    // Migrate the former MANIAC_TEST default to the real Minecraft
-                    // installation for this Windows user. Any other manually chosen
-                    // custom instance remains untouched.
-                    if (Directory.Exists(standardGame) &&
-                        (string.IsNullOrWhiteSpace(modsBox.Text) || IsLegacyTestModsPath(modsBox.Text)))
+                    // Only fill in a missing path. Never migrate an existing custom
+                    // profile to %APPDATA%\\.minecraft behind the user's back.
+                    if (string.IsNullOrWhiteSpace(modsBox.Text) && Directory.Exists(standardGame))
                     {
-                        modsBox.Text = StandardMinecraftModsDirectory;
-                        gameBox.Text = standardGame;
-                        NormalizeGameDirectoryFromMods(force: true);
+                        if (!string.IsNullOrWhiteSpace(gameBox.Text) && Directory.Exists(gameBox.Text))
+                        {
+                            modsBox.Text = Path.Combine(gameBox.Text, "mods");
+                        }
+                        else
+                        {
+                            gameBox.Text = standardGame;
+                            modsBox.Text = StandardMinecraftModsDirectory;
+                        }
                         SaveSettings();
-                        Write("Путь обновлён на обычный Minecraft: " + StandardMinecraftModsDirectory);
                     }
+
+                    NormalizeGameDirectoryFromMods();
+                    if (!string.IsNullOrWhiteSpace(modsBox.Text))
+                        Write("Папка mods выбранного профиля: " + modsBox.Text);
                     else
-                    {
-                        NormalizeGameDirectoryFromMods();
-                    }
+                        Write("Папка mods не выбрана. Выбери папку нужного профиля Minecraft.");
                     return;
                 }
             }
 
-            // Each Windows user gets independent settings. When the EXE is shared with
-            // friends, never reuse a settings.json copied beside the executable.
+            // New installations default to the standard Minecraft folder.
+            // Existing custom profiles are always restored from settings.json.
             if (Directory.Exists(standardGame))
             {
                 gameBox.Text = standardGame;

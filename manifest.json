@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.77",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.77/maniaclives-1.2.77-UNIVERSAL-INVENTORY-HOTBAR.jar",
-      "sha256": "883293f9d9da6928acb163fb4914fedd756aaba852926572917c6c38e48db810",
+      "version": "1.2.78",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.78/maniaclives-1.2.78-FREEZE-FLASHLIGHT-PICKUP.jar",
+      "sha256": "9a329f86805fe1ae4a0c4e7da992dbbd37a38ba904df10f480c2c11a845b8f48",
       "fileName": "maniaclives.jar"
     }
   ]

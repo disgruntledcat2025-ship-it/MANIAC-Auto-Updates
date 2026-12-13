@@ -1,0 +1,57 @@
+name: Inspect current MANIAC Yeti freeze source (1.0.144)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-FREEZE-VFX"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download exact MANIAC 1.0.144
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.144/maniacgamemod-1.0.144-PREVIEW-ZOOM-VERIFY-FIX.jar" \
+            -o inspect/maniac.jar
+          echo "9548650e81a9a8a7e5c172b9651aeecc061da4a076f1b8c2b6609d2e34450a6d  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Extract freeze implementation and client hooks
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          patterns=re.compile(r"applyYetiFreeze|isYeti|YETI|FREEZE|freeze|MOVEMENT_SLOWDOWN|BLINDNESS|ParticleTypes|RenderPlayerEvent|RenderGuiOverlayEvent|ViewportEvent",re.I)
+          out=Path("inspect/freeze-source.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for p in sorted(root.rglob("*.java")):
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  hits=[i for i,line in enumerate(lines) if patterns.search(line)]
+                  if not hits: continue
+                  dst.write(f"\n{'='*88}\nFILE {p.relative_to(root)} ({len(lines)} lines)\n{'='*88}\n")
+                  selected=set()
+                  for i in hits: selected.update(range(max(0,i-15),min(len(lines),i+28)))
+                  for i in sorted(selected): dst.write(f"{i+1:5}: {lines[i]}\n")
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+              out.write_text(out.read_text(encoding="utf-8")+"\n\nJAR CLASSES:\n"+"\n".join(n for n in z.namelist() if n.endswith(".class") and re.search(r"ManiacGameMod|Yeti|Freeze|Client|Render",n,re.I)),encoding="utf-8")
+          print(out.read_text(encoding="utf-8")[:70000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-10144-FREEZE-VFX-SOURCE
+          path: inspect/freeze-source.txt
+          if-no-files-found: error

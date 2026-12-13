@@ -145,10 +145,10 @@ public final class ManiacJarPatcher147 {
         int injected = 0;
         for (MethodNode method : node.methods) {
             if (!"completeRepair".equals(method.name)
-                    || !"(Lnet/minecraft/world/level/Level;"
+                    || !("(Lnet/minecraft/world/level/Level;"
                     + "Lnet/minecraft/core/BlockPos;"
                     + "Lnet/minecraft/world/level/block/state/BlockState;"
-                    + "Lnet/minecraft/server/level/ServerPlayer;)V".equals(method.desc)) {
+                    + "Lnet/minecraft/server/level/ServerPlayer;)V").equals(method.desc)) {
                 continue;
             }
 

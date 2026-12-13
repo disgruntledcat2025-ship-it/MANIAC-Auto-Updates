@@ -1,0 +1,76 @@
+name: Inspect MANIAC 1.0.141 settings preview rendering
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-141-PREVIEW"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download verified MANIAC 1.0.141
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.141/maniacgamemod-1.0.141-KILLER-SKIN-PREVIEW-FIX.jar" \
+            -o inspect/maniac.jar
+          echo "4b55568d897ea14c6e121fcc5cd1b19044d6ad188365f1906c7858728efd3d49  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Extract preview source and bytecode
+        shell: bash
+        run: |
+          mkdir -p inspect/report
+          javap -classpath inspect/maniac.jar -c -p com.maniacgamemod.client.ManiacSettingsScreen > inspect/report/ManiacSettingsScreen.javap.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          out=Path("inspect/report/preview-source.txt")
+          exact={
+            "ManiacSettingsScreen.java",
+            "ManiacSkinIntegration.java",
+            "ManiacPatchHelpers.java",
+            "ManiacPreviewModelHooks.java",
+          }
+          with out.open("w",encoding="utf-8") as dst:
+            found=set()
+            for p in sorted(root.rglob("*.java")):
+              if p.name not in exact:
+                continue
+              found.add(p.name)
+              lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+              dst.write(f"\\n{'='*88}\\nFILE {p.relative_to(root)} ({len(lines)} lines)\\n{'='*88}\\n")
+              for i,line in enumerate(lines):
+                dst.write(f"{i+1:5}: {line}\\n")
+            dst.write("\\nFOUND FILES: "+", ".join(sorted(found))+"\\n")
+            dst.write("MISSING FILES: "+", ".join(sorted(exact-found))+"\\n")
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+            names=z.namelist()
+            preview=[n for n in names if n.endswith(".class") and re.search(r"(Skin|Preview|Renderer|Render|PlayerModel)",n,re.I)]
+            resources=[n for n in names if n.startswith("assets/maniacgamemod/textures/entity/") and n.endswith(".png")]
+            summary=Path("inspect/report/jar-preview-index.txt")
+            summary.write_text(
+              "PREVIEW-RELATED CLASSES\\n"+"\\n".join(preview)+
+              "\\n\\nENTITY TEXTURES\\n"+"\\n".join(resources)+"\\n",
+              encoding="utf-8")
+          print(out.read_text(encoding="utf-8")[:40000])
+          print(Path("inspect/report/jar-preview-index.txt").read_text(encoding="utf-8"))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-141-PREVIEW-RENDER-INSPECTION
+          path: inspect/report/
+          if-no-files-found: error

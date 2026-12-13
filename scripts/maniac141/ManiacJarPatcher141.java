@@ -59,8 +59,9 @@ public final class ManiacJarPatcher141 {
 
                 if (name.equals(META)) {
                     String metadata = new String(data, java.nio.charset.StandardCharsets.UTF_8);
-                    data = metadata.replaceFirst("version=\\"1\\.0\\.139\\"",
-                            "version=\\"1.0.141\\"").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    String oldVersion = "version=" + '"' + "1.0.139" + '"';
+                    String newVersion = "version=" + '"' + "1.0.141" + '"';
+                    data = metadata.replace(oldVersion, newVersion).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 } else if (name.equals(SETTINGS)) {
                     ClassNode node = readClass(data);
                     MethodNode preview = findPreviewMethod(node);

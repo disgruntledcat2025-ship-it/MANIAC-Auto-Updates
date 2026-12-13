@@ -1,0 +1,188 @@
+name: Publish Maniac Lives 1.2.82 — battery pickup and vanilla flashlight
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1282-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors "https://services.gradle.org/distributions/gradle-8.8-bin.zip" -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated Forge patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/nikita/maniaclives
+          mkdir -p patch/src/patcher/java/com/nikita/maniaclives/tools
+          cp scripts/lives1282/CustomItemPickupHooks.java patch/src/main/java/com/nikita/maniaclives/
+          cp scripts/lives1282/ManiacLivesJarPatcher1282.java patch/src/patcher/java/com/nikita/maniaclives/tools/
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { gradlePluginPortal(); maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
+          }
+          rootProject.name = 'maniaclives-1.2.82-patch'
+          EOF
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.82'
+          base { archivesName = 'maniaclives-1.2.82-patch' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          sourceSets { patcher { java.srcDir 'src/patcher/java' } }
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs { configureEach { workingDirectory project.file('run') }; client {}; server { args '--nogui' } }
+          }
+          repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
+          dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.29' }
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniaclives-1.2.82-patch.jar'
+              finalizedBy 'reobfJar'
+          }
+          tasks.register('runManiacLivesJarPatcher1282', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava'), tasks.named('reobfJar')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1282'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.layout.buildDirectory.file('reobfJar/output.jar').get().asFile.absolutePath,
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+          echo 'org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8' > patch/gradle.properties
+          echo 'org.gradle.daemon=false' >> patch/gradle.properties
+
+      - name: Download and verify exact Maniac Lives 1.2.81 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.81/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar" \
+            -o dist/base.jar
+          echo "d67e6e02f21efbcee520ad8e6cd7d0a7c0399cac85db1dc645cc83fe07eb6065  dist/base.jar" | sha256sum --check -
+          unzip -t dist/base.jar
+
+      - name: Compile and package Maniac Lives 1.2.82
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace runManiacLivesJarPatcher1282 \
+            -PbaseJar=../dist/base.jar \
+            -PoutputJar=../dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar
+          cd ..
+          unzip -t dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar
+          sha256sum dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar > dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar.sha256
+
+      - name: Verify changed class and item assets
+        shell: bash
+        run: |
+          javap -classpath dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar -p -c \
+            com.nikita.maniaclives.CustomItemPickupHooks > dist/pickup-bytecode.txt
+          grep -q 'battery_basement' dist/pickup-bytecode.txt
+          grep -q 'battery_mill' dist/pickup-bytecode.txt
+          python3 - <<'PY'
+          import json, zipfile
+          p='dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar'
+          with zipfile.ZipFile(p) as z:
+              assert z.testzip() is None
+              model=json.loads(z.read('assets/maniaclives/models/item/flashlight.json'))
+              assert model == {'parent':'minecraft:item/generated','textures':{'layer0':'minecraft:item/lantern'}}
+              lang=json.loads(z.read('assets/maniaclives/lang/en_us.json'))
+              expected=['item.maniaclives.flashlight','item.maniaclives.battery_mill','item.maniaclives.generator_basement','item.maniaclives.mechanic_wrench']
+              assert all(k in lang and not any(c in lang[k] for c in 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ') for k in expected)
+              print('PASS: flashlight uses the exact vanilla lantern item model; translated keys remain present.')
+          PY
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar.sha256)
+          cat > dist/QA-LIVES-1282-RU.txt <<EOF
+          Maniac Lives 1.2.82
+          Base: Maniac Lives 1.2.81
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Исправления:
+          - Подбор полезных аккумуляторов по именам battery_basement, battery_roof, battery_first_floor, battery_cave, battery_cemetery и battery_mill теперь проходит через тот же безопасный список utility-предметов, что и аптечки.
+          - Исправление работает для battery_* из namespace maniaclives и maniacgamemod; предметы по-прежнему переносятся только в доступные слоты инвентаря выжившего.
+          - Модель фонаря возвращена к штатной модели предмета Minecraft с текстурой minecraft:item/lantern; код фонаря и его поведение не менялись.
+          - Английский en_us теперь содержит английские названия предметов и субтитров вместо русских строк; ru_ru не изменён.
+          - Остальные JAR entries, включая серверные игровые классы, сохранены побайтно.
+          - CI проверяет компиляцию, байткод, модели, локализацию и целостность архива; проверка в запущенной игре остаётся отдельной.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1282-QA
+          path: |
+            dist/QA-LIVES-1282-RU.txt
+            dist/pickup-bytecode.txt
+          if-no-files-found: error
+
+      - name: Publish Maniac Lives 1.2.82
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.82
+          name: Maniac Lives 1.2.82 — battery pickup and vanilla flashlight
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Add all six location-specific MANIAC battery IDs to the survivor utility-item pickup allowlist.
+            - Restore the vanilla Minecraft lantern item sprite for the flashlight model.
+            - Correct the English item and subtitle names in en_us.
+            - No flashlight behavior or server gameplay classes changed.
+          files: |
+            dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar
+            dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar.sha256
+            dist/QA-LIVES-1282-RU.txt
+            dist/pickup-bytecode.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar=Path('dist/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar')
+          path=Path('manifest.json')
+          data=json.loads(path.read_text(encoding='utf-8'))
+          entry=next((x for x in data.setdefault('mods',[]) if x.get('name')=='Maniac Lives'),None)
+          if entry is None:
+            entry={'name':'Maniac Lives'}
+            data['mods'].append(entry)
+          entry.update({
+            'version':'1.2.82',
+            'jarUrl':'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.82/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar',
+            'sha256':hashlib.sha256(jar.read_bytes()).hexdigest(),
+            'fileName':'maniaclives.jar'
+          })
+          path.write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          git commit -m "Publish Maniac Lives 1.2.82 battery pickup and vanilla flashlight"
+          git push

@@ -1,0 +1,31 @@
+name: Inspect generator repair bytecode and local variables
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-GENERATOR-REPAIR-BYTECODE"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download current MANIAC and export javap
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.146/maniacgamemod-1.0.146-VOICE-ITEMS-FIX.jar" -o inspect/maniac.jar
+          echo "103b90fd6f373fea6669096104050eee6f54cb5b243f8c03c191b26370501758  inspect/maniac.jar" | sha256sum --check -
+          javap -classpath inspect/maniac.jar -p -c -l com.maniacgamemod.block.entity.GeneratorBlockEntity > inspect/generator-bytecode.txt
+          grep -n -A115 -B5 'completeRepair' inspect/generator-bytecode.txt > inspect/complete-repair-bytecode.txt
+          cat inspect/complete-repair-bytecode.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-GENERATOR-REPAIR-BYTECODE
+          path: inspect/complete-repair-bytecode.txt
+          if-no-files-found: error

@@ -1,0 +1,53 @@
+name: Inspect client pack stick CustomModelData overrides
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-SECURITY-KEY-CMD"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and inspect published modpack
+        shell: bash
+        run: |
+          mkdir -p inspect/pack
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/modpack-1.0.0/MANIAC-Minecraft-1.20.1-Forge-Mods.zip" \
+            -o inspect/pack.zip
+          echo "63306c9731da62bafc0dd383ed81de86ea12e11c97826d0bbf20b7bdb2785d62  inspect/pack.zip" | sha256sum --check -
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile,re
+          out=[]
+          def emit(x): out.append(str(x))
+          with zipfile.ZipFile('inspect/pack.zip') as pack:
+              emit("PACK TOP LEVEL:")
+              for n in pack.namelist():
+                  if n.endswith('.jar') or 'resource' in n.lower() or 'assets/' in n:
+                      emit(n)
+                  if n.endswith('.jar'):
+                      import io
+                      try:
+                          with zipfile.ZipFile(io.BytesIO(pack.read(n))) as jar:
+                              for path in jar.namelist():
+                                  if path.endswith('stick.json') and ('models/item/stick.json' in path or '/stick.json' in path):
+                                      emit(f"\nSTICK MODEL from {n}: {path}")
+                                      emit(jar.read(path).decode('utf-8','replace'))
+                                  if path.endswith('.json') and b'CustomModelData' in jar.read(path):
+                                      data=jar.read(path).decode('utf-8','replace')
+                                      emit(f"\nCMD RESOURCE from {n}: {path}")
+                                      emit(data[:6000])
+                      except Exception as e: emit(f"JAR ERROR {n}: {e}")
+          Path('inspect/cmd-report.txt').write_text('\n'.join(out),encoding='utf-8')
+          print(Path('inspect/cmd-report.txt').read_text(encoding='utf-8')[:30000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-SECURITY-KEY-CMD-INSPECTION
+          path: inspect/cmd-report.txt
+          if-no-files-found: error

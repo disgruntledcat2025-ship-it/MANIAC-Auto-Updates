@@ -1,0 +1,116 @@
+name: Inspect MANIAC voice chat and custom items
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-VOICE-ITEMS"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download exact current mods and client pack
+        shell: bash
+        run: |
+          mkdir -p inspect/modpack inspect/main inspect/lives
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.145/maniacgamemod-1.0.145-YETI-ICE-FREEZE-VISUALS.jar" -o inspect/maniac.jar
+          echo "11971b7927a815e2e0df027d54e0e46f8306e4739192926a6fb67a32275a5551  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.81/maniaclives-1.2.81-SURVIVOR-UTILITY-PICKUP-ICE-BLOCK.jar" -o inspect/lives.jar
+          echo "d67e6e02f21efbcee520ad8e6cd7d0a7c0399cac85db1dc645cc83fe07eb6065  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/modpack-1.0.0/MANIAC-Minecraft-1.20.1-Forge-Mods.zip" -o inspect/modpack.zip
+          echo "63306c9731da62bafc0dd383ed81de86ea12e11c97826d0bbf20b7bdb2785d62  inspect/modpack.zip" | sha256sum --check -
+          unzip -q inspect/modpack.zip -d inspect/modpack
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/main --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives --silent true
+
+      - name: Inspect voice, pickup, names and lantern resources
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, json, subprocess
+
+          report = []
+          def emit(s=""): report.append(str(s))
+          roots = [("MANIAC", Path("inspect/main")), ("LIVES", Path("inspect/lives"))]
+          voice_re = re.compile(r"voice.?chat|simplevoice|proximity.?voice|voicechat|opus|echo.?cancel|audio.?capture|microphone|speaker", re.I)
+          pickup_re = re.compile(r"EntityItemPickupEvent|ItemEntity|onItemPickup|PlayerTouchItem|pickup|mayPickup|canPickup|addItem|ItemStack|itemEntity", re.I)
+          item_re = re.compile(r"DeferredRegister.*ITEM|RegistryObject<Item>|new Item\(|Item\.Properties|register\(|getDescriptionId|Component\.translatable|setHoverName", re.I)
+          lantern_re = re.compile(r"lantern|flashlight|torch", re.I)
+
+          for label, root in roots:
+              files = sorted(root.rglob("*.java"))
+              emit(f"\n{'='*100}\n{label}: {len(files)} decompiled Java files")
+              for title, pattern in [("VOICE", voice_re), ("PICKUP", pickup_re), ("ITEMS/LABELS", item_re), ("LANTERN/FLASHLIGHT", lantern_re)]:
+                  matches = []
+                  for p in files:
+                      lines = p.read_text(encoding="utf-8", errors="replace").splitlines()
+                      hits = [i for i, line in enumerate(lines) if pattern.search(line)]
+                      if hits:
+                          matches.append((p, lines, hits))
+                  emit(f"\n-- {title}: {len(matches)} matching files --")
+                  for p, lines, hits in matches[:45]:
+                      emit(f"\nFILE {p.relative_to(root)} ({len(lines)} lines, matches {len(hits)})")
+                      selected = set()
+                      for i in hits:
+                          selected.update(range(max(0, i-5), min(len(lines), i+10)))
+                      for i in sorted(selected):
+                          emit(f"{i+1:5}: {lines[i]}")
+          
+          emit("\n" + "="*100 + "\nMODPACK JAR INVENTORY")
+          jar_paths = sorted(Path("inspect/modpack").rglob("*.jar"))
+          for jar in jar_paths:
+              emit(f"JAR {jar.relative_to('inspect/modpack')} ({jar.stat().st_size} bytes)")
+              try:
+                  with zipfile.ZipFile(jar) as z:
+                      metas = [n for n in z.namelist() if n.endswith("mods.toml") or n.endswith("fabric.mod.json")]
+                      for meta in metas[:3]:
+                          data = z.read(meta).decode("utf-8", "replace")
+                          ids = re.findall(r'(?:modId|id)\s*=\s*["\']([^"\']+)', data)
+                          emit(f"  META {meta}: {ids[:15]}")
+                      voice_classes = [n for n in z.namelist() if n.endswith(".class") and voice_re.search(n)]
+                      if voice_classes:
+                          emit("  VOICE CLASSES: " + ", ".join(voice_classes[:80]))
+                      if re.search(r"voice|audio", jar.name, re.I):
+                          emit("  VOICE MOD CANDIDATE")
+                          subprocess.run(["java","-jar","inspect/cfr.jar",str(jar),"--outputdir",f"inspect/voice_{len(jar_paths)}","--silent","true"], check=False)
+              except Exception as e:
+                  emit(f"  ERROR: {e}")
+
+          emit("\n" + "="*100 + "\nLANTERN / FLASHLIGHT RESOURCE INDEX")
+          for label, jar in [("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")]:
+              with zipfile.ZipFile(jar) as z:
+                  emit(f"\n{label}")
+                  for n in z.namelist():
+                      if n.startswith("assets/") and (n.endswith(".json") or n.endswith(".png")) and lantern_re.search(n):
+                          emit(n)
+                          if n.endswith(".json"):
+                              try: emit(json.dumps(json.loads(z.read(n)), ensure_ascii=False)[:4000])
+                              except Exception: pass
+                      if n.startswith("assets/") and "/lang/" in n and n.endswith(".json"):
+                          try:
+                              obj=json.loads(z.read(n))
+                              chosen={k:v for k,v in obj.items() if re.search(r"lantern|flashlight|torch|item\.",k,re.I) or re.search(r"фонар|лампа|предмет",v,re.I)}
+                              if chosen: emit(f"LANG {n}: {json.dumps(chosen,ensure_ascii=False)}")
+                          except Exception: pass
+
+          out=Path("inspect/voice-items-report.txt")
+          out.write_text("\n".join(report), encoding="utf-8")
+          print(out.read_text(encoding="utf-8")[:110000])
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-VOICE-ITEMS-INSPECTION
+          path: inspect/voice-items-report.txt
+          if-no-files-found: error

@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.137",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.137/maniacgamemod-1.0.137-YETI-ICICLE-WALK-DAMAGE-SKIN-PREVIEW.jar",
-      "sha256": "93d55df84f768139b3713d40dee101ec7393c9b2bd97bd19b4bb3ed5c73b7e18",
+      "version": "1.0.136",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.136/maniacgamemod-1.0.136-YETI-FREEZE-ICICLE-CHARGES-SKINS.jar",
+      "sha256": "8c170a38991c070602ba0c453c902d5dc244fbf28efd3a03e70a902da8544009",
       "fileName": "maniacgamemod.jar"
     },
     {

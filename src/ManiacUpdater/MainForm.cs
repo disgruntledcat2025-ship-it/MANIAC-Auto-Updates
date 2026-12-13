@@ -337,12 +337,12 @@ public sealed partial class MainForm : Form
             }
 
             // Prefer the user's known isolated Forge test profile when it is present.
-            if (TryGetManiacTestProfile(out var testGame, out var testMods))
+            if (TryGetManiacTestProfile(out var defaultTestGame, out var defaultTestMods))
             {
-                gameBox.Text = testGame;
-                modsBox.Text = testMods;
+                gameBox.Text = defaultTestGame;
+                modsBox.Text = defaultTestMods;
                 SaveSettings();
-                Write("Найден отдельный профиль Forge 1.20.1. Целевая папка обновления: " + testMods);
+                Write("Найден отдельный профиль Forge 1.20.1. Целевая папка обновления: " + defaultTestMods);
             }
             else if (Directory.Exists(standardGame))
             {

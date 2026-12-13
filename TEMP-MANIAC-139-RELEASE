@@ -1,0 +1,1 @@
+Build MANIAC 1.0.139 from exact known-good 1.0.136 base; add only isolated /test trap command; preserve core game and settings bytecode without 1.0.137 VerifyError.

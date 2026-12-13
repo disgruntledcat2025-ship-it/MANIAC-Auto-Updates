@@ -78,7 +78,7 @@ public final class IcicleChargeHooks {
     public static void countSuccessfulPlacement(BlockEvent.EntityPlaceEvent event) {
         if (!(event.getEntity() instanceof ServerPlayer player)
                 || player.level().isClientSide
-                || !ManiacGameMod.isYeti(player)) {
+                || !isYeti(player)) {
             return;
         }
 
@@ -114,7 +114,7 @@ public final class IcicleChargeHooks {
         if (event.phase != TickEvent.Phase.END
                 || !(event.player instanceof ServerPlayer player)
                 || player.level().isClientSide
-                || !ManiacGameMod.isYeti(player)) {
+                || !isYeti(player)) {
             return;
         }
 

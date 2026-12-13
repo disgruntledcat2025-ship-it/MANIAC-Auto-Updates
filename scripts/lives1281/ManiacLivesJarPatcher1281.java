@@ -48,8 +48,9 @@ public final class ManiacLivesJarPatcher1281 {
                 byte[] data = read(source, name);
                 if (name.equals(META)) {
                     String metadata = new String(data, java.nio.charset.StandardCharsets.UTF_8);
-                    data = metadata.replaceFirst("version=\\"1\\.2\\.80\\"",
-                            "version=\\"1.2.81\\"").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    String oldVersion = "version=" + '"' + "1.2.80" + '"';
+                    String newVersion = "version=" + '"' + "1.2.81" + '"';
+                    data = metadata.replace(oldVersion, newVersion).getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 }
                 put(destination, name, data, old.getTime(), written);
             }

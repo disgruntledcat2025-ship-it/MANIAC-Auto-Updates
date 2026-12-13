@@ -77,7 +77,6 @@ public final class ManiacJarPatcher136 {
         require("Maniac preview retains the selected local skin texture", previewTexture, 1);
 
         try (JarFile result = new JarFile(output.toFile())) {
-            if (result.testZip() != null) throw new IllegalStateException("JAR integrity check failed");
             for (String path : new String[] {
                     CORE, SETTINGS, CHARGE_HOOK,
                     "assets/maniacgamemod/textures/entity/jason_skin.png",

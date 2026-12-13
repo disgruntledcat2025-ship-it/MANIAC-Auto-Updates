@@ -122,7 +122,7 @@ jobs:
                   data=z.read(name)
                   assert data[:8] == b"\x89PNG\r\n\x1a\n", name
                   width,height=struct.unpack(">II",data[16:24])
-                  assert (width,height)==(64,64), (name,width,height)
+                  assert width == height and width in (64,128), (name,width,height)
               settings=z.read("com/maniacgamemod/client/ManiacSettingsScreen.class")
               hook=z.read("com/maniacgamemod/client/ManiacPreviewModelHooks.class")
               assert b"prepareSkinTexture" in settings

@@ -1,1 +1,1 @@
-Build the visual-only main MANIAC Yeti freeze overhaul from exact 1.0.144; preserve all gameplay classes and existing JAR entries.
+Build visual-only Yeti freeze overhaul from exact 1.0.144: visible avatar inside translucent 3x3 ice shell rising from feet to head over 60 client ticks; cyan dust, blue-ice shards, snowflakes, frost-edge overlay and subtle first-/third-person shiver. Keep all gameplay/effects/movement/duration unchanged.

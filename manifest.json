@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.144",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.144/maniacgamemod-1.0.144-PREVIEW-ZOOM-VERIFY-FIX.jar",
-      "sha256": "9548650e81a9a8a7e5c172b9651aeecc061da4a076f1b8c2b6609d2e34450a6d",
+      "version": "1.0.145",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.145/maniacgamemod-1.0.145-YETI-ICE-FREEZE-VISUALS.jar",
+      "sha256": "11971b7927a815e2e0df027d54e0e46f8306e4739192926a6fb67a32275a5551",
       "fileName": "maniacgamemod.jar"
     },
     {

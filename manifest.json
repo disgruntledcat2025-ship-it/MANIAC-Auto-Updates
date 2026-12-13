@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.146",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.146/maniacgamemod-1.0.146-VOICE-ITEMS-FIX.jar",
-      "sha256": "103b90fd6f373fea6669096104050eee6f54cb5b243f8c03c191b26370501758",
+      "version": "1.0.147",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.147/maniacgamemod-1.0.147-SECURITY-KEY-5-UNIQUE-GENERATORS.jar",
+      "sha256": "16fc0c874870874c117dc90e2d9bff7d475b88a90fbe34793bacda2c98e8463d",
       "fileName": "maniacgamemod.jar"
     },
     {

@@ -39,9 +39,11 @@ public final class ManiacLivesJarPatcher1279 {
             }
 
             Set<String> written = new HashSet<>();
+            Set<String> replacements = Set.of(REQUIRED);
             Enumeration<JarEntry> sourceEntries = source.entries();
             while (sourceEntries.hasMoreElements()) {
                 JarEntry old = sourceEntries.nextElement();
+                if (replacements.contains(old.getName())) continue;
                 byte[] data;
                 try (var in = source.getInputStream(old)) { data = in.readAllBytes(); }
                 if (old.getName().equals(META)) {

@@ -1,0 +1,277 @@
+name: Publish MANIAC 1.0.148 and Maniac Lives 1.2.83 — Yeti skin and new batteries
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-PUBLISH-YETI-BATTERY-UPDATE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated ASM patch project
+        shell: bash
+        run: |
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+          cp scripts/maniac148/BatteryAndYetiPatcher.java patch/src/patcher/java/com/maniacgamemod/tools/
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement { repositories { gradlePluginPortal(); mavenCentral() } }
+          rootProject.name = 'maniac-yeti-battery-patch'
+          EOF
+          cat > patch/build.gradle <<'EOF'
+          plugins { id 'java' }
+          group = 'com.maniacgamemod'
+          version = '1.0.148'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          sourceSets { patcher { java.srcDir 'src/patcher/java' } }
+          repositories { mavenCentral() }
+          dependencies {
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+          }
+          tasks.register('runBatteryAndYetiPatcher', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.BatteryAndYetiPatcher'
+              doFirst {
+                  args = [
+                      project.property('mainBase'),
+                      project.property('livesBase'),
+                      project.property('yetiSkin'),
+                      project.property('mainOutput'),
+                      project.property('livesOutput')
+                  ]
+              }
+          }
+          EOF
+          echo 'org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8' > patch/gradle.properties
+          echo 'org.gradle.daemon=false' >> patch/gradle.properties
+
+      - name: Download and verify exact published base JARs
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.147/maniacgamemod-1.0.147-SECURITY-KEY-5-UNIQUE-GENERATORS.jar" \
+            -o dist/main-base.jar
+          echo "16fc0c874870874c117dc90e2d9bff7d475b88a90fbe34793bacda2c98e8463d  dist/main-base.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.82/maniaclives-1.2.82-BATTERY-PICKUP-VANILLA-FLASHLIGHT.jar" \
+            -o dist/lives-base.jar
+          echo "56a2f60baa42f3867e6ac446c37da62ec416f9c016b5e03493ac109aca458c6d  dist/lives-base.jar" | sha256sum --check -
+          cp scripts/assets/yeti_skin_uploaded.png dist/yeti_skin.png
+          unzip -t dist/main-base.jar
+          unzip -t dist/lives-base.jar
+
+      - name: Compile patcher and build both updated JARs
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean compilePatcherJava
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace runBatteryAndYetiPatcher \
+            -PmainBase=../dist/main-base.jar \
+            -PlivesBase=../dist/lives-base.jar \
+            -PyetiSkin=../dist/yeti_skin.png \
+            -PmainOutput=../dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar \
+            -PlivesOutput=../dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar
+          cd ..
+          unzip -t dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar
+          unzip -t dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar
+          sha256sum dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar > dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar.sha256
+          sha256sum dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar > dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar.sha256
+
+      - name: Verify texture, battery IDs, classes, and metadata
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, struct, zipfile
+          from pathlib import Path
+
+          main = Path('dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar')
+          lives = Path('dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar')
+          ids = [
+              b'battery_first_floor', b'battery_basement', b'battery_roof',
+              b'battery_cave', b'battery_cemetery', b'battery_mill'
+          ]
+
+          def verify(path, version, classes, mod_items):
+              with zipfile.ZipFile(path) as jar:
+                  assert jar.testzip() is None
+                  meta = jar.read('META-INF/mods.toml').decode('utf-8')
+                  assert f'version="{version}"' in meta
+                  for name in classes:
+                      data = jar.read(name)
+                      assert b'mineguns' not in data, f'Old Mineguns ref remains in {name}'
+                      assert b'accumulator' not in data.lower(), f'Old accumulator marker remains in {name}'
+                  items = jar.read(mod_items)
+                  missing = [item.decode() for item in ids if item not in items]
+                  assert not missing, f'Six new battery IDs missing from {mod_items}: {missing}'
+                  return len(jar.namelist())
+
+          main_count = verify(
+              main, '1.0.148',
+              ['com/maniacgamemod/block/entity/GeneratorBlockEntity.class',
+               'com/maniacgamemod/ManiacGameMod.class'],
+              'com/maniacgamemod/item/ModItems.class'
+          )
+          lives_count = verify(
+              lives, '1.2.83',
+              ['com/nikita/maniaclives/block/entity/GeneratorBlockEntity.class'],
+              'com/nikita/maniaclives/item/ModItems.class'
+          )
+
+          with zipfile.ZipFile(main) as jar:
+              skin = jar.read('assets/maniacgamemod/textures/entity/yeti_skin.png')
+              assert skin[:8] == b'\x89PNG\r\n\x1a\n'
+              assert struct.unpack('>II', skin[16:24]) == (64, 64)
+              assert skin == Path('dist/yeti_skin.png').read_bytes()
+          print(f'PASS: Yeti skin exact 64x64 upload; MANIAC entries={main_count}; Lives entries={lives_count}.')
+          print('PASS: six battery_* registry IDs remain in both mods; old Mineguns accumulator paths removed from generator code.')
+          PY
+          javap -classpath dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar -p -c \
+            com.maniacgamemod.block.entity.GeneratorBlockEntity > dist/MAIN-GENERATOR-BATTERY-BYTECODE.txt
+          javap -classpath dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar -p -c \
+            com.nikita.maniaclives.block.entity.GeneratorBlockEntity > dist/LIVES-GENERATOR-BATTERY-BYTECODE.txt
+          if grep -Eqi 'mineguns|accumulator|isLegacyAccumulator' dist/MAIN-GENERATOR-BATTERY-BYTECODE.txt dist/LIVES-GENERATOR-BATTERY-BYTECODE.txt; then
+            echo 'Legacy battery reference found in generator bytecode.'
+            exit 1
+          fi
+
+          MAIN_HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar.sha256)
+          LIVES_HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar.sha256)
+          cat > dist/QA-YETI-BATTERY-UPDATE-RU.txt <<EOF
+          MANIAC 1.0.148 / Maniac Lives 1.2.83
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          MANIAC SHA-256: $MAIN_HASH
+          Maniac Lives SHA-256: $LIVES_HASH
+
+          Изменения:
+          - Текстура assets/maniacgamemod/textures/entity/yeti_skin.png заменена загруженным 64x64 PNG без изменения пиксельного рисунка.
+          - Из MANIAC и Maniac Lives удалена поддержка старого предмета mineguns:accumulator в генераторах.
+          - В обоих модах генераторы принимают только шесть зарегистрированных location-specific предметов battery_first_floor, battery_basement, battery_roof, battery_cave, battery_cemetery и battery_mill.
+          - В MANIAC очистка старых предметов раунда теперь классифицирует аккумуляторы через новые шесть ID, без mineguns:accumulator.
+          - Существующие точки появления, названия, координаты, тайминги генератора и другая игровая логика не менялись.
+          - Подбор шести battery_* предметов в Maniac Lives уже был добавлен в версии 1.2.82 и сохранён.
+          - Проверены версии, структура JAR, наличие всех шести ID и отсутствие старого идентификатора в целевых генераторных классах.
+          - Проверка в запущенной игре/на сервере не выполнялась автоматически.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: YETI-SKIN-AND-NEW-BATTERY-QA
+          path: |
+            dist/QA-YETI-BATTERY-UPDATE-RU.txt
+            dist/MAIN-GENERATOR-BATTERY-BYTECODE.txt
+            dist/LIVES-GENERATOR-BATTERY-BYTECODE.txt
+          if-no-files-found: error
+
+      - name: Publish MANIAC 1.0.148
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.148
+          name: MANIAC 1.0.148 — Yeti skin and new generator batteries
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Replace the Yeti entity skin with the supplied 64x64 texture.
+            - Remove the obsolete mineguns:accumulator generator fallback.
+            - Generator matching and stale-item cleanup now use the six registered location-specific battery_* IDs.
+            - Existing battery spawn points and other gameplay values remain unchanged.
+            - CI verifies JAR integrity, battery registry IDs, metadata and target bytecode. Live in-game testing remains separate.
+          files: |
+            dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar
+            dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar.sha256
+            dist/QA-YETI-BATTERY-UPDATE-RU.txt
+            dist/MAIN-GENERATOR-BATTERY-BYTECODE.txt
+
+      - name: Publish Maniac Lives 1.2.83
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.83
+          name: Maniac Lives 1.2.83 — new generator batteries only
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Remove the obsolete mineguns:accumulator generator fallback.
+            - Keep the six registered location-specific battery_* IDs as the only accepted generator batteries.
+            - Existing locations, registered items and other gameplay behavior remain unchanged.
+            - CI verifies JAR integrity, registry IDs and target bytecode. Live in-game testing remains separate.
+          files: |
+            dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar
+            dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar.sha256
+            dist/QA-YETI-BATTERY-UPDATE-RU.txt
+            dist/LIVES-GENERATOR-BATTERY-BYTECODE.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          path = Path('manifest.json')
+          data = json.loads(path.read_text(encoding='utf-8'))
+          mods = data.setdefault('mods', [])
+
+          updates = [
+              {
+                  'name': 'MANIAC',
+                  'version': '1.0.148',
+                  'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.148/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar',
+                  'jar': Path('dist/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar'),
+                  'fileName': 'maniacgamemod.jar'
+              },
+              {
+                  'name': 'Maniac Lives',
+                  'version': '1.2.83',
+                  'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.83/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar',
+                  'jar': Path('dist/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar'),
+                  'fileName': 'maniaclives.jar'
+              }
+          ]
+
+          for update in updates:
+              entry = next((m for m in mods if m.get('name') == update['name']), None)
+              if entry is None:
+                  entry = {'name': update['name']}
+                  mods.append(entry)
+              entry.update({
+                  'version': update['version'],
+                  'jarUrl': update['jarUrl'],
+                  'sha256': hashlib.sha256(update['jar'].read_bytes()).hexdigest(),
+                  'fileName': update['fileName']
+              })
+
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains both release versions."
+          else
+            git commit -m "Publish MANIAC 1.0.148 and Maniac Lives 1.2.83"
+            git push
+          fi

@@ -40,7 +40,12 @@ public final class CustomItemPickupHooks {
         if (!isActiveSurvivor(player)) return;
 
         ItemStack remaining = insertIntoUnlockedSlots(player, source.copy());
-        if (ItemStack.isSameItemSameTags(source, remaining) && source.getCount()==remaining.getCount()) return;
+        if (ItemStack.isSameItemSameTags(source, remaining) && source.getCount()==remaining.getCount()) {
+            // Do not let vanilla pickup fall through into a locked inventory slot.
+            event.setCancellationResult(InteractionResult.FAIL);
+            event.setCanceled(true);
+            return;
+        }
 
         item.setItem(remaining);
         if (remaining.isEmpty()) item.discard();

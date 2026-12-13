@@ -49,8 +49,7 @@ public final class ManiacJarPatcher139 {
                 try (var in = source.getInputStream(old)) { data = in.readAllBytes(); }
                 if (old.getName().equals(META)) {
                     String metadata = new String(data, java.nio.charset.StandardCharsets.UTF_8);
-                    data = metadata.replaceFirst("version=\\\"1\\\\.0\\\\.136\\\"",
-                            "version=\\\"1.0.139\\\"").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                    data = metadata.replace("version=\\\"1.0.136\\\"", "version=\\\"1.0.139\\\"").getBytes(java.nio.charset.StandardCharsets.UTF_8);
                 }
                 put(destination, old.getName(), data, old.getTime(), written);
             }

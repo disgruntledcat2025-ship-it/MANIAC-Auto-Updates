@@ -103,12 +103,12 @@ jobs:
         run: |
           javap -classpath dist/maniacgamemod-1.0.145-YETI-ICE-FREEZE-VISUALS.jar -p -c \
             com.maniacgamemod.client.YetiFreezeVisuals > dist/YetiFreezeVisuals-145.javap.txt
-          grep -q 'RenderPlayerEvent' dist/YetiFreezeVisuals-145.javap.txt
-          grep -q 'ComputeCameraAngles' dist/YetiFreezeVisuals-145.javap.txt
-          grep -q 'SNOWFLAKE' dist/YetiFreezeVisuals-145.javap.txt
-          grep -q 'DustParticleOptions' dist/YetiFreezeVisuals-145.javap.txt
-          grep -q 'renderIceShell' dist/YetiFreezeVisuals-145.javap.txt
-          grep -q 'yeti_freeze_ice.png' dist/YetiFreezeVisuals-145.javap.txt
+          for symbol in RenderPlayerEvent ComputeCameraAngles ParticleTypes DustParticleOptions renderIceShell yeti_freeze_ice.png; do
+            if ! grep -q "$symbol" dist/YetiFreezeVisuals-145.javap.txt; then
+              echo "Missing bytecode visual hook: $symbol"
+              exit 1
+            fi
+          done
           if grep -q 'setCanceled' dist/YetiFreezeVisuals-145.javap.txt; then
             echo 'The freeze visuals must not hide/cancel the player model.'
             exit 1

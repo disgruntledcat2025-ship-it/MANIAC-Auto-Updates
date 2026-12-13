@@ -261,6 +261,32 @@ public sealed partial class MainForm : Form
     private static string StandardMinecraftModsDirectory =>
         Path.Combine(StandardMinecraftDirectory, "mods");
 
+    // The user's isolated Steam/Forge test instance created for MANIAC.
+    private static string ManiacTestDirectory =>
+        Path.Combine(@"C:\\", "MANIAC_TEST", "Minecraft");
+
+    private static bool IsSamePath(string? left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left)) return false;
+        try
+        {
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+                StringComparison.OrdinalIgnoreCase);
+        }
+        catch { return false; }
+    }
+
+    private static bool TryGetManiacTestProfile(out string gameDirectory, out string modsDirectory)
+    {
+        gameDirectory = ManiacTestDirectory;
+        modsDirectory = Path.Combine(gameDirectory, "mods");
+        return Directory.Exists(gameDirectory)
+            && Directory.Exists(Path.Combine(gameDirectory, "versions", "Forge 1.20.1"))
+            && Directory.Exists(modsDirectory);
+    }
+
     private void LoadSettings()
     {
         try
@@ -271,15 +297,23 @@ public sealed partial class MainForm : Form
                 var s = JsonSerializer.Deserialize<Settings>(File.ReadAllText(SettingsPath));
                 if (s is not null)
                 {
-                    // A saved mods path is an explicit profile choice. Preserve it
-                    // exactly, including isolated instances such as C:\\MANIAC_TEST\\Minecraft.
                     modsBox.Text = s.ModsDirectory ?? "";
                     gameBox.Text = s.GameDirectory ?? "";
                     launcherBox.Text = s.LauncherPath ?? "";
 
-                    // Only fill in a missing path. Never migrate an existing custom
-                    // profile to %APPDATA%\\.minecraft behind the user's back.
-                    if (string.IsNullOrWhiteSpace(modsBox.Text) && Directory.Exists(standardGame))
+                    // The previous updater could already have overwritten the saved
+                    // MANIAC_TEST path with the standard .minecraft path. Restore the
+                    // known isolated Forge profile when it is actually present.
+                    if (TryGetManiacTestProfile(out var testGame, out var testMods)
+                        && (string.IsNullOrWhiteSpace(modsBox.Text)
+                            || IsSamePath(modsBox.Text, StandardMinecraftModsDirectory)))
+                    {
+                        modsBox.Text = testMods;
+                        gameBox.Text = testGame;
+                        SaveSettings();
+                        Write("Найден отдельный профиль Forge 1.20.1. Целевая папка обновления: " + testMods);
+                    }
+                    else if (string.IsNullOrWhiteSpace(modsBox.Text) && Directory.Exists(standardGame))
                     {
                         if (!string.IsNullOrWhiteSpace(gameBox.Text) && Directory.Exists(gameBox.Text))
                         {
@@ -302,9 +336,15 @@ public sealed partial class MainForm : Form
                 }
             }
 
-            // New installations default to the standard Minecraft folder.
-            // Existing custom profiles are always restored from settings.json.
-            if (Directory.Exists(standardGame))
+            // Prefer the user's known isolated Forge test profile when it is present.
+            if (TryGetManiacTestProfile(out var testGame, out var testMods))
+            {
+                gameBox.Text = testGame;
+                modsBox.Text = testMods;
+                SaveSettings();
+                Write("Найден отдельный профиль Forge 1.20.1. Целевая папка обновления: " + testMods);
+            }
+            else if (Directory.Exists(standardGame))
             {
                 gameBox.Text = standardGame;
                 modsBox.Text = StandardMinecraftModsDirectory;
@@ -383,6 +423,7 @@ public sealed partial class MainForm : Form
         try
         {
             var modsRoot = GitHubModPack.RequireModsDirectory(modsBox.Text);
+            Write("Проверяю и устанавливаю моды в: " + modsRoot);
             using var operationLock = GitHubModPack.LockDirectory(modsRoot, SettingsDirectory);
             status.Text = "Проверяю обновления MANIAC и Maniac Lives…";
             using var request = new HttpRequestMessage(HttpMethod.Get,
@@ -476,7 +517,7 @@ public sealed partial class MainForm : Form
                     var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
                     if (string.Equals(installedHash, mod.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        Write($"{mod.Name} {mod.Version} уже установлен; пропускаю.");
+                        Write($"{mod.Name} {mod.Version} уже установлен в {target}; SHA-256 совпадает, пропускаю.");
                         continue;
                     }
                 }
@@ -549,7 +590,7 @@ public sealed partial class MainForm : Form
 
             status.Text = $"Обновлено модов: {installed.Count}.";
             foreach (var plan in installed)
-                Write($"Установлен {plan.Mod.Name} {plan.Mod.Version}. Резервная копия: {(plan.Backup ?? "не требовалась")}.");
+                Write($"Установлен {plan.Mod.Name} {plan.Mod.Version} в {plan.Target}. Резервная копия: {(plan.Backup ?? "не требовалась")}.");
             Write("Готово. Проверены SHA-256 и Forge modId. Остальные моды и файлы Minecraft не менялись.");
         }
         catch (Exception ex)

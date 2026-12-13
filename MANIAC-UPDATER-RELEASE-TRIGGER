@@ -1,1 +1,1 @@
-Build and publish MANIAC Updater 1.0.15 with exact MANIAC_TEST Forge 1.20.1 profile detection. Restore C:\MANIAC_TEST\Minecraft\mods when it exists and the previous updater stored %APPDATA%\.minecraft\mods. Log exact target folder and installed mod file paths.
+Build and publish MANIAC Updater 1.0.15 after correcting duplicate local variable names. Restore C:\MANIAC_TEST\Minecraft\mods when the Forge 1.20.1 profile exists and the old updater has saved %APPDATA%\.minecraft\mods. Log exact destination.

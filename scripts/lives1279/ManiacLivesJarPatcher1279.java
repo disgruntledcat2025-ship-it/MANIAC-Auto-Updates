@@ -14,7 +14,6 @@ public final class ManiacLivesJarPatcher1279 {
     private static final String META = "META-INF/mods.toml";
     private static final String[] REQUIRED = {
             "com/nikita/maniaclives/YetiFreezeHooks.class",
-            "com/nikita/maniaclives/CustomItemPickupHooks.class",
             "com/nikita/maniaclives/client/YetiIceShellRender.class",
             "assets/maniaclives/textures/entity/frost_shell.png"
     };
@@ -74,6 +73,9 @@ public final class ManiacLivesJarPatcher1279 {
             }
             for (String name : REQUIRED) {
                 if (result.getEntry(name) == null) throw new IllegalStateException("Output missing " + name);
+            }
+            if (result.getEntry("com/nikita/maniaclives/CustomItemPickupHooks.class") == null) {
+                throw new IllegalStateException("Base custom item pickup hook was not preserved");
             }
             Enumeration<JarEntry> entries = result.entries();
             while (entries.hasMoreElements()) {

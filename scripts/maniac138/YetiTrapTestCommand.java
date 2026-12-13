@@ -59,11 +59,12 @@ public final class YetiTrapTestCommand {
 
         // Mirror the existing /test permission: host only and lobby only.
         try {
-            Method isHost = ManiacGameMod.class.getDeclaredMethod("isHost", ServerPlayer.class);
+            Class<?> core = Class.forName("com.maniacgamemod.ManiacGameMod");
+            Method isHost = core.getDeclaredMethod("isHost", ServerPlayer.class);
             isHost.setAccessible(true);
             if (!Boolean.TRUE.equals(isHost.invoke(null, player))) return false;
 
-            Field active = ManiacGameMod.class.getDeclaredField("gameActive");
+            Field active = core.getDeclaredField("gameActive");
             active.setAccessible(true);
             return !active.getBoolean(null);
         } catch (ReflectiveOperationException | RuntimeException ignored) {
@@ -111,7 +112,12 @@ public final class YetiTrapTestCommand {
         var state = icicleBlock.defaultBlockState()
                 .setValue(PointedDripstoneBlock.TIP_DIRECTION, Direction.DOWN);
 
-        FallingBlockEntity falling = new FallingBlockEntity(level, spawnX, spawnY, spawnZ, state);
+        BlockPos spawnPos = BlockPos.containing(spawnX, spawnY, spawnZ);
+        FallingBlockEntity falling = FallingBlockEntity.fall(level, spawnPos, state);
+        if (falling == null) {
+            source.sendFailure(Component.literal("Не удалось создать тестовую сосульку."));
+            return 0;
+        }
         falling.setHurtsEntities(4.0F, 4);
         falling.getPersistentData().putBoolean(TEST_TAG, true);
         falling.getPersistentData().putUUID(TARGET_TAG, target.getUUID());

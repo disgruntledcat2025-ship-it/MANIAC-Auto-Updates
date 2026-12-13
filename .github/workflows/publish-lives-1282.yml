@@ -53,7 +53,7 @@ jobs:
               runs { configureEach { workingDirectory project.file('run') }; client {}; server { args '--nogui' } }
           }
           repositories { maven { url = 'https://maven.minecraftforge.net/' }; mavenCentral() }
-          dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.29' }
+          dependencies {\n              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'\n              patcherImplementation 'com.google.code.gson:gson:2.10.1'\n          }
           tasks.named('jar', Jar).configure {
               archiveFileName = 'maniaclives-1.2.82-patch.jar'
               finalizedBy 'reobfJar'

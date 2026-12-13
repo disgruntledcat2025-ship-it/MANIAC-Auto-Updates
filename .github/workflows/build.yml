@@ -10,7 +10,7 @@ on:
       release_version:
         description: "Версия для публикации релиза (например, 1.0.12). Оставь пустым только для тестовой сборки."
         required: false
-        default: "1.0.14"
+        default: "1.0.15"
         type: string
 
 permissions:
@@ -28,7 +28,7 @@ jobs:
         shell: pwsh
         run: |
           $version = "${{ inputs.release_version }}"
-          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.14" }
+          if ([string]::IsNullOrWhiteSpace($version)) { $version = "1.0.15" }
           dotnet publish src/ManiacUpdater/ManiacUpdater.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:Version=$version -o publish
       - uses: actions/upload-artifact@v4
         with:
@@ -50,13 +50,13 @@ jobs:
       - name: Publish updater release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.14' }}
+          tag_name: v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.15' }}
           name: MANIAC Updater v${{ github.event_name == 'workflow_dispatch' && inputs.release_version || '1.0.12' }}
           target_commitish: main
           generate_release_notes: false
           overwrite_files: true
           body: |
-            Updater 1.0.14: сохраняет выбранную пользователем папку mods без принудительного переноса MANIAC_TEST или других отдельных профилей в %APPDATA%\\.minecraft\\mods. Обычная .minecraft используется только для новой настройки без сохранённого пути. Все ограничения обновления модов сохранены: только MANIAC и Maniac Lives, проверка Forge modId и SHA-256, резервные копии вне папки mods, без изменений остальных файлов игры. Запуск Updater по-прежнему не скачивает собственный EXE автоматически.
+            Updater 1.0.15: распознаёт известный отдельный профиль C:\\MANIAC_TEST\\Minecraft при наличии versions\\Forge 1.20.1 и mods; восстанавливает его, если прежняя версия updater уже переписала путь на %APPDATA%\\.minecraft\\mods. Существующие другие пользовательские профили сохраняются. В журнале выводится точный путь установки каждого мода. Все ограничения обновления модов сохранены: только MANIAC и Maniac Lives, проверка Forge modId и SHA-256, резервные копии вне папки mods, без изменений остальных файлов игры. Запуск Updater по-прежнему не скачивает собственный EXE автоматически.
           files: |
             dist/MANIAC-Updater.exe
             dist/MANIAC-Updater.exe.sha256

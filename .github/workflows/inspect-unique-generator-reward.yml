@@ -1,0 +1,81 @@
+name: Inspect unique generator repair tracking and reward path
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-UNIQUE-GENERATOR-REWARD"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download exact current MANIAC and decompile
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.146/maniacgamemod-1.0.146-VOICE-ITEMS-FIX.jar" -o inspect/maniac.jar
+          echo "103b90fd6f373fea6669096104050eee6f54cb5b243f8c03c191b26370501758  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+      - name: Export generator implementation, registered item IDs and reward callsites
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile, json
+          root=Path("inspect/src")
+          patterns=re.compile(r"generator|генератор|repair|repaired|completed|CustomModelData|custommodeldata|security.?key|safe.?key|give\(",re.I)
+          chosen=[]
+          for p in sorted(root.rglob("*.java")):
+              lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+              hits=[i for i,line in enumerate(lines) if patterns.search(line)]
+              if hits:
+                  chosen.append((p,lines,hits))
+          # Include full generator-owned classes and focused context in callers.
+          out=[]
+          def emit(s=""): out.append(str(s))
+          emit(f"MANIAC SOURCE FILES WITH GENERATOR/REWARD TERMS: {len(chosen)}")
+          for p,lines,hits in chosen:
+              full=bool(re.search(r"generator|repair",p.name,re.I)) or len(lines)<=420
+              emit(f"\n{'='*110}\nFILE {p.relative_to(root)} ({len(lines)} lines, {len(hits)} hits; full={full})")
+              selected=set(range(len(lines))) if full else set()
+              for i in hits:
+                  selected.update(range(max(0,i-16),min(len(lines),i+32)))
+              last=-2
+              for i in sorted(selected):
+                  if i>last+1: emit("  ...")
+                  emit(f"{i+1:5}: {lines[i]}")
+                  last=i
+          with zipfile.ZipFile("inspect/maniac.jar") as z:
+              emit("\n" + "="*110 + "\nRELEVANT CLASS INDEX")
+              for n in z.namelist():
+                  if n.endswith(".class") and re.search(r"generator|repair|ManiacGameMod|item",n,re.I):
+                      emit(n)
+              emit("\n" + "="*110 + "\nITEM MODEL AND LANGUAGE KEYS")
+              for n in z.namelist():
+                  if n.startswith("assets/maniacgamemod/models/item/") and n.endswith(".json") and re.search(r"generator|stick|key",n,re.I):
+                      try: emit(f"MODEL {n}: {json.dumps(json.loads(z.read(n)),ensure_ascii=False)}")
+                      except Exception: emit(f"MODEL {n}: unreadable")
+              for n in ["assets/maniacgamemod/lang/ru_ru.json","assets/maniacgamemod/lang/en_us.json"]:
+                  if n in z.namelist():
+                      lang=json.loads(z.read(n))
+                      emit(f"LANG {n}:")
+                      for k,v in lang.items():
+                          if re.search(r"generator|key|безопас|ключ",k+" "+v,re.I):
+                              emit(f"  {k} = {v}")
+          Path("inspect/generator-report.txt").write_text("\n".join(out),encoding="utf-8")
+          print(Path("inspect/generator-report.txt").read_text(encoding="utf-8")[:115000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-UNIQUE-GENERATOR-REWARD-INSPECTION
+          path: inspect/generator-report.txt
+          if-no-files-found: error

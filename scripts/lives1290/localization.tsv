@@ -90,7 +90,7 @@ maniaclives.class.none.description	Выберите специализацию �
 maniaclives.class.doctor.title	Врач	Doctor
 maniaclives.class.doctor.description	Лечит союзников золотыми яблоками эффективнее: каждый уровень направления усиливает эффективность лечения на 3%.	Heals teammates more effectively with golden apples. Each class level increases healing effectiveness by 3%.
 maniaclives.class.attacker.title	Атакующий	Attacker
-maniaclives.class.attacker.description	Наносит Маньяку на 35% больше урона. каждый уровень направления дополнительно усиливает классовый эффект на 3%.	Deals 35% more damage to the Maniac. Each class level further increases the class effect by 3%.
+maniaclives.class.attacker.description	Наносит Маньяку на 35% больше урона. каждый уровень направления дополнительно усиливает классовый эффект на 3%.	Deals 35% more damage to the Maniac. Each level further increases the class effect by 3%.
 maniaclives.class.defender.title	Защитник	Defender
 maniaclives.class.defender.description	Получает дополнительное сердце и броню, а входящий обычный урон снижен на 20%. Каждый уровень усиливает защитный эффект на 3%.	Gains an extra heart and armor, and takes 20% less regular damage. Each level increases the defensive effect by 3%.
 maniaclives.class.mechanic.title	Механик	Mechanic

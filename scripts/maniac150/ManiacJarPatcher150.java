@@ -92,8 +92,8 @@ public final class ManiacJarPatcher150 implements Opcodes {
         MethodNode render = findMethod(renderer, "render",
                 "(Lcom/maniacgamemod/block/entity/GeneratorBlockEntity;FLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;II)V");
         int renderFieldReads = patchRenderMeshReads(render);
-        if (renderFieldReads != 2) {
-            throw new IllegalStateException("Expected exactly 2 instance mesh reads in render(), patched " + renderFieldReads);
+        if (renderFieldReads != 3) {
+            throw new IllegalStateException("Expected exactly 3 instance mesh reads in render(), patched " + renderFieldReads);
         }
 
         if (findMethodOrNull(renderer, "reloadMesh", RELOAD_DESC) != null) {
@@ -310,7 +310,7 @@ public final class ManiacJarPatcher150 implements Opcodes {
                     throw new IllegalStateException("Instance mesh access remains in render().");
                 }
             }
-            if (staticReads != 2) throw new IllegalStateException("Expected two static mesh reads, found " + staticReads);
+            if (staticReads != 3) throw new IllegalStateException("Expected three static mesh reads, found " + staticReads);
 
             MethodNode reloadMesh = findMethod(renderer, "reloadMesh", RELOAD_DESC);
             boolean objLoad = false;

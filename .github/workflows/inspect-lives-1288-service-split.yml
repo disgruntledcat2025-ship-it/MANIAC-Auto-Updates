@@ -1,0 +1,68 @@
+name: Inspect Maniac Lives 1.2.88 source for service split
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-1288-SERVICE-SPLIT"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify exact base JAR
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.88/maniaclives-1.2.88-TICK-NBT-CACHE.jar" \
+            -o inspect/lives.jar
+          echo "56fdc7014e0024fafa16c89e86e578949658ccc220c368249583e0789e9dc509  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+      - name: Decompile and prepare service dependency map
+        shell: bash
+        run: |
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p=Path("inspect/src/com/nikita/maniaclives/LivesHandler.java")
+          s=p.read_text(encoding="utf-8",errors="replace")
+          Path("inspect/LivesHandler.java").write_text(s,encoding="utf-8")
+          lines=s.splitlines()
+          names=(
+            "resolveRole","refreshRoleCache","isManiac","isSurvivor","isManiacPlayer","syncRoleIfChanged",
+            "selectSurvivorClass","selectManiacSpecialization","startRound","stopRound",
+            "beginBleeding","loseHalfLifePreservingBleeding","loseHalfLife","clearBleeding","applyBleedingSlowness",
+            "enterDowned","onReviveInteract","canUseMedkit","useMedkit","feedGoldenAppleToPlayer",
+            "feedTabletsToPlayer","onTabletConsumed","onGoldenAppleConsumed","handleReviveControl",
+            "canRevive","faceTarget","cancelRevive","tickReviveSessions","completeRevive",
+            "purchaseClassUpgrade","purchaseHealthUpgrade","purchaseInventorySlot",
+            "ensureMechanicWrench","applyManiacHealthBonus","enforceManiacFiveSlotInventory",
+            "onPlayerTickCached","onServerTickCached","onSurvivorItemPickup","onManiacItemPickup")
+          out=[]
+          for i,line in enumerate(lines):
+            if re.match(r"\\s*(?:public|protected|private)?\\s*static\\s+.+\\b(?:"+"|".join(map(re.escape,names))+r")\\s*\\(",line):
+              out.append(f"{i+1}: {line.strip()}")
+          Path("inspect/service-method-index.txt").write_text("\\n".join(out),encoding="utf-8")
+          print("Decompiled LivesHandler.java lines:",len(lines))
+          print("Service method candidates:")
+          print("\\n".join(out))
+          PY
+      - name: Upload source and index
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1288-SERVICE-SPLIT-INSPECTION
+          path: |
+            inspect/LivesHandler.java
+            inspect/service-method-index.txt
+          if-no-files-found: error

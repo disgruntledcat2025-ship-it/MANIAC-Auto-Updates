@@ -283,7 +283,7 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
                     livesFields.computeIfAbsent(field.name, ignored -> new HashSet<>()).add(field.desc);
                 } else if (field.owner.startsWith(LIVES + "$")) {
                     nestedFields.computeIfAbsent(field.owner, ignored -> new HashSet<>())
-                            .add(field.name + "\u0000" + field.desc);
+                            .add(field.name + "|" + field.desc);
                 }
             } else if (insn instanceof MethodInsnNode call) {
                 collectType(call.owner, nestedClasses);
@@ -292,7 +292,7 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
                     livesMethods.computeIfAbsent(call.name, ignored -> new HashSet<>()).add(call.desc);
                 } else if (call.owner.startsWith(LIVES + "$")) {
                     nestedMethods.computeIfAbsent(call.owner, ignored -> new HashSet<>())
-                            .add(call.name + "\u0000" + call.desc);
+                            .add(call.name + "|" + call.desc);
                 }
             } else if (insn instanceof TypeInsnNode type) {
                 collectType(type.desc, nestedClasses);
@@ -366,10 +366,10 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
         } else if (handle.getOwner().startsWith(LIVES + "$")) {
             if (handle.getTag() >= H_GETFIELD && handle.getTag() <= H_PUTSTATIC) {
                 nestedFields.computeIfAbsent(handle.getOwner(), ignored -> new HashSet<>())
-                        .add(handle.getName() + "\u0000" + handle.getDesc());
+                        .add(handle.getName() + "|" + handle.getDesc());
             } else {
                 nestedMethods.computeIfAbsent(handle.getOwner(), ignored -> new HashSet<>())
-                        .add(handle.getName() + "\u0000" + handle.getDesc());
+                        .add(handle.getName() + "|" + handle.getDesc());
             }
         }
     }
@@ -446,7 +446,7 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
             }
 
             for (String encoded : methodRefs.getOrDefault(nested, Collections.emptySet())) {
-                int split = encoded.indexOf('\u0000');
+                int split = encoded.indexOf('|');
                 String name = encoded.substring(0, split);
                 String desc = encoded.substring(split + 1);
                 MethodNode method = findMethodOrNull(node, name, desc);
@@ -457,7 +457,7 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
             }
 
             for (String encoded : fieldRefs.getOrDefault(nested, Collections.emptySet())) {
-                int split = encoded.indexOf('\u0000');
+                int split = encoded.indexOf('|');
                 String name = encoded.substring(0, split);
                 String desc = encoded.substring(split + 1);
                 FieldNode field = findFieldOrNull(node, name, desc);

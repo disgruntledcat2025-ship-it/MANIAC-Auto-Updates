@@ -255,7 +255,7 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
                 literalDesc, translatableDesc, translatableArgsDesc,
                 getStringName, getStringDesc, getStringItf,
                 sourceToKey, templates));
-        result.put(CLIENT_TRANSLATIONS + ".class", createClientTranslationsClass(clientCalls));
+        result.put(CLIENT_TRANSLATIONS + ".class", writeNewClass(createClientTranslationsClass(clientCalls)));
 
         String meta = new String(result.get(META), StandardCharsets.UTF_8);
         String updatedMeta = meta.replace("version=\"" + BASE_VERSION + "\"",

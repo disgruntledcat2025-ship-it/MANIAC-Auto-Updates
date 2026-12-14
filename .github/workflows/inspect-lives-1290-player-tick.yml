@@ -1,0 +1,109 @@
+name: Inspect Maniac Lives 1.2.90 player tick optimization
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-1290-PLAYER-TICK"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify exact Lives 1.2.90
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.90/maniaclives-1.2.90-LOCALIZATION.jar" \
+            -o inspect/lives.jar
+          echo "34c464d023bea6a2827a93f057ef31538db85ab2984aee6f59d0047bf0dd663d  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+      - name: Decompile and extract player tick dependencies
+        shell: bash
+        run: |
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+          javap -classpath inspect/lives.jar -p -c -s com.nikita.maniaclives.LivesHandler > inspect/LivesHandler.javap
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          source=Path("inspect/src/com/nikita/maniaclives/LivesHandler.java")
+          text=source.read_text(encoding="utf-8",errors="replace")
+          lines=text.splitlines()
+          names=("onPlayerTick","ensureMechanicWrench","applySurvivorClassModifiers",
+                 "enforceManiacFiveSlotInventory","isManaged","active","downed",
+                 "applyBleedingSlowness","clearBleeding","sync","data","save")
+          def extract_method(name):
+              pat=re.compile(r"\\b"+re.escape(name)+r"\\s*\\(")
+              for i,line in enumerate(lines):
+                  if not pat.search(line): continue
+                  if not re.match(r"\\s*(?:(?:public|protected|private|static|final|synchronized)\\s+)+",line):
+                      continue
+                  start=i
+                  # find method's opening brace, then balance braces while respecting strings/comments.
+                  joined="\\n".join(lines[start:])
+                  brace=joined.find("{")
+                  if brace<0: continue
+                  depth=0; in_str=False; in_char=False; esc=False; line_comment=False; block_comment=False
+                  for pos,ch in enumerate(joined[brace:],brace):
+                      nxt=joined[pos+1] if pos+1<len(joined) else ""
+                      if line_comment:
+                          if ch=="\\n": line_comment=False
+                          continue
+                      if block_comment:
+                          if ch=="*" and nxt=="/": block_comment=False
+                          continue
+                      if in_str or in_char:
+                          if esc: esc=False
+                          elif ch=="\\\\": esc=True
+                          elif in_str and ch=='"': in_str=False
+                          elif in_char and ch=="'": in_char=False
+                          continue
+                      if ch=="/" and nxt=="/": line_comment=True; continue
+                      if ch=="/" and nxt=="*": block_comment=True; continue
+                      if ch=='"': in_str=True; continue
+                      if ch=="'": in_char=True; continue
+                      if ch=="{": depth+=1
+                      elif ch=="}":
+                          depth-=1
+                          if depth==0:
+                              prefix="\\n".join(lines[:start])
+                              start_char=len(prefix)+(1 if start else 0)
+                              return joined[:pos+1], start+1
+              return None,None
+          out=[]
+          for name in names:
+              body,line=extract_method(name)
+              if body:
+                  out.append(f"===== {name} (source line {line}) =====\\n{body}\\n")
+          Path("inspect/player-tick-methods.txt").write_text("\\n".join(out),encoding="utf-8")
+          javap=Path("inspect/LivesHandler.javap").read_text(encoding="utf-8",errors="replace").splitlines()
+          picked=[]
+          needles=("onPlayerTick(","ensureMechanicWrench(","applySurvivorClassModifiers(",
+                   "enforceManiacFiveSlotInventory(")
+          for i,line in enumerate(javap):
+              if any(n in line for n in needles):
+                  picked.extend(javap[max(0,i-1):min(len(javap),i+180)])
+                  picked.append("")
+          Path("inspect/player-tick-bytecode.txt").write_text("\\n".join(picked),encoding="utf-8")
+          print(Path("inspect/player-tick-methods.txt").read_text(encoding="utf-8")[:50000])
+          print("\\n===== JAVAP CALLS =====\\n")
+          print(Path("inspect/player-tick-bytecode.txt").read_text(encoding="utf-8")[:40000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1290-PLAYER-TICK-INSPECTION
+          path: |
+            inspect/player-tick-methods.txt
+            inspect/player-tick-bytecode.txt
+            inspect/LivesHandler.javap
+          if-no-files-found: error

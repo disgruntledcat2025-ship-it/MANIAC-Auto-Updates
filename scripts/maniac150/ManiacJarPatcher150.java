@@ -190,7 +190,7 @@ public final class ManiacJarPatcher150 implements Opcodes {
 
     private static byte[] patchListenerReloadCallback(byte[] bytes) {
         ClassNode listener = readClass(bytes);
-        MethodNode reload = findMethod(listener, "onResourceManagerReload", RELOAD_DESC);
+        MethodNode reload = findUniqueMethodByDescriptor(listener, RELOAD_DESC);
         reload.instructions.clear();
         reload.tryCatchBlocks.clear();
         if (reload.localVariables != null) reload.localVariables.clear();
@@ -360,6 +360,22 @@ public final class ManiacJarPatcher150 implements Opcodes {
             }
         }
         if (found == null) throw new IllegalStateException("Missing field: " + name + descriptor);
+        return found;
+    }
+
+    private static MethodNode findUniqueMethodByDescriptor(ClassNode owner, String descriptor) {
+        MethodNode found = null;
+        for (MethodNode method : owner.methods) {
+            if (descriptor.equals(method.desc)) {
+                if (found != null) {
+                    throw new IllegalStateException("Multiple listener methods have reload callback descriptor " + descriptor);
+                }
+                found = method;
+            }
+        }
+        if (found == null) {
+            throw new IllegalStateException("Missing ResourceManager reload callback with descriptor " + descriptor);
+        }
         return found;
     }
 

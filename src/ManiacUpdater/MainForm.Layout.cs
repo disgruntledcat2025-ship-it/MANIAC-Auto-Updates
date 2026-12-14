@@ -9,6 +9,7 @@ public sealed partial class MainForm
 
     private void BuildInterface()
     {
+        DoubleBuffered = true;
         SuspendLayout();
         Text = "MANIAC Updater";
         if (Environment.ProcessPath is { } exe) Icon = Icon.ExtractAssociatedIcon(exe);
@@ -30,7 +31,7 @@ public sealed partial class MainForm
             };
         }
 
-        var layout = new TableLayoutPanel
+        var layout = new BufferedLayout
         {
             Dock = DockStyle.Fill,
             Padding = new Padding(28, 8, 28, 19),
@@ -50,7 +51,7 @@ public sealed partial class MainForm
         layout.Controls.Add(BuildHeader(), 0, 0);
         layout.Controls.Add(BuildHero(), 0, 1);
 
-        var cards = new TableLayoutPanel { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 3, RowCount = 1 };
+        var cards = new BufferedLayout { Dock = DockStyle.Fill, Margin = Padding.Empty, ColumnCount = 3, RowCount = 1 };
         cards.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         cards.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 48));
         cards.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 16));
@@ -115,10 +116,10 @@ public sealed partial class MainForm
     private Control BuildPaths()
     {
         var card = new SurfacePanel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(19, 13, 19, 15) };
-        var grid = new TableLayoutPanel
+        var grid = new BufferedLayout
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.Transparent,
+            BackColor = Theme.Panel,
             Margin = Padding.Empty,
             ColumnCount = 1,
             RowCount = 6
@@ -144,10 +145,10 @@ public sealed partial class MainForm
 
     private Control BuildPathRow(string label, string placeholder, TextBox box, Action browse)
     {
-        var grid = new TableLayoutPanel
+        var grid = new BufferedLayout
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.Transparent,
+            BackColor = Theme.Panel,
             Margin = Padding.Empty,
             ColumnCount = 2,
             RowCount = 2
@@ -192,10 +193,10 @@ public sealed partial class MainForm
     private Control BuildActivity()
     {
         var card = new SurfacePanel { Dock = DockStyle.Fill, Margin = Padding.Empty, Padding = new Padding(19, 13, 19, 15) };
-        var grid = new TableLayoutPanel
+        var grid = new BufferedLayout
         {
             Dock = DockStyle.Fill,
-            BackColor = Color.Transparent,
+            BackColor = Theme.Panel,
             Margin = Padding.Empty,
             ColumnCount = 2,
             RowCount = 3
@@ -233,7 +234,7 @@ public sealed partial class MainForm
         status.TextAlign = ContentAlignment.MiddleLeft;
         status.Font = Theme.Font(9.5f, bold: true);
         status.ForeColor = Theme.Accent;
-        status.BackColor = Color.Transparent;
+        status.BackColor = Theme.Panel;
         status.TextChanged += (_, _) => pathTips.SetToolTip(status, status.Text);
         grid.Controls.Add(status, 0, 2);
         grid.SetColumnSpan(status, 2);
@@ -246,7 +247,7 @@ public sealed partial class MainForm
         var card = new SurfacePanel { Dock = DockStyle.Fill, Margin = Padding.Empty, CornerRadius = 10, Padding = new Padding(13, 9, 9, 9) };
         var actions = new FlowLayoutPanel
         {
-            BackColor = Color.Transparent, Dock = DockStyle.Right, AutoSize = true,
+            BackColor = Theme.Panel, Dock = DockStyle.Right, AutoSize = true,
             WrapContents = false, Margin = Padding.Empty, Padding = Padding.Empty
         };
         checkAppUpdateButton.Size = new Size(156, 34);
@@ -265,7 +266,7 @@ public sealed partial class MainForm
         appUpdateStatus.TextAlign = ContentAlignment.MiddleLeft;
         appUpdateStatus.ForeColor = Theme.Muted;
         appUpdateStatus.Font = Theme.Font(9.5f);
-        appUpdateStatus.BackColor = Color.Transparent;
+        appUpdateStatus.BackColor = Theme.Panel;
         appUpdateStatus.TextChanged += (_, _) => pathTips.SetToolTip(appUpdateStatus, appUpdateStatus.Text);
         card.Controls.Add(appUpdateStatus);
         card.Controls.Add(actions);

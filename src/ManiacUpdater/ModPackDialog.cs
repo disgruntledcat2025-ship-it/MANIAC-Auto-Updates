@@ -6,6 +6,7 @@ internal sealed class ModPackDialog : Form
 {
     internal ModPackDialog(string modsDirectory, IReadOnlyList<string> managedMods, GitHubModPack pack)
     {
+        DoubleBuffered = true;
         Text = managedMods.Count == 0 ? pack.Title : "Все моды из GitHub";
         var packMods = pack.Mods;
         var count = managedMods.Count + packMods.Count;
@@ -21,7 +22,7 @@ internal sealed class ModPackDialog : Form
         ForeColor = Theme.Text;
         Font = Theme.Font(10);
 
-        var layout = new TableLayoutPanel
+        var layout = new BufferedLayout
         {
             Dock = DockStyle.Fill, Padding = new Padding(23, 16, 23, 15), ColumnCount = 1, RowCount = 7
         };

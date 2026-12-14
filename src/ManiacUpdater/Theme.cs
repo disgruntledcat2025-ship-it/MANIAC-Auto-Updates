@@ -35,6 +35,11 @@ internal static class Theme
     }
 }
 
+internal sealed class BufferedLayout : TableLayoutPanel
+{
+    internal BufferedLayout() => DoubleBuffered = true;
+}
+
 internal class SurfacePanel : Panel
 {
     internal Color FillColor { get; set; } = Theme.Panel;
@@ -95,6 +100,9 @@ internal sealed class BrandMark : Control
 
 internal sealed class HeroPanel : SurfacePanel
 {
+    private Bitmap? artwork;
+    private int artworkDpi;
+
     internal HeroPanel() => CornerRadius = 16;
 
     protected override Brush CreateFill() => new LinearGradientBrush(ClientRectangle,
@@ -103,9 +111,41 @@ internal sealed class HeroPanel : SurfacePanel
     protected override void PaintSurface(Graphics graphics)
     {
         var scale = DeviceDpi / 96f;
-        graphics.TranslateTransform(Width - 214 * scale, Height * 0.51f);
-        graphics.ScaleTransform(scale, scale);
+        var halfWidth = (int)Math.Ceiling(174 * scale);
+        var halfHeight = (int)Math.Ceiling(130 * scale);
+        var bounds = new Rectangle(
+            (int)Math.Round(Width - 214 * scale) - halfWidth,
+            (int)Math.Round(Height * 0.51f) - halfHeight,
+            halfWidth * 2, halfHeight * 2);
+        if (!graphics.IsVisible(bounds)) return;
 
+        if (artwork is null || artworkDpi != DeviceDpi)
+        {
+            artwork?.Dispose();
+            artwork = new Bitmap(bounds.Width, bounds.Height, System.Drawing.Imaging.PixelFormat.Format32bppPArgb);
+            artworkDpi = DeviceDpi;
+            using var canvas = Graphics.FromImage(artwork);
+            canvas.SmoothingMode = SmoothingMode.AntiAlias;
+            canvas.TranslateTransform(halfWidth, halfHeight);
+            canvas.ScaleTransform(scale, scale);
+            DrawArtwork(canvas);
+        }
+
+        graphics.DrawImageUnscaled(artwork, bounds.Location);
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing)
+        {
+            artwork?.Dispose();
+            artwork = null;
+        }
+        base.Dispose(disposing);
+    }
+
+    private static void DrawArtwork(Graphics graphics)
+    {
         using var halo = new Pen(Color.FromArgb(45, 237, 129, 111), 1);
         using var outerHalo = new Pen(Color.FromArgb(23, 237, 129, 111), 1);
         graphics.DrawEllipse(outerHalo, -152, -103, 304, 206);

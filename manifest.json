@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.89",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.89/maniaclives-1.2.89-SERVICE-SPLIT.jar",
-      "sha256": "561faa835d249ae654929b0634a65945dcd09a49ccfcce540e5dd50e321b66a1",
+      "version": "1.2.90",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.90/maniaclives-1.2.90-LOCALIZATION.jar",
+      "sha256": "34c464d023bea6a2827a93f057ef31538db85ab2984aee6f59d0047bf0dd663d",
       "fileName": "maniaclives.jar"
     }
   ]

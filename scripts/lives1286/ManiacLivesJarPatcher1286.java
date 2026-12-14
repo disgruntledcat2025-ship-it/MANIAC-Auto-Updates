@@ -324,6 +324,40 @@ public final class ManiacLivesJarPatcher1286 implements Opcodes {
         }
         if (fieldsRemoved != 1) throw new IllegalStateException(owner + ": expected one LAST_SPAWN_TICK field, removed " + fieldsRemoved);
 
+        // Remove the now-obsolete WeakHashMap initializer from the class initializer.
+        int initializerRefsRemoved = 0;
+        for (MethodNode method : node.methods) {
+            for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+                AbstractInsnNode next = insn.getNext();
+                if (insn instanceof FieldInsnNode field && owner.equals(field.owner)
+                        && "LAST_SPAWN_TICK".equals(field.name)) {
+                    if (!"<clinit>".equals(method.name) || field.getOpcode() != PUTSTATIC) {
+                        throw new IllegalStateException(owner + " has an unexpected remaining LAST_SPAWN_TICK reference.");
+                    }
+                    AbstractInsnNode initCall = previousOpcodeInsn(field);
+                    AbstractInsnNode dup = previousOpcodeInsn(initCall);
+                    AbstractInsnNode allocation = previousOpcodeInsn(dup);
+                    if (!(initCall instanceof MethodInsnNode call)
+                            || call.getOpcode() != INVOKESPECIAL
+                            || !"java/util/WeakHashMap".equals(call.owner)
+                            || !"<init>".equals(call.name)
+                            || !(dup instanceof InsnNode duplicate) || duplicate.getOpcode() != DUP
+                            || !(allocation instanceof TypeInsnNode type)
+                            || type.getOpcode() != NEW || !"java/util/WeakHashMap".equals(type.desc)) {
+                        throw new IllegalStateException(owner + " has an unexpected LAST_SPAWN_TICK initializer.");
+                    }
+                    method.instructions.remove(allocation);
+                    method.instructions.remove(dup);
+                    method.instructions.remove(initCall);
+                    method.instructions.remove(field);
+                    initializerRefsRemoved++;
+                }
+                insn = next;
+            }
+        }
+        if (initializerRefsRemoved != 1) {
+            throw new IllegalStateException(owner + ": expected one obsolete map initializer, removed " + initializerRefsRemoved);
+        }
         if (countFieldRefs(node, owner, "LAST_SPAWN_TICK") != 0)
             throw new IllegalStateException(owner + " still references LAST_SPAWN_TICK.");
         return writeClass(bytes, node);

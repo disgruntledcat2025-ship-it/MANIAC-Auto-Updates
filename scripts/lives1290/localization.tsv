@@ -1,0 +1,155 @@
+maniaclives.message.bleeding_operator_only	Недостаточно прав: кровотечение может менять только оператор.	Insufficient permissions: only an operator can change bleeding.
+maniaclives.message.bleeding_started	КРОВОТЕЧЕНИЕ! Таймер: 10 секунд. Повторное падение отнимет ещё половину жизни, но не продлит таймер. Используй таблетки, чтобы остановить кровь.	BLEEDING! Timer: 10 seconds. Falling again costs another half-life but does not extend the timer. Use tablets to stop the bleeding.
+maniaclives.screen.acquired.title	Получение направления	Specialization unlocked
+maniaclives.screen.acquired.failed	НЕ УДАЛОСЬ СОХРАНИТЬ ВЫБОР	COULD NOT SAVE SELECTION
+maniaclives.screen.acquired.saving	СОХРАНЯЕМ ВЫБОР…	SAVING SELECTION…
+maniaclives.screen.acquired.congratulations	ПОЗДРАВЛЯЕМ С ПРИОБРЕТЕНИЕМ	CONGRATULATIONS
+maniaclives.screen.acquired.unlocked	ВАШЕ НАПРАВЛЕНИЕ ОТКРЫТО	YOUR SPECIALIZATION IS UNLOCKED
+maniaclives.screen.inventory_position.title	Расположение инвентаря	Inventory Position
+maniaclives.screen.inventory_position.heading	ПЕРЕМЕСТИТЕ ИНВЕНТАРЬ	MOVE THE INVENTORY
+maniaclives.screen.inventory_position.drag_hint	Перетащите панель мышью · ESC — готово	Drag the panel with your mouse · ESC — Done
+maniaclives.screen.inventory_position.saved	Положение сохраняется автоматически	Position is saved automatically
+maniaclives.message.maniac_not_found	Маньяк пока не найден.	The Maniac has not been found yet.
+maniaclives.message.victory_points	За победу выдано 1 очко прокачки. Нажмите P, чтобы открыть древо навыков.	You earned 1 upgrade point for winning. Press P to open the skill tree.
+maniaclives.message.best_mechanic	Лучший ремонтник матча: +1 очко прокачки.	Top repairer of the match: +1 upgrade point.
+maniaclives.message.shock_affected	ТЕБЯ ПОРАЗИЛО ЭЛЕКТРИЧЕСТВО — 15 СЕКУНД	YOU HAVE BEEN SHOCKED — 15 SECONDS
+maniaclives.message.shock_ended	Электрический разряд прошёл.	The electric effect has worn off.
+maniaclives.message.bleeding_ended	Кровотечение закончилось. Потеря жизни уже учитывалась при падении/ударе.	Bleeding has ended. The life loss was already counted when you fell or were hit.
+maniaclives.message.bleeding_enabled	Кровотечение включено.	Bleeding enabled.
+maniaclives.message.bleeding_disabled	Кровотечение отключено.	Bleeding disabled.
+maniaclives.hud.aiming	ПРИЦЕЛИВАНИЕ	AIMING
+maniaclives.hud.release_to_throw	ОТПУСТИ ПКМ — БРОСИТЬ	RELEASE RIGHT CLICK TO THROW
+maniaclives.hud.throw	БРОСОК	THROW
+maniaclives.hud.blinded	ВАС ОСЛЕПИЛИ	YOU ARE BLINDED
+maniaclives.hud.dead	ВЫ ПОГИБЛИ	YOU DIED
+maniaclives.hud.camera_exit	C — ВЫЙТИ ИЗ КАМЕРЫ	C — EXIT CAMERA
+maniaclives.message.downed_warning	Ты на грани смерти! Медленно двигайся — у союзника есть 60 секунд, чтобы поднять тебя.	You are close to being eliminated! Move slowly — a teammate has 60 seconds to revive you.
+maniaclives.message.bleeding_warning	У ВАС КРОВОТЕЧЕНИЕ! Используй золотое яблоко, чтобы остановить кровь и восстановить жизнь.	YOU ARE BLEEDING! Use a golden apple to stop the bleeding and restore a life.
+maniaclives.message.doctor_only_allies	Врач может лечить только союзников.	The Doctor can only heal teammates.
+maniaclives.message.medkit_stopped_bleeding	Кровотечение остановлено. Аптечка помогла.	Bleeding stopped. The medkit helped.
+maniaclives.message.revived_by_golden_apple	Тебя подняли золотым яблоком! Кровотечение остановлено, восстановлена жизнь.	You were revived with a golden apple! Bleeding stopped and a life was restored.
+maniaclives.message.healed_by_golden_apple	Тебя вылечили золотым яблоком! Кровотечение остановлено, восстановлена жизнь.	You were healed with a golden apple! Bleeding stopped and a life was restored.
+maniaclives.message.gave_golden_apple	Ты передал игроку золотое яблоко.	You gave a player a golden apple.
+maniaclives.message.two_tablets_required	Чтобы поднять игрока, нужно 2 таблетки.	You need 2 tablets to revive a player.
+maniaclives.message.revived_by_tablets	Тебя подняли двумя таблетками! Восстановлена одна жизнь.	You were revived with two tablets! One life was restored.
+maniaclives.message.tablets_half_life	Тебе дали таблетки: восстановлена половина жизни.	You were given tablets: half a life was restored.
+maniaclives.message.used_tablets_to_revive	Ты потратил 2 таблетки и поднял игрока.	You used 2 tablets to revive a player.
+maniaclives.message.gave_tablets	Ты передал игроку таблетки.	You gave a player tablets.
+maniaclives.message.tablets_stopped_bleeding	Кровотечение остановлено. Таблетки помогли.	Bleeding stopped. The tablets helped.
+maniaclives.message.apple_stopped_bleeding	Кровотечение остановлено. Золотое яблоко помогло.	Bleeding stopped. The golden apple helped.
+maniaclives.message.apple_restored_consciousness	Золотое яблоко вернуло тебя в сознание!	The golden apple brought you back to consciousness!
+maniaclives.message.revive_interrupted	Поднятие прервано! Прогресс сброшен.	Revive interrupted! Progress reset.
+maniaclives.hud.revive_interrupted	PОДНЯТИЕ ПРЕРВАНО — 0%	REVIVE INTERRUPTED — 0%
+maniaclives.message.received_one_life	Тебя подняли! Тебе передали одну жизнь.	You were revived! Another player gave you one life.
+maniaclives.message.gave_one_life	Ты отдал игроку одну жизнь.	You gave another player one life.
+maniaclives.message.choose_maniac_specialization_first	Сначала выбери направление маньяка.	Choose a Maniac specialization first.
+maniaclives.message.choose_survivor_class_first	Сначала выбери класс.	Choose a class first.
+maniaclives.message.specialization_maxed	Направление прокачано полностью.	Specialization is fully upgraded.
+maniaclives.message.health_maxed	Здоровье уже прокачано до максимума 10/10.	Health is already at the maximum level (10/10).
+maniaclives.message.inventory_slots_maxed	Все доступные слоты инвентаря уже открыты.	All available inventory slots are already unlocked.
+maniaclives.message.not_enough_inventory_points	Недостаточно очков: нужно 1 очко (2 победы выживших).	Not enough points: 1 point required (2 Survivor wins).
+maniaclives.message.inventory_slot_unlocked	Открыт слот инвентаря №	Inventory slot unlocked No.
+maniaclives.screen.skill_tree.title	Древо навыков	Skill Tree
+maniaclives.screen.skill_tree.heading	ДРЕВО НАВЫКОВ	SKILL TREE
+maniaclives.screen.skill_tree.survivor	SURVIVOR	SURVIVOR
+maniaclives.screen.skill_tree.maniac	MАНЬЯК	MANIAC
+maniaclives.screen.skill_tree.survivors	SURVIVORS	SURVIVORS
+maniaclives.screen.skill_tree.upgrades	ПРОКАЧКА	UPGRADES
+maniaclives.screen.skill_tree.quests	КВЕСТЫ	QUESTS
+maniaclives.screen.skill_tree.quests_locked	Квесты откроются после распределения ролей	Quests unlock after roles are assigned.
+maniaclives.screen.skill_tree.close_hint	P — закрыть  ·  ESC — назад	P — Close · ESC — Back
+maniaclives.screen.skill_tree.inventory	INVENTORY	INVENTORY
+maniaclives.screen.skill_tree.slot_per_level	+1 СЛОТ ЗА УРОВЕНЬ	+1 SLOT PER LEVEL
+maniaclives.screen.skill_tree.choose_class_by_quests	Выбери класс через КВЕСТЫ	Choose a class through QUESTS
+maniaclives.screen.skill_tree.all_levels_unlocked	ВСЕ УРОВНИ ОТКРЫТЫ	ALL LEVELS UNLOCKED
+maniaclives.screen.skill_tree.health	ЗДОРОВЬЕ	HEALTH
+maniaclives.screen.skill_tree.one_heart_per_level	+1 сердце за уровень	+1 heart per level
+maniaclives.screen.skill_tree.quests_refresh	Квесты обновляются при запуске каждого матча	Quests refresh at the start of each match.
+maniaclives.screen.class_picker.maniac_title	Направление маньяка	Maniac Specialization
+maniaclives.screen.class_picker.survivor_title	Выбор класса выжившего	Survivor Class Selection
+maniaclives.screen.class_picker.card_hint	Книга — описание · Карточка — выбор	Book — details · Card — select
+maniaclives.screen.class_picker.role_pending	Ожидается подтверждение вашей роли	Waiting for your role to be confirmed
+maniaclives.screen.class_picker.back	ESC — назад	ESC — Back
+maniaclives.screen.class_picker.features	ОСОБЕННОСТИ	FEATURES
+maniaclives.screen.class_picker.close_hint	Нажми вне окна или ESC, чтобы закрыть	Click outside the window or press ESC to close.
+maniaclives.message.ice_melting	Лёд начинает таять...	The ice is starting to melt...
+maniaclives.specialization.none.title	Не выбран	Not selected
+maniaclives.specialization.none.description	Выберите направление маньяка.	Choose a Maniac specialization.
+maniaclives.specialization.none.bonus	Без дополнительных модификаторов.	No additional modifiers.
+maniaclives.specialization.defender.title	Маньяк-защитник	Maniac Defender
+maniaclives.specialization.defender.description	Контролирует территорию и удерживает проходы.	Controls territory and holds passageways.
+maniaclives.specialization.defender.bonus	На 50% больше ловушек. Перезарядка способности дольше на 10 секунд. Каждый уровень дополнительно усиливает запас ловушек на 3%.	50% more traps. Ability cooldown is 10 seconds longer. Each level further increases the trap supply by 3%.
+maniaclives.specialization.swordsman.title	Маньяк-мечник	Maniac Swordsman
+maniaclives.specialization.swordsman.description	Делает ставку на прямые атаки оружием.	Focuses on direct weapon attacks.
+maniaclives.specialization.swordsman.bonus	Прямые попадания оружием снимают на 50% больше жизней. Каждый уровень усиливает эффект оружия на 3%. Урон ловушек уменьшен на 50%.	Direct weapon hits remove 50% more lives. Each level increases the weapon effect by 3%. Trap damage is reduced by 50%.
+maniaclives.specialization.ability.title	Маньяк-способник	Maniac Specialist
+maniaclives.specialization.ability.description	Чаще использует особые способности.	Uses special abilities more often.
+maniaclives.specialization.ability.bonus	На 50% меньше ловушек. Перезарядка способности короче на 25%, длительность выше на 25%. Каждый уровень усиливает эти бонусы на 3%; дополнительно даётся +2 применения.	50% fewer traps. Ability cooldown is 25% shorter and duration is 25% longer. Each level improves these bonuses by 3% and grants 2 additional uses.
+maniaclives.class.none.title	Не выбран	Not selected
+maniaclives.class.none.description	Выберите специализацию перед матчем.	Choose a class before the match.
+maniaclives.class.doctor.title	Врач	Doctor
+maniaclives.class.doctor.description	Лечит союзников золотыми яблоками эффективнее: каждый уровень направления усиливает эффективность лечения на 3%.	Heals teammates more effectively with golden apples. Each class level increases healing effectiveness by 3%.
+maniaclives.class.attacker.title	Атакующий	Attacker
+maniaclives.class.attacker.description	Наносит Маньяку на 35% больше урона. каждый уровень направления дополнительно усиливает классовый эффект на 3%.	Deals 35% more damage to the Maniac. Each class level further increases the class effect by 3%.
+maniaclives.class.defender.title	Защитник	Defender
+maniaclives.class.defender.description	Получает дополнительное сердце и броню, а входящий обычный урон снижен на 20%. Каждый уровень усиливает защитный эффект на 3%.	Gains an extra heart and armor, and takes 20% less regular damage. Each level increases the defensive effect by 3%.
+maniaclives.class.mechanic.title	Механик	Mechanic
+maniaclives.class.mechanic.description	Заряжает генераторы примерно вдвое быстрее; каждый уровень усиливает скорость зарядки на 3%. В обмен медленнее передвигается и наносит меньше урона.	Charges generators about twice as fast. Each level increases charging speed by 3%. In exchange, moves more slowly and deals less damage.
+maniaclives.class.trapper.title	Ловушечник	Trapper
+maniaclives.class.trapper.description	Начинает матч с ловушками; по мере прокачки получает дополнительный запас ловушек. Каждый уровень усиливает эффект направления на 3%. В бою слабее.	Starts the match with traps and gains additional traps as the class is upgraded. Each level improves the specialization effect by 3%. Weaker in combat.
+maniaclives.class_picker.title.defender	МАНЬЯК-ЗАЩИТНИК	MANIAC DEFENDER
+maniaclives.class_picker.title.swordsman	МАНЬЯК-МЕЧНИК	MANIAC SWORDSMAN
+maniaclives.class_picker.title.ability	МАНЬЯК-СПОСОБНИК	MANIAC SPECIALIST
+maniaclives.class_picker.title.doctor	ВРАЧ	DOCTOR
+maniaclives.class_picker.title.attacker	АТАКУЮЩИЙ	ATTACKER
+maniaclives.class_picker.title.defender_survivor	ЗАЩИТНИК	DEFENDER
+maniaclives.class_picker.title.mechanic	МЕХАНИК	MECHANIC
+maniaclives.class_picker.title.trapper	ЛОВУШЕЧНИК	TRAPPER
+maniaclives.quest.survivor.first_run.title	Первый запуск	First Steps
+maniaclives.quest.survivor.first_run.description	Почини 1 генератор	Repair 1 generator
+maniaclives.quest.survivor.power_grid.title	Энергосистема	Power Grid
+maniaclives.quest.survivor.power_grid.description	Почини 2 генератора	Repair 2 generators
+maniaclives.quest.survivor.full_power.title	Полная мощность	Full Power
+maniaclives.quest.survivor.full_power.description	Почини 3 генератора	Repair 3 generators
+maniaclives.quest.survivor.collector.title	Сборщик	Collector
+maniaclives.quest.survivor.collector.description	Подними 4 предмета с карты	Pick up 4 items from the map
+maniaclives.quest.survivor.prepared.title	Запасливый	Prepared
+maniaclives.quest.survivor.prepared.description	Подними 7 предметов с карты	Pick up 7 items from the map
+maniaclives.quest.survivor.supply_search.title	Поиск припасов	Supply Search
+maniaclives.quest.survivor.supply_search.description	Подними 10 предметов с карты	Pick up 10 items from the map
+maniaclives.quest.survivor.stick_together.title	Не бросаем своих	Stick Together
+maniaclives.quest.survivor.stick_together.description	Подними 1 союзника	Revive 1 teammate
+maniaclives.quest.survivor.team_support.title	Командная опора	Team Support
+maniaclives.quest.survivor.team_support.description	Подними 2 союзников	Revive 2 teammates
+maniaclives.quest.survivor.rescue_squad.title	Спасательный отряд	Rescue Squad
+maniaclives.quest.survivor.rescue_squad.description	Подними 3 союзников	Revive 3 teammates
+maniaclives.quest.survivor.first_aid.title	Первая помощь	First Aid
+maniaclives.quest.survivor.first_aid.description	Вылечи союзника 1 раз	Heal a teammate once
+maniaclives.quest.survivor.medical_support.title	Медицинская поддержка	Medical Support
+maniaclives.quest.survivor.medical_support.description	Вылечи союзников 2 раза	Heal teammates 2 times
+maniaclives.quest.survivor.field_medic.title	Полевой медик	Field Medic
+maniaclives.quest.survivor.field_medic.description	Вылечи союзников 3 раза	Heal teammates 3 times
+maniaclives.quest.maniac.pursuer.title	Преследователь	Pursuer
+maniaclives.quest.maniac.pursuer.description	Попади по выжившим 2 раза	Hit Survivors 2 times
+maniaclives.quest.maniac.relentless.title	Неотступный	Relentless
+maniaclives.quest.maniac.relentless.description	Попади по выжившим 4 раза	Hit Survivors 4 times
+maniaclives.quest.maniac.no_rest.title	Без передышки	No Respite
+maniaclives.quest.maniac.no_rest.description	Попади по выжившим 6 раз	Hit Survivors 6 times
+maniaclives.quest.maniac.placement.title	Расстановка	Placement
+maniaclives.quest.maniac.placement.description	Установи 2 ловушки	Place 2 traps
+maniaclives.quest.maniac.territory_control.title	Контроль территории	Territory Control
+maniaclives.quest.maniac.territory_control.description	Установи 5 ловушек	Place 5 traps
+maniaclives.quest.maniac.hunters_net.title	Сеть охотника	Hunter's Net
+maniaclives.quest.maniac.hunters_net.description	Установи 8 ловушек	Place 8 traps
+maniaclives.quest.maniac.hunter.title	Охотник	Hunter
+maniaclives.quest.maniac.hunter.description	Устрани 1 выжившего	Eliminate 1 Survivor
+maniaclives.quest.maniac.cleanup.title	Зачистка	Cleanup
+maniaclives.quest.maniac.cleanup.description	Устрани 2 выживших	Eliminate 2 Survivors
+maniaclives.quest.maniac.no_witnesses.title	Без свидетелей	No Witnesses
+maniaclives.quest.maniac.no_witnesses.description	Устрани 3 выживших	Eliminate 3 Survivors
+maniaclives.quest.maniac.power_awakening.title	Пробуждение силы	Power Awakening
+maniaclives.quest.maniac.power_awakening.description	Используй способность 1 раз	Use an ability once
+maniaclives.quest.maniac.full_control.title	Полный контроль	Full Control
+maniaclives.quest.maniac.full_control.description	Используй способность 3 раза	Use an ability 3 times
+maniaclives.quest.maniac.limitless_power.title	Сила без границ	Limitless Power
+maniaclives.quest.maniac.limitless_power.description	Используй способность 5 раз	Use an ability 5 times

@@ -37,7 +37,7 @@ jobs:
           source = candidates[0]
           text = source.read_text(encoding="utf-8", errors="replace")
           lines = text.splitlines()
-          names = ["selectSurvivorClass", "selectManiacSpecialization", "startRound"]
+          names = ["selectSurvivorClass", "selectManiacSpecialization", "startRound", "downed", "active", "data", "isSurvivor", "isManiac"]
           out = Path("inspect/resurrection-report.txt")
           with out.open("w", encoding="utf-8") as dst:
               dst.write(f"Source: {source.relative_to(root)}\n")

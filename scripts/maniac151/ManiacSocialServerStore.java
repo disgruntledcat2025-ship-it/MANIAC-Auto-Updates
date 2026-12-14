@@ -164,7 +164,6 @@ public final class ManiacSocialServerStore {
         }
 
         if ((MESSAGE_ATTEMPTS.incrementAndGet() & 255L) == 0L) {
-            long cutoff = now - TimeUnit.MINUTES.toNanos(10);
             LAST_MESSAGE_NANOS.forEach((id, timestamp) -> {
                 if (now - timestamp > TimeUnit.MINUTES.toNanos(10)) {
                     LAST_MESSAGE_NANOS.remove(id, timestamp);

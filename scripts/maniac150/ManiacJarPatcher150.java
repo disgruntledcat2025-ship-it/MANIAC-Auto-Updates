@@ -242,7 +242,7 @@ public final class ManiacJarPatcher150 implements Opcodes {
         }
         if (!registerCall) throw new IllegalStateException("RegisterClientReloadListenersEvent.registerReloadListener call is missing.");
 
-        MethodNode reload = findMethod(listener, "onResourceManagerReload", RELOAD_DESC);
+        MethodNode reload = findUniqueMethodByDescriptor(listener, RELOAD_DESC);
         boolean reloadCall = false;
         for (AbstractInsnNode insn = reload.instructions.getFirst(); insn != null; insn = insn.getNext()) {
             if (insn instanceof MethodInsnNode call

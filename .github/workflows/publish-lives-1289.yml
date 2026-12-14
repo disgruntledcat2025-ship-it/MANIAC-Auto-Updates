@@ -1,0 +1,208 @@
+name: Publish Maniac Lives 1.2.89 — LivesHandler service split
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1289-SERVICE-SPLIT"
+      - "scripts/lives1289/ManiacLivesJarPatcher1289.java"
+      - ".github/workflows/publish-lives-1289.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated ASM patcher project
+        shell: bash
+        run: |
+          mkdir -p patcher/src/main/java/com/nikita/maniaclives/tools
+          cp scripts/lives1289/ManiacLivesJarPatcher1289.java patcher/src/main/java/com/nikita/maniaclives/tools/
+          cat > patcher/settings.gradle <<'EOF'
+          rootProject.name = 'maniaclives-1.2.89-service-split'
+          EOF
+          cat > patcher/build.gradle <<'EOF'
+          plugins { id 'java' }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.89'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          repositories {
+              maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              maven { url = 'https://repo1.maven.org/maven2/' }
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+          dependencies {
+              implementation 'org.ow2.asm:asm:9.7'
+              implementation 'org.ow2.asm:asm-tree:9.7'
+          }
+          tasks.register('patchLives', JavaExec) {
+              dependsOn tasks.named('classes')
+              classpath = sourceSets.main.runtimeClasspath
+              mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1289'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8' 'org.gradle.daemon=false' > patcher/gradle.properties
+
+      - name: Download and verify exact Maniac Lives 1.2.88 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.88/maniaclives-1.2.88-TICK-NBT-CACHE.jar" \
+            -o dist/lives-base.jar
+          echo "56fdc7014e0024fafa16c89e86e578949658ccc220c368249583e0789e9dc509  dist/lives-base.jar" | sha256sum --check -
+          unzip -t dist/lives-base.jar
+
+      - name: Extract service method bodies and create compatibility bridges
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace -p patcher patchLives \
+            -PbaseJar="$GITHUB_WORKSPACE/dist/lives-base.jar" \
+            -PoutputJar="$GITHUB_WORKSPACE/dist/maniaclives-1.2.89-SERVICE-SPLIT.jar" \
+            | tee dist/service-split-build.txt
+          test -s dist/maniaclives-1.2.89-SERVICE-SPLIT.jar
+          unzip -t dist/maniaclives-1.2.89-SERVICE-SPLIT.jar
+          sha256sum dist/maniaclives-1.2.89-SERVICE-SPLIT.jar > dist/maniaclives-1.2.89-SERVICE-SPLIT.jar.sha256
+          javap -classpath dist/maniaclives-1.2.89-SERVICE-SPLIT.jar -p com.nikita.maniaclives.LivesHandler > dist/lives-handler-api.txt
+          for c in RoleService BleedingService ReviveService ShopService; do
+            javap -classpath dist/maniaclives-1.2.89-SERVICE-SPLIT.jar -p "com.nikita.maniaclives.$c" > "dist/$c.txt"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import zipfile
+          jar=Path("dist/maniaclives-1.2.89-SERVICE-SPLIT.jar")
+          with zipfile.ZipFile(jar) as z:
+              names=set(z.namelist())
+              expected=[
+                  "com/nikita/maniaclives/RoleService.class",
+                  "com/nikita/maniaclives/BleedingService.class",
+                  "com/nikita/maniaclives/ReviveService.class",
+                  "com/nikita/maniaclives/ShopService.class",
+              ]
+              for name in expected:
+                  assert name in names, f"Missing extracted service: {name}"
+              meta=z.read("META-INF/mods.toml").decode("utf-8","replace")
+              assert 'version="1.2.89"' in meta
+              assert 'modId="maniacgamemod"' in meta
+              assert 'versionRange="[1.0.149,)"' in meta
+              handler=z.read("com/nikita/maniaclives/LivesHandler.class")
+              for name in (b"onReviveInteract", b"onTabletConsumed", b"onGoldenAppleConsumed",
+                           b"onSurvivorItemPickup", b"onManiacItemPickup",
+                           b"startRound", b"stopRound", b"beginBleeding", b"purchaseClassUpgrade"):
+                  assert name in handler, f"Missing compatibility entry point {name.decode()}"
+          report=Path("dist/QA-LIVES-1289-RU.txt")
+          report.write_text("""Maniac Lives 1.2.89 — разделение LivesHandler на сервисы
+
+          База: Maniac Lives 1.2.88
+          Требуемый MANIAC: 1.0.149 или новее
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+
+          Изменения:
+          - Фактические тела методов вынесены в RoleService, BleedingService, ReviveService и ShopService.
+          - LivesHandler сохраняет совместимые методы-мосты с теми же сигнатурами, включая публичные точки интеграции.
+          - Forge @SubscribeEvent остаётся на мостах в LivesHandler; сервисные методы не регистрируются как отдельные обработчики событий.
+          - Доступ к ранее private helper/state members скорректирован только там, где он нужен перенесённым методам.
+          - Главные tick event entry points и сквозные обработчики оставлены в LivesHandler как координатор.
+          - Trap/combat handlers не переносились и не переписывались; игровая логика, таймеры и частота синхронизации не менялись.
+          - CI проверяет исходную контрольную сумму базы, наличие сервисов, мосты, метаданные и целостность JAR.
+          - Полный запуск Minecraft-сервера в CI не выполняется.
+          """,encoding="utf-8")
+          print("PASS: four service classes and compatibility entry points exist.")
+          PY
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1289-SERVICE-SPLIT-QA
+          path: |
+            dist/QA-LIVES-1289-RU.txt
+            dist/service-split-build.txt
+            dist/lives-handler-api.txt
+            dist/RoleService.txt
+            dist/BleedingService.txt
+            dist/ReviveService.txt
+            dist/ShopService.txt
+            dist/maniaclives-1.2.89-SERVICE-SPLIT.jar.sha256
+          if-no-files-found: error
+
+      - name: Publish Maniac Lives 1.2.89
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.89
+          name: Maniac Lives 1.2.89 — LivesHandler service split
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Extracted role/round methods into RoleService.
+            - Extracted bleeding and life-loss helpers into BleedingService.
+            - Extracted downed, healing and revive-session methods into ReviveService.
+            - Extracted class progression, purchases, inventory limits and related helpers into ShopService.
+            - Kept original LivesHandler signatures as compatibility bridges, including Forge event entry points.
+            - Trap/combat event handlers and tick entry points were left in place; no gameplay timers or sync cadence were intentionally changed.
+            - CI performs bytecode/JAR integrity checks. Full Minecraft runtime testing remains separate.
+          files: |
+            dist/maniaclives-1.2.89-SERVICE-SPLIT.jar
+            dist/maniaclives-1.2.89-SERVICE-SPLIT.jar.sha256
+            dist/QA-LIVES-1289-RU.txt
+            dist/lives-handler-api.txt
+            dist/RoleService.txt
+            dist/BleedingService.txt
+            dist/ReviveService.txt
+            dist/ShopService.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar = Path('dist/maniaclives-1.2.89-SERVICE-SPLIT.jar')
+          path = Path('manifest.json')
+          data = json.loads(path.read_text(encoding='utf-8'))
+          entry = next((x for x in data.setdefault('mods', []) if x.get('name') == 'Maniac Lives'), None)
+          if entry is None:
+              entry = {'name': 'Maniac Lives'}
+              data['mods'].append(entry)
+          entry.update({
+              'version': '1.2.89',
+              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.89/maniaclives-1.2.89-SERVICE-SPLIT.jar',
+              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
+              'fileName': 'maniaclives.jar'
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains Maniac Lives 1.2.89."
+          else
+            git commit -m "Publish Maniac Lives 1.2.89 service split"
+            git push
+          fi

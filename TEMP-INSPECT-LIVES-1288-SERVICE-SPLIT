@@ -1,1 +1,3 @@
 Inspect the exact 1.2.88 bytecode/decompiled source to plan a safe RoleService, BleedingService, ReviveService and ShopService extraction.
+
+retry: corrected inspection script

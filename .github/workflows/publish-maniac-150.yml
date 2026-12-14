@@ -151,7 +151,9 @@ jobs:
           assert "ResourceManagerReloadListener" in listener, "Listener does not implement ResourceManagerReloadListener."
           assert "RegisterClientReloadListenersEvent" in listener, "Client reload registration event is missing."
           assert "registerReloadListener" in listener, "Listener is not registered with the client reload event."
-          assert "onResourceManagerReload" in listener and "reloadMesh" in listener, \
+          assert "m_6213_" in listener or "onResourceManagerReload" in listener, \
+              "Mapped ResourceManager reload callback is missing."
+          assert "reloadMesh" in listener, \
               "Resource reload callback is not connected to the renderer."
 
           jar = "dist/maniacgamemod-1.0.150-GENERATOR-OBJ-RESOURCE-RELOAD.jar"

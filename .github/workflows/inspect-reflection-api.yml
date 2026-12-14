@@ -59,8 +59,14 @@ jobs:
                       needles=re.compile(r"Class\.forName|getMethod|\.invoke\(")
                   hits=[i for i,line in enumerate(lines) if needles.search(line)]
                   dst.write(f"matching lines: {len(hits)}\n")
+                  selected=set()
                   for i in hits:
+                      selected.update(range(max(0,i-12),min(len(lines),i+18)))
+                  last=-2
+                  for i in sorted(selected):
+                      if i>last+1: dst.write("...\n")
                       dst.write(f"{i+1:5}: {lines[i]}\n")
+                      last=i
               dst.write("\n\nPUBLIC STATIC METHODS IN MANIACGameMod\n")
               lines=main.read_text(encoding="utf-8",errors="replace").splitlines()
               for i,line in enumerate(lines):

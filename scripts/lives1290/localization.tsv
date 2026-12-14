@@ -252,3 +252,18 @@ maniaclives.specialization.ability.bonus	На 50% меньше ловушек. �
 maniaclives.specialization.defender.full_description	Контролирует территорию и удерживает проходы. На 50% больше ловушек. Перезарядка способности дольше на 10 секунд. Каждый уровень дополнительно усиливает запас ловушек на 3%.	Controls territory and holds passageways. 50% more traps. Ability cooldown is 10 seconds longer. Each level further increases the trap supply by 3%.
 maniaclives.specialization.swordsman.full_description	Делает ставку на прямые атаки оружием. Прямые попадания оружием снимают на 50% больше жизней. Каждый уровень усиливает эффект оружия на 3%. Урон ловушек уменьшен на 50%.	Focuses on direct weapon attacks. Direct weapon hits remove 50% more lives. Each level increases the weapon effect by 3%. Trap damage is reduced by 50%.
 maniaclives.specialization.ability.full_description	Чаще использует особые способности. На 50% меньше ловушек. Перезарядка способности короче на 25%, длительность выше на 25%. Каждый уровень усиливает эти бонусы на 3%; дополнительно даётся +2 применения.	Uses special abilities more often. 50% fewer traps. Ability cooldown is 25% shorter and duration is 25% longer. Each level improves these bonuses by 3% and grants 2 additional uses.
+maniaclives.location.generic		Generic
+maniaclives.location.basement	Подвала	Basement
+maniaclives.location.roof	Крыши особняка	Mansion Roof
+maniaclives.location.first_floor	Первого этажа особняка	Mansion First Floor
+maniaclives.location.cave	Пещеры	Cave
+maniaclives.location.cemetery	Кладбища	Cemetery
+maniaclives.location.mill	Мельницы	Mill
+maniaclives.item.battery_mansion	Аккумулятор от Особняка	Mansion Battery
+maniaclives.item.battery_basement	Аккумулятор от Подвала	Basement Battery
+maniaclives.item.battery_roof	Аккумулятор от Крыши	Roof Battery
+maniaclives.item.battery_cave	Аккумулятор от Пещеры	Cave Battery
+maniaclives.item.battery_cemetery	Аккумулятор от Кладбища	Cemetery Battery
+maniaclives.item.battery_mill	Аккумулятор от Мельницы	Mill Battery
+maniaclives.block.generator_name	Генератор	Generator
+maniaclives.message.bleeding_ended	Кровотечение закончилось. Потеря жизни уже учитывалась при падении/ударе.	Bleeding has ended. The life loss was already counted when you fell or were hit.

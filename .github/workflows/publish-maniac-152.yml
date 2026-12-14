@@ -132,7 +132,7 @@ jobs:
           main = Path("dist/ManiacGameMod-1.0.152-bytecode.txt").read_text(encoding="utf-8", errors="replace")
           helper = Path("dist/ManiacServerSettingsStore-bytecode.txt").read_text(encoding="utf-8", errors="replace")
           start = main.index("private static void saveServerSettings(")
-          end = main.find("\\n  public ", start)
+          end = main.find("\n  public ", start)
           assert start >= 0 and end > start, "Could not isolate saveServerSettings bytecode."
           method = main[start:end]
           assert "ManiacServerSettingsStore.writeAtomically" in method, "saveServerSettings is not wired to the atomic writer."

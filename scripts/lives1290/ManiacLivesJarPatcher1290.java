@@ -204,7 +204,11 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
 
         if (literalDesc == null) throw new IllegalStateException("Could not discover Component.literal(String) descriptor.");
         if (translatableDesc == null) throw new IllegalStateException("Could not discover Component.translatable(String) descriptor.");
-        if (translatableArgsDesc == null) throw new IllegalStateException("Could not discover Component.translatable(String,Object...) descriptor.");
+        if (translatableArgsDesc == null) {
+            // Component.translatable(String, Object...) exists in the 1.20.1 API
+            // even when the original mod only used the no-argument overload.
+            translatableArgsDesc = "(Ljava/lang/String;[Ljava/lang/Object;)L" + MUTABLE_COMPONENT + ";";
+        }
 
         for (Map.Entry<String, byte[]> file : original.entrySet()) {
             if (!file.getKey().endsWith(".class")) continue;

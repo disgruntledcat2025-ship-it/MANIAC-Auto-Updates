@@ -189,6 +189,7 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
                             if (argsType.length == 2 && Type.getType(String.class).equals(argsType[0])
                                     && argsType[1].getDescriptor().equals("[Ljava/lang/Object;")) {
                                 translatableArgsDesc = call.desc;
+                                if (translatableDesc == null) translatableDesc = call.desc;
                             }
                         }
                     }

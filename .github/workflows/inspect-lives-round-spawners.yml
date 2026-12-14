@@ -1,0 +1,69 @@
+name: Inspect Maniac Lives round lifecycle and item spawners
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-ROUND-SPAWNERS-1285"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify Maniac Lives 1.2.85
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.85/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar" \
+            -o inspect/lives.jar
+          echo "e45bda8002d9cb0b8486be62d22a7008d8d81592cbcac70903ddbf55d35f4b62  inspect/lives.jar" | sha256sum --check -
+          unzip -t inspect/lives.jar
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+      - name: Extract round lifecycle, spawner code and event registration
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          out=Path("inspect/round-spawner-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              dst.write("DECOMPILED JAVA CLASS INDEX\n")
+              for p in sorted(root.rglob("*.java")):
+                  if any(x in p.name.lower() for x in ("liveshandler","maniaclivesaddon","taserbatteryspawner","flashlightspawner")):
+                      lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                      dst.write(f"\n{'='*100}\nFILE {p.relative_to(root)} ({len(lines)} lines)\n{'='*100}\n")
+                      if p.name in ("TaserBatterySpawner.java","FlashlightSpawner.java","ManiacLivesAddon.java"):
+                          for i,line in enumerate(lines): dst.write(f"{i+1:5}: {line}\n")
+                      else:
+                          patterns=re.compile(r"startRound|spawnForRound|NEW_ROUND_TAG|LAST_SPAWN_TICK|ServerStarting|ServerStarted|ServerTick|PlayerLoggedIn|PlayerRespawn|RoundStart|startGame|start.*round|round.*start",re.I)
+                          hits=[i for i,line in enumerate(lines) if patterns.search(line)]
+                          selected=set()
+                          for i in hits: selected.update(range(max(0,i-28),min(len(lines),i+42)))
+                          for i in sorted(selected): dst.write(f"{i+1:5}: {lines[i]}\n")
+              dst.write("\n\nCLASS NAMES CONTAINING ROUND, SPAWN, EVENT, LOBBY\n")
+              for p in sorted(root.rglob("*.java")):
+                  if re.search(r"round|spawn|event|lobby|game",p.name,re.I):
+                      dst.write(str(p.relative_to(root))+"\n")
+              dst.write("\n\nMOD EVENT REGISTRATION CANDIDATES\n")
+              for p in sorted(root.rglob("*.java")):
+                  data=p.read_text(encoding="utf-8",errors="replace")
+                  if "MinecraftForge.EVENT_BUS.register" in data or "FMLJavaModLoadingContext" in data:
+                      dst.write(f"\nFILE: {p.relative_to(root)}\n")
+                      for i,line in enumerate(data.splitlines()):
+                          if "register" in line or "EVENT_BUS" in line or "FMLJavaModLoadingContext" in line:
+                              dst.write(f"{i+1:5}: {line}\n")
+          print(out.read_text(encoding="utf-8")[:65000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-ROUND-SPAWNERS-INSPECTION
+          path: inspect/round-spawner-report.txt
+          if-no-files-found: error

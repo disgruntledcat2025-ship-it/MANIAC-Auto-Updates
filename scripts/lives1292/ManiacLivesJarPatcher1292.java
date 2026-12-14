@@ -167,6 +167,10 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
         }
 
         if (selected.size() != 1) {
+            System.err.println("DEBUG handlers for " + className + "." + methodName + descriptor);
+            for (LabelNode handler : uniqueHandlers(method)) {
+                System.err.println(describeHandler(handler));
+            }
             throw new IllegalStateException("Expected one selected handler in " + className + "."
                     + methodName + descriptor + " for operation [" + operation + "], found " + selected.size()
                     + ". Distinct handlers=" + uniqueHandlers(method).size());
@@ -212,6 +216,28 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
         if (first == null || first.getOpcode() != ICONST_1) return false;
         AbstractInsnNode second = nextReal(first);
         return second != null && second.getOpcode() == IRETURN;
+    }
+
+    private static String describeHandler(LabelNode handler) {
+        StringBuilder out = new StringBuilder("  handler:");
+        AbstractInsnNode insn = nextReal(handler);
+        int count = 0;
+        while (insn != null && count++ < 12) {
+            out.append(" ").append(describeInsn(insn));
+            insn = nextReal(insn);
+        }
+        return out.toString();
+    }
+
+    private static String describeInsn(AbstractInsnNode insn) {
+        String value = insn.getClass().getSimpleName() + "(opcode=" + insn.getOpcode();
+        if (insn instanceof VarInsnNode var) value += ",var=" + var.var;
+        if (insn instanceof IntInsnNode integer) value += ",operand=" + integer.operand;
+        if (insn instanceof JumpInsnNode jump) value += ",target=" + jump.label.getLabel().toString();
+        if (insn instanceof FieldInsnNode field) value += "," + field.owner + "." + field.name + field.desc;
+        if (insn instanceof MethodInsnNode call) value += "," + call.owner + "." + call.name + call.desc;
+        if (insn instanceof LdcInsnNode ldc) value += ",constant=" + ldc.cst;
+        return value + ")";
     }
 
     private static void injectWarnCall(MethodNode method, LabelNode handler, String operation) {

@@ -369,8 +369,8 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
             }
         }
         for (TextTemplate template : templates) {
-            ru.addProperty(template.key, template.ru);
-            en.addProperty(template.key, template.en);
+            ru.addProperty(template.key, escapePercent(template.ru));
+            en.addProperty(template.key, escapePercent(template.en));
         }
     }
 
@@ -711,18 +711,23 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
         return false;
     }
 
+    private static String escapePercent(String value) {
+        String marker = "\u0001";
+        return value.replace("%s", marker).replace("%", "%%").replace(marker, "%s");
+    }
+
     private static String toRegex(String template, int[] groups) {
         StringBuilder regex = new StringBuilder("^");
         int cursor = 0;
         while (true) {
             int next = template.indexOf("%s", cursor);
             if (next < 0) break;
-            regex.append(Pattern.quote(template.substring(cursor, next)));
+            regex.append(Pattern.quote(template.substring(cursor, next).replace("%%", "%")));
             regex.append("(.*?)");
             groups[0]++;
             cursor = next + 2;
         }
-        regex.append(Pattern.quote(template.substring(cursor)));
+        regex.append(Pattern.quote(template.substring(cursor).replace("%%", "%")));
         regex.append("$");
         return regex.toString();
     }

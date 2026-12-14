@@ -126,10 +126,21 @@ jobs:
           Path("inspect/catch-inventory.txt").write_text("\n".join(out), encoding="utf-8")
           print("\n".join(out))
 
+      - name: Collect source context for affected classes
+        shell: bash
+        run: |
+          mkdir -p inspect/selected-sources
+          cp inspect/src/com/nikita/maniaclives/ManiacLivesAddon.java inspect/selected-sources/
+          cp inspect/src/com/nikita/maniaclives/ManiacLivesClientHud.java inspect/selected-sources/
+          cp inspect/src/com/nikita/maniaclives/ManiacLivesUiEvents.java inspect/selected-sources/
+          cp inspect/src/com/nikita/maniaclives/SkillTreeScreen.java inspect/selected-sources/
+          cp inspect/src/com/nikita/maniaclives/client/ManiacLivesThemeBridge.java inspect/selected-sources/
+
       - uses: actions/upload-artifact@v4
         with:
           name: MANIAC-LIVES-CATCH-INSPECTION
           path: |
             inspect/catch-inventory.txt
             inspect/catch-inventory.json
+            inspect/selected-sources/
           if-no-files-found: error

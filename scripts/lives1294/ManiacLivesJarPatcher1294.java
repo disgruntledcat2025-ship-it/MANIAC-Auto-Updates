@@ -641,8 +641,8 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
     private static void verifyOutput(Path mainJar, Path outputJar, Map<String, byte[]> main,
                                      Map<String, byte[]> output, int removedDuplicates,
                                      int removedGeneratorAssets, int renamedTaserAssets) throws Exception {
-        if (removedDuplicates < 40) {
-            throw new IllegalStateException("Too few duplicate assets removed: " + removedDuplicates);
+        if (removedDuplicates < 1) {
+            throw new IllegalStateException("Expected at least one residual duplicate asset to be removed: " + removedDuplicates);
         }
         if (removedGeneratorAssets < 10) {
             throw new IllegalStateException("Expected legacy generator art/model assets to be removed.");

@@ -2,6 +2,7 @@ package com.nikita.maniaclives.tools;
 
 import org.objectweb.asm.ClassReader;
 import org.objectweb.asm.ClassWriter;
+import org.objectweb.asm.ConstantDynamic;
 import org.objectweb.asm.Handle;
 import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.Type;
@@ -110,8 +111,8 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
         Set<String> nestedClasses = new LinkedHashSet<>();
         Map<String, Set<String>> nestedFields = new HashMap<>();
         Map<String, Set<String>> nestedMethods = new HashMap<>();
-        Map<String, Set<String>> livesFields = new HashSet<>();
-        Map<String, Set<String>> livesMethods = new HashSet<>();
+        Map<String, Set<String>> livesFields = new HashMap<>();
+        Map<String, Set<String>> livesMethods = new HashMap<>();
         Map<String, Integer> movedCounts = new LinkedHashMap<>();
 
         List<MethodNode> snapshot = new ArrayList<>(lives.methods);

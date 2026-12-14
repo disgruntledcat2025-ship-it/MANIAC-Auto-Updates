@@ -562,6 +562,27 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
         return writer.toByteArray();
     }
 
+    private static MethodNode findMethod(ClassNode owner, String name, String descriptor) {
+        MethodNode found = null;
+        for (MethodNode method : owner.methods) {
+            if (name.equals(method.name) && descriptor.equals(method.desc)) {
+                if (found != null) {
+                    throw new IllegalStateException("Duplicate method " + name + descriptor + " in " + owner.name);
+                }
+                found = method;
+            }
+        }
+        if (found == null) {
+            throw new IllegalStateException("Missing method " + name + descriptor + " in " + owner.name);
+        }
+        return found;
+    }
+
+    private static byte[] replaceUtf8(byte[] bytes, String oldValue, String newValue) {
+        String text = new String(bytes, StandardCharsets.UTF_8);
+        return text.replace(oldValue, newValue).getBytes(StandardCharsets.UTF_8);
+    }
+
     private static ClassNode readClass(byte[] bytes) {
         ClassNode node = new ClassNode(ASM9);
         new ClassReader(bytes).accept(node, ClassReader.EXPAND_FRAMES);
@@ -699,7 +720,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
                 "com/nikita/maniaclives/item/ManiacLivesItems.class",
                 "com/nikita/maniaclives/menu/ManiacLivesMenus.class",
                 "com/nikita/maniaclives/ManiacLivesMedkitEvents.class",
-                "com/nikita/maniaclives/ManiacLivesRepairCameraHooks.class",
                 "com/nikita/maniaclives/ManiacLivesLegacyMappings.class"
         ));
         for (String name : helperNames.split("\n")) {
@@ -770,18 +790,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
         return current;
     }
 
-    private static byte[] removeSharedSoundDefinitions(byte[] bytes) {
-        JsonObject root = JsonParser.parseString(new String(bytes, StandardCharsets.UTF_8)).getAsJsonObject();
-        int removed = 0;
-        for (String key : SHARED_SOUND_JSON_KEYS) {
-            if (root.remove(key) != null) removed++;
-        }
-        if (removed != SHARED_SOUND_JSON_KEYS.size()) {
-            throw new IllegalStateException("Expected all duplicate Lives sounds.json keys; removed " + removed);
-        }
-        return (GSON.toJson(root) + "\n").getBytes(StandardCharsets.UTF_8);
-    }
-
     private static Set<String> assetHashes(Map<String, byte[]> entries) {
         Set<String> hashes = new HashSet<>();
         for (Map.Entry<String, byte[]> entry : entries.entrySet()) {
@@ -832,38 +840,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
         return value;
     }
 
-    private static void addHelperClasses(Path helperJar, Map<String, byte[]> output) throws Exception {
-        try (JarFile jar = new JarFile(helperJar.toFile())) {
-            Enumeration<JarEntry> iterator = jar.entries();
-            while (iterator.hasMoreElements()) {
-                JarEntry entry = iterator.nextElement();
-                String name = entry.getName();
-                if (name.startsWith("com/nikita/maniaclives/")
-                        && name.endsWith(".class")
-                        && (name.contains("ManiacLivesBlocks")
-                        || name.contains("ManiacLivesBlockEntities")
-                        || name.contains("ManiacLivesItems")
-                        || name.contains("ManiacLivesMenus")
-                        || name.contains("ManiacLivesMedkitEvents")
-                        || name.contains("ManiacLivesLegacyMappings"))) {
-                    output.put(name, read(jar, name));
-                }
-            }
-        }
-        for (String required : List.of(
-                "com/nikita/maniaclives/block/ManiacLivesBlocks.class",
-                "com/nikita/maniaclives/block/entity/ManiacLivesBlockEntities.class",
-                "com/nikita/maniaclives/item/ManiacLivesItems.class",
-                "com/nikita/maniaclives/menu/ManiacLivesMenus.class",
-                "com/nikita/maniaclives/ManiacLivesMedkitEvents.class",
-                "com/nikita/maniaclives/ManiacLivesRepairCameraHooks.class",
-                "com/nikita/maniaclives/ManiacLivesLegacyMappings.class")) {
-            if (!output.containsKey(required)) {
-                throw new IllegalStateException("Helper JAR is missing " + required);
-            }
-        }
-    }
-
     private static void writeJar(Path output, Map<String, byte[]> entries) throws Exception {
         Files.createDirectories(output.toAbsolutePath().getParent());
         try (JarOutputStream jar = new JarOutputStream(Files.newOutputStream(output))) {
@@ -873,21 +849,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
                 jar.closeEntry();
             }
         }
-    }
-
-    private static byte[] updateMetadata(byte[] bytes) {
-        String metadata = new String(bytes, StandardCharsets.UTF_8);
-        metadata = metadata.replace("version=\"1.2.93\"", "version=\"1.2.94\"");
-        metadata = metadata.replace("versionRange=\"[1.0.149,)\"", "versionRange=\"[1.0.152,)\"");
-        metadata = metadata.replace(
-                "six location-specific generators with repair animations, battery charging station",
-                "MANIAC-owned generators and batteries, Lives-only taser charging station"
-        );
-        if (!metadata.contains("version=\"1.2.94\"")
-                || !metadata.contains("versionRange=\"[1.0.152,)\"")) {
-            throw new IllegalStateException("Could not update Lives mods.toml metadata.");
-        }
-        return metadata.getBytes(StandardCharsets.UTF_8);
     }
 
     private static void verifyFileSha(Path path, String expected, String label) throws Exception {

@@ -1,1 +1,1 @@
-Inspect both sides of reflection API integration; include all bridge calls.
+Inspect reflection call sites with enclosing method contexts.

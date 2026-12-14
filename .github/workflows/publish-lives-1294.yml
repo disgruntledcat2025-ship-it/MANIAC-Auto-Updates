@@ -43,7 +43,7 @@ jobs:
             "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.93/maniaclives-1.2.93-PLAYER-LOGOUT-CACHE-CLEANUP.jar" \
             -o dist/lives-base.jar
           echo "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a  dist/main-base.jar" | sha256sum --check -
-          echo "b88f16a2c26d6e5aeb475ac7d6dab57046b0d2d0b5feb8922512482df0e6417f  dist/lives-base.jar" | sha256sum --check -
+          echo "b88f16a2c26d6e5aeb475ac7d6dab57046b0d2b0d5feb8922512482df0e6417f  dist/lives-base.jar" | sha256sum --check -
           unzip -t dist/main-base.jar
           unzip -t dist/lives-base.jar
 

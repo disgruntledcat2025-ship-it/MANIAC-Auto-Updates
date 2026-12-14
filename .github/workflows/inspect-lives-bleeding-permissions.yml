@@ -1,0 +1,46 @@
+name: Inspect Maniac Lives bleeding setting permissions
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-BLEEDING-PERMISSIONS"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download current Maniac Lives 1.2.83 and inspect bleeding classes
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.83/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar" \
+            -o inspect/lives.jar
+          echo "b87bf52396e7a7cfdba37fde5660f6f45f90460c5cfab0924f0f90f4740f923a  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re,zipfile
+          root=Path("inspect/src")
+          patterns=re.compile(r"applyBleedingSetting|SetBleedingEnabledPacket|BleedingEnabled|bleedingEnabled",re.I)
+          for p in sorted(root.rglob("*.java")):
+              lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+              hits=[i for i,s in enumerate(lines) if patterns.search(s)]
+              if not hits: continue
+              print(f"\\n=== {p.relative_to(root)} ===")
+              chosen=set()
+              for i in hits: chosen.update(range(max(0,i-15),min(len(lines),i+30)))
+              for i in sorted(chosen): print(f"{i+1:5}: {lines[i]}")
+          print("\\n=== RELEVANT CLASS FILES ===")
+          with zipfile.ZipFile("inspect/lives.jar") as z:
+              for name in z.namelist():
+                  if name.endswith(".class") and re.search(r"Bleed|Packet|ManiacLivesAddon",name,re.I):
+                      print(name)
+          PY

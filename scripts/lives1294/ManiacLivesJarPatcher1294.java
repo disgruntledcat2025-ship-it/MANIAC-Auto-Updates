@@ -603,7 +603,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
                 "com/nikita/maniaclives/item/ManiacLivesItems.class",
                 "com/nikita/maniaclives/menu/ManiacLivesMenus.class",
                 "com/nikita/maniaclives/ManiacLivesMedkitEvents.class",
-                "com/nikita/maniaclives/ManiacLivesRepairCameraHooks.class",
                 "com/nikita/maniaclives/ManiacLivesLegacyMappings.class"
         );
         try (JarFile helper = new JarFile(helperJar.toFile())) {
@@ -846,7 +845,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
                         || name.contains("ManiacLivesItems")
                         || name.contains("ManiacLivesMenus")
                         || name.contains("ManiacLivesMedkitEvents")
-                        || name.contains("ManiacLivesRepairCameraHooks")
                         || name.contains("ManiacLivesLegacyMappings"))) {
                     output.put(name, read(jar, name));
                 }

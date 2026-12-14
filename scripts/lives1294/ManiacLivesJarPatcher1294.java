@@ -193,7 +193,6 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
         addTaserModelCompatibility(output, lives);
 
         addHelperClasses(helperJar, output);
-        updateLivesDependencyAndVersion(output);
 
         writeJar(outputJar, output);
         verifyOutput(mainJar, outputJar, main, output,
@@ -348,7 +347,9 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
                     if (targetCall == null) {
                         throw new IllegalStateException("Cannot locate duplicate Lives generator screen registration.");
                     }
-                    removeRange(method.instructions, field, targetCall);
+                    AbstractInsnNode start = findPreviousLoadThisMethodArg(field, 1);
+                    if (start == null) start = field;
+                    removeRange(method.instructions, start, targetCall);
                     removedGeneratorScreenCalls++;
                 }
                 insn = next;
@@ -666,11 +667,25 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
         }
 
         byte[] events = require(output, LIVES_CLIENT_EVENTS + ".class");
-        String eventsText = new String(events, StandardCharsets.ISO_8859_1);
-        if (eventsText.contains("GeneratorBlockEntityRenderer")
-                || eventsText.contains("GeneratorScreen")
-                || eventsText.contains("GENERATOR")) {
-            throw new IllegalStateException("Duplicate generator renderer/screen registrations remain in Lives client events.");
+        ClassNode eventsNode = readClass(events);
+        for (MethodNode method : eventsNode.methods) {
+            for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+                if (insn instanceof FieldInsnNode field
+                        && ((LIVES + "block/entity/ManiacLivesBlockEntities").equals(field.owner)
+                            || (LIVES + "menu/ManiacLivesMenus").equals(field.owner))
+                        && "GENERATOR".equals(field.name)) {
+                    throw new IllegalStateException("Duplicate Lives generator registration reference remains in client events.");
+                }
+                if (insn instanceof MethodInsnNode call
+                        && "net/minecraftforge/client/event/EntityRenderersEvent$RegisterRenderers".equals(call.owner)
+                        && "registerBlockEntityRenderer".equals(call.name)) {
+                    throw new IllegalStateException("Duplicate Lives block-entity renderer registration remains.");
+                }
+            }
+        }
+        if (output.containsKey(LIVES + "client/GeneratorBlockEntityRenderer.class")
+                || output.containsKey(LIVES + "client/GeneratorScreen.class")) {
+            throw new IllegalStateException("Duplicate generator renderer or screen is still packaged.");
         }
 
         byte[] batteryOrigin = require(output, BATTERY_ORIGIN_EVENTS + ".class");

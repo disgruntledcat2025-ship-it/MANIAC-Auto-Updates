@@ -625,7 +625,12 @@ public final class ManiacLivesJarPatcher1288 implements Opcodes {
     }
 
     private static byte[] writeNewClass(ClassNode node) {
-        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS);
+        ClassWriter writer = new ClassWriter(ClassWriter.COMPUTE_FRAMES | ClassWriter.COMPUTE_MAXS) {
+            @Override protected String getCommonSuperClass(String type1, String type2) {
+                if (type1.equals(type2)) return type1;
+                return "java/lang/Object";
+            }
+        };
         node.accept(writer);
         return writer.toByteArray();
     }

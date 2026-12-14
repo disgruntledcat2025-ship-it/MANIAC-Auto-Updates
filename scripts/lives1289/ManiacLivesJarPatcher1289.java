@@ -88,7 +88,6 @@ public final class ManiacLivesJarPatcher1289 implements Opcodes {
             Enumeration<JarEntry> entries = jar.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();
-                if (entry.isDirectory()) continue;
                 byte[] bytes = read(jar, entry.getName());
                 original.put(entry.getName(), bytes);
                 result.put(entry.getName(), bytes);

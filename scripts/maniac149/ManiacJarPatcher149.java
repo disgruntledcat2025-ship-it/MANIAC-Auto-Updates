@@ -695,7 +695,8 @@ public final class ManiacJarPatcher149 implements Opcodes {
                 ClassNode node = readClass(read(after, entry.getName()));
                 for (MethodNode method : node.methods) {
                     for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-                        if (insn instanceof FieldInsnNode field && field.getOpcode() == GETSTATIC
+                        if (!entry.getName().startsWith("com/maniacgamemod/api/")
+                                && insn instanceof FieldInsnNode field && field.getOpcode() == GETSTATIC
                                 && API_ENUM.equals(field.owner)) enumLoads++;
                         if (insn instanceof MethodInsnNode call) {
                             if (MAIN.equals(call.owner) && call.name.startsWith("callLivesBridge")) oldBridgeRefs++;

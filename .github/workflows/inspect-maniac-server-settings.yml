@@ -1,0 +1,62 @@
+name: Inspect MANIAC server settings persistence
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-SERVER-SETTINGS"
+      - ".github/workflows/inspect-maniac-server-settings.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.151
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.151/maniacgamemod-1.0.151-SOCIAL-PERSISTENCE-SAFETY.jar" \
+            -o inspect/maniac.jar
+          echo "6f41faeeaf020f3fa8142152d6aa81f43a9cf35aac8414bc0a0739fb234695d4  inspect/maniac.jar" | sha256sum --check -
+          unzip -t inspect/maniac.jar
+          jar tf inspect/maniac.jar > inspect/jar-entries.txt
+
+      - name: Decompile and locate saveServerSettings
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true --extraclasspath inspect/maniac.jar
+          grep -Rnl "saveServerSettings" inspect/src > inspect/settings-source-files.txt
+          test -s inspect/settings-source-files.txt
+          while IFS= read -r source; do
+            echo "===== SOURCE: $source =====" >> inspect/settings-method-source.txt
+            grep -n -B 35 -A 100 "saveServerSettings" "$source" >> inspect/settings-method-source.txt
+            relative="${source#inspect/src/}"
+            class="${relative%.java}"
+            class="${class//\//.}"
+            class="${class//\$/.}"
+            javap -classpath inspect/maniac.jar -p -c -v "$class" > "inspect/$(basename "$relative" .java)-bytecode.txt"
+          done < inspect/settings-source-files.txt
+          cat inspect/settings-source-files.txt
+          cat inspect/settings-method-source.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-SERVER-SETTINGS-INSPECTION
+          path: |
+            inspect/settings-source-files.txt
+            inspect/settings-method-source.txt
+            inspect/*-bytecode.txt
+            inspect/jar-entries.txt
+          if-no-files-found: error

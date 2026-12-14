@@ -157,7 +157,7 @@ public final class ManiacLivesJarPatcher1285 {
     private static GuardTemplate findGuardTemplate(MethodNode survivor) {
         MethodInsnNode downed = null;
         MethodInsnNode data = null;
-        FieldInsnNode eliminated = null;
+        String eliminatedKey = null;
         MethodInsnNode booleanGetter = null;
 
         for (AbstractInsnNode insn = survivor.instructions.getFirst(); insn != null; insn = insn.getNext()) {
@@ -168,29 +168,27 @@ public final class ManiacLivesJarPatcher1285 {
                 } else if (LIVES_HANDLER.equals(call.owner) && "data".equals(call.name)
                         && call.getOpcode() == Opcodes.INVOKESTATIC && data == null) {
                     data = call;
-                } else if (eliminated != null
+                } else if (eliminatedKey != null
                         && "(Ljava/lang/String;)Z".equals(call.desc)
                         && call.getOpcode() == Opcodes.INVOKEVIRTUAL) {
                     booleanGetter = call;
                     break;
                 }
             }
-            if (insn instanceof FieldInsnNode field
-                    && LIVES_HANDLER.equals(field.owner)
-                    && "ELIMINATED".equals(field.name)
-                    && field.getOpcode() == Opcodes.GETSTATIC) {
-                eliminated = field;
+            // ELIMINATED is a compile-time String constant, so javac inlines
+            // its value ("eliminated") as LDC rather than emitting GETSTATIC.
+            if (data != null && eliminatedKey == null
+                    && insn instanceof LdcInsnNode ldc
+                    && "eliminated".equals(ldc.cst)) {
+                eliminatedKey = (String) ldc.cst;
             }
         }
 
-        if (downed == null || data == null || eliminated == null || booleanGetter == null) {
-            throw new IllegalStateException("Could not derive existing downed/ELIMINATED state accessors from selectSurvivorClass.");
-        }
-        if (!"Ljava/lang/String;".equals(eliminated.desc)) {
-            throw new IllegalStateException("ELIMINATED field is not a String key.");
+        if (downed == null || data == null || eliminatedKey == null || booleanGetter == null) {
+            throw new IllegalStateException("Could not derive existing downed/eliminated state accessors from selectSurvivorClass.");
         }
 
-        return new GuardTemplate(downed, data, eliminated, booleanGetter);
+        return new GuardTemplate(downed, data, eliminatedKey, booleanGetter);
     }
 
     private static void patchSelectionMethod(MethodNode method, GuardTemplate template,
@@ -204,11 +202,11 @@ public final class ManiacLivesJarPatcher1285 {
         if (countCalls(method, "downed", template.downed.desc) < 1) {
             throw new IllegalStateException(method.name + " is missing its early downed check.");
         }
-        if (countFieldReads(method, "ELIMINATED") < 1) {
-            throw new IllegalStateException(method.name + " is missing its early ELIMINATED check.");
+        if (countStringConstants(method, template.eliminatedKey) < 1) {
+            throw new IllegalStateException(method.name + " is missing its early eliminated check.");
         }
-        if (indexOfFirstCall(method, "downed") > indexOfFieldRead(method, "ELIMINATED")) {
-            throw new IllegalStateException(method.name + " checks ELIMINATED before downed unexpectedly.");
+        if (indexOfFirstCall(method, "downed") > indexOfStringConstant(method, template.eliminatedKey)) {
+            throw new IllegalStateException(method.name + " checks eliminated before downed unexpectedly.");
         }
     }
 
@@ -269,8 +267,7 @@ public final class ManiacLivesJarPatcher1285 {
         guard.add(new VarInsnNode(Opcodes.ALOAD, 0));
         guard.add(new MethodInsnNode(template.data.getOpcode(), template.data.owner,
                 template.data.name, template.data.desc, template.data.itf));
-        guard.add(new FieldInsnNode(template.eliminated.getOpcode(), template.eliminated.owner,
-                template.eliminated.name, template.eliminated.desc));
+        guard.add(new LdcInsnNode(template.eliminatedKey));
         guard.add(new MethodInsnNode(template.booleanGetter.getOpcode(), template.booleanGetter.owner,
                 template.booleanGetter.name, template.booleanGetter.desc, template.booleanGetter.itf));
         guard.add(new JumpInsnNode(Opcodes.IFEQ, notEliminated));
@@ -290,11 +287,10 @@ public final class ManiacLivesJarPatcher1285 {
         return count;
     }
 
-    private static int countFieldReads(MethodNode method, String name) {
+    private static int countStringConstants(MethodNode method, String value) {
         int count = 0;
         for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-            if (insn instanceof FieldInsnNode field && name.equals(field.name)
-                    && field.getOpcode() == Opcodes.GETSTATIC) count++;
+            if (insn instanceof LdcInsnNode ldc && value.equals(ldc.cst)) count++;
         }
         return count;
     }
@@ -307,11 +303,10 @@ public final class ManiacLivesJarPatcher1285 {
         return Integer.MAX_VALUE;
     }
 
-    private static int indexOfFieldRead(MethodNode method, String name) {
+    private static int indexOfStringConstant(MethodNode method, String value) {
         int index = 0;
         for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext(), index++) {
-            if (insn instanceof FieldInsnNode field && name.equals(field.name)
-                    && field.getOpcode() == Opcodes.GETSTATIC) return index;
+            if (insn instanceof LdcInsnNode ldc && value.equals(ldc.cst)) return index;
         }
         return Integer.MAX_VALUE;
     }
@@ -337,14 +332,14 @@ public final class ManiacLivesJarPatcher1285 {
     private static final class GuardTemplate {
         private final MethodInsnNode downed;
         private final MethodInsnNode data;
-        private final FieldInsnNode eliminated;
+        private final String eliminatedKey;
         private final MethodInsnNode booleanGetter;
 
         private GuardTemplate(MethodInsnNode downed, MethodInsnNode data,
-                              FieldInsnNode eliminated, MethodInsnNode booleanGetter) {
+                              String eliminatedKey, MethodInsnNode booleanGetter) {
             this.downed = downed;
             this.data = data;
-            this.eliminated = eliminated;
+            this.eliminatedKey = eliminatedKey;
             this.booleanGetter = booleanGetter;
         }
     }

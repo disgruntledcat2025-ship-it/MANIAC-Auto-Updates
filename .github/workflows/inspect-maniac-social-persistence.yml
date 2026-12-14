@@ -1,0 +1,72 @@
+name: Inspect MANIAC social server persistence
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-SOCIAL-PERSISTENCE"
+      - ".github/workflows/inspect-maniac-social-persistence.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify MANIAC 1.0.150
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.150/maniacgamemod-1.0.150-GENERATOR-OBJ-RESOURCE-RELOAD.jar" \
+            -o inspect/maniac.jar
+          echo "2ac3a26cff109150fd8eed5a482ab25e2e213a86974d2e3ca7dfffd290a57f1c  inspect/maniac.jar" | sha256sum --check -
+          unzip -t inspect/maniac.jar
+          jar tf inspect/maniac.jar > inspect/jar-entries.txt
+          grep -Ei 'SocialServer|SendServerMessage|Social.*Packet|Packet.*Social' inspect/jar-entries.txt > inspect/social-class-locations.txt || true
+          cat inspect/social-class-locations.txt
+
+      - name: Export bytecode for persistence and packet classes
+        shell: bash
+        run: |
+          while IFS= read -r entry; do
+            case "$entry" in
+              *.class)
+                CLASS=$(echo "$entry" | sed 's#/#.#g;s#[.]class$##')
+                OUT="inspect/$(basename "$entry" .class)-bytecode.txt"
+                javap -classpath inspect/maniac.jar -p -c -v "$CLASS" > "$OUT"
+                ;;
+            esac
+          done < inspect/social-class-locations.txt
+          grep -RniE 'Files[.]|FileOutputStream|FileInputStream|load[(]|save[(]|CompoundTag|send[(]|write[(]' inspect/*-bytecode.txt > inspect/social-bytecode-index.txt || true
+          cat inspect/social-bytecode-index.txt
+
+      - name: Decompile complete mod for related paths
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true --extraclasspath inspect/maniac.jar
+          grep -RniE 'ManiacSocialServerData|SendServerMessagePacket|social.server|socialServer|SocialServer' inspect/src/com > inspect/social-source-index.txt || true
+          cat inspect/social-source-index.txt
+          mkdir -p inspect/selected
+          find inspect/src/com -type f \( -iname '*Social*' -o -iname '*ServerMessage*' \) -print -exec cp --parents {} inspect/selected/ \;
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-SOCIAL-PERSISTENCE-INSPECTION
+          path: |
+            inspect/social-class-locations.txt
+            inspect/social-bytecode-index.txt
+            inspect/social-source-index.txt
+            inspect/selected/
+            inspect/jar-entries.txt
+            inspect/*-bytecode.txt
+          if-no-files-found: error

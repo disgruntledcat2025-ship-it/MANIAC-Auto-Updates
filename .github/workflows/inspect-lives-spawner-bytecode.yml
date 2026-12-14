@@ -1,0 +1,38 @@
+name: Inspect Lives 1.2.85 spawner bytecode signatures
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-SPAWNER-BYTECODE"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download verified 1.2.85
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.85/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar" -o inspect/lives.jar
+          echo "e45bda8002d9cb0b8486be62d22a7008d8d81592cbcac70903ddbf55d35f4b62  inspect/lives.jar" | sha256sum --check -
+      - name: Print exact bytecode and signatures
+        shell: bash
+        run: |
+          for c in com.nikita.maniaclives.LivesHandler com.nikita.maniaclives.TaserBatterySpawner com.nikita.maniaclives.FlashlightSpawner; do
+            echo "================ $c ================"
+            javap -classpath inspect/lives.jar -p -s -c "$c"
+          done > inspect/spawner-bytecode.txt
+          grep -n -A140 -B12 -E 'spawnForRound|onServerTick|startRound|active\(|isManaged\(' inspect/spawner-bytecode.txt > inspect/spawner-bytecode-relevant.txt
+          cat inspect/spawner-bytecode-relevant.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-SPAWNER-BYTECODE
+          path: |
+            inspect/spawner-bytecode.txt
+            inspect/spawner-bytecode-relevant.txt
+          if-no-files-found: error

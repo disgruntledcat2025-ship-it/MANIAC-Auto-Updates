@@ -1,1 +1,1 @@
-MANIAC 1.0.151: cache social server NBT, async coalesced writes, atomic replacement, backup on unreadable data, no overwrite after load failure, 1 msg/s per authorized player after membership check.
+MANIAC 1.0.151: social data cache, async coalesced IO, atomic replacement, corrupt-file backup/protection, and 1 msg/s per authorized player. Build helper against base MANIAC compileOnly.

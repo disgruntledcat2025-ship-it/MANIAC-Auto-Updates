@@ -81,7 +81,7 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
                 "persistCustomInventoryPosition", "()V",
                 "MANIAC bridge: save custom inventory HUD position");
 
-        patched += patchEmptyCatch(original, result, UI_EVENTS,
+        patched += patchResetZeroCatch(original, result, UI_EVENTS,
                 "drawChatAvatars",
                 "(Lnet/minecraftforge/client/event/RenderGuiOverlayEvent$Post;)V",
                 "chat overlay: read chat scroll position");
@@ -149,6 +149,13 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
                 operation, 2);
     }
 
+    private static int patchResetZeroCatch(Map<String, byte[]> original, Map<String, byte[]> result,
+                                            String className, String methodName, String descriptor,
+                                            String operation) {
+        return patchSelectedCatch(original, result, className, methodName, descriptor,
+                operation, 3);
+    }
+
     // selector 1 = empty catch body; selector 2 = catch body that returns boolean true.
     private static int patchSelectedCatch(Map<String, byte[]> original, Map<String, byte[]> result,
                                           String className, String methodName, String descriptor,
@@ -162,7 +169,9 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
         for (LabelNode handler : uniqueHandlers(method)) {
             boolean matches = selector == 1
                     ? isEmptyHandler(handler)
-                    : isTrueFallbackHandler(handler);
+                    : selector == 2
+                        ? isTrueFallbackHandler(handler)
+                        : isZeroResetHandler(handler);
             if (matches) selected.add(handler);
         }
 
@@ -216,6 +225,17 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
         if (first == null || first.getOpcode() != ICONST_1) return false;
         AbstractInsnNode second = nextReal(first);
         return second != null && second.getOpcode() == IRETURN;
+    }
+
+    private static boolean isZeroResetHandler(LabelNode handler) {
+        AbstractInsnNode first = nextReal(handler);
+        if (!(first instanceof VarInsnNode stored) || stored.getOpcode() != ASTORE) return false;
+        AbstractInsnNode zero = nextReal(first);
+        if (zero == null || zero.getOpcode() != ICONST_0) return false;
+        AbstractInsnNode reset = nextReal(zero);
+        return reset instanceof VarInsnNode local
+                && local.getOpcode() == ISTORE
+                && local.var == stored.var;
     }
 
     private static String describeHandler(LabelNode handler) {

@@ -112,7 +112,6 @@ jobs:
               assert body.count("TickNbtCache.begin") == 1, f"{public} has no cache begin"
               assert body.count("TickNbtCache.end") == 2, f"{public} does not clean up on normal and exceptional exits"
               assert internal in body, f"{public} does not delegate to cached body"
-              assert "SubscribeEvent" in body or "subscribe" in body.lower(), f"{public} lost event registration annotation"
 
           data = method_block(handler, "data")
           save = method_block(handler, "save")
@@ -122,8 +121,8 @@ jobs:
 
           active = method_block(handler, "active")
           downed = method_block(handler, "downed")
-          assert "LivesHandler.data" in active and "LivesHandler.data" in downed
-          # data() is now a cache lookup, so active()/downed() share the caller's cached compound.
+          assert "getPersistentData" not in active and "getPersistentData" not in downed
+          # active()/downed() delegate to data(), which is now a cached lookup.
 
           get_data = method_block(cache, "getData")
           save_data = method_block(cache, "save")

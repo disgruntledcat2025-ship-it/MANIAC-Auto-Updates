@@ -107,8 +107,10 @@ public final class ManiacLivesJarPatcher1284 {
             if (after.size() != before.size() + 1) {
                 throw new IllegalStateException("Expected exactly one new helper class.");
             }
-            if (after.testZip() != null) {
-                throw new IllegalStateException("Output JAR failed integrity test.");
+            Enumeration<JarEntry> verifyEntries = after.entries();
+            while (verifyEntries.hasMoreElements()) {
+                JarEntry entry = verifyEntries.nextElement();
+                read(after, entry.getName());
             }
         }
 

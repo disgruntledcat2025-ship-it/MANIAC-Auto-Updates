@@ -386,6 +386,7 @@ public final class ManiacLivesJarPatcher1288 implements Opcodes {
         LabelNode createEntry = new LabelNode();
         LabelNode compare = new LabelNode();
         LabelNode put = new LabelNode();
+        LabelNode attachDone = new LabelNode();
         LabelNode done = new LabelNode();
 
         // context = SCOPES.get()
@@ -451,8 +452,8 @@ public final class ManiacLivesJarPatcher1288 implements Opcodes {
         m.instructions.add(new MethodInsnNode(INVOKEVIRTUAL, COMPOUND_TAG, "m_128469_",
                 GET_COMPOUND_DESC, false));
         m.instructions.add(new VarInsnNode(ALOAD, 1));
-        m.instructions.add(new JumpInsnNode(IF_ACMPEQ, put));
-        m.instructions.add(new JumpInsnNode(GOTO, put));
+        m.instructions.add(new JumpInsnNode(IF_ACMPNE, put));
+        m.instructions.add(new JumpInsnNode(GOTO, attachDone));
 
         m.instructions.add(put);
         m.instructions.add(new VarInsnNode(ALOAD, 3));
@@ -465,6 +466,7 @@ public final class ManiacLivesJarPatcher1288 implements Opcodes {
         m.instructions.add(new VarInsnNode(ALOAD, 3));
         m.instructions.add(new VarInsnNode(ALOAD, 1));
         m.instructions.add(new FieldInsnNode(PUTFIELD, ENTRY, "data", "L" + COMPOUND_TAG + ";"));
+        m.instructions.add(attachDone);
         m.instructions.add(new VarInsnNode(ALOAD, 3));
         m.instructions.add(new InsnNode(ICONST_1));
         m.instructions.add(new FieldInsnNode(PUTFIELD, ENTRY, "attached", "Z"));

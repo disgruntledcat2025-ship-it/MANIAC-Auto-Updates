@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.86",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar",
-      "sha256": "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01",
+      "version": "1.2.87",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.87/maniaclives-1.2.87-TYPED-MANIAC-API.jar",
+      "sha256": "2bbb1514521953c7ff42f40d45efe48747bcdedf108d45eafd5046aac2f86249",
       "fileName": "maniaclives.jar"
     }
   ]

@@ -30,7 +30,7 @@ public final class ManiacLivesLegacyMappings {
 
     @SubscribeEvent
     public static void onMissingMappings(MissingMappingsEvent event) {
-        for (MissingMappingsEvent.Mapping<Block> mapping : event.getMappings(ForgeRegistries.Keys.BLOCKS)) {
+        for (MissingMappingsEvent.Mapping<Block> mapping : event.getMappings(ForgeRegistries.Keys.BLOCKS, "maniaclives")) {
             String path = mapping.getKey().getPath();
             Block target = switch (path) {
                 case "generator" -> ModBlocks.GENERATOR.get();
@@ -49,7 +49,7 @@ public final class ManiacLivesLegacyMappings {
             }
         }
 
-        for (MissingMappingsEvent.Mapping<Item> mapping : event.getMappings(ForgeRegistries.Keys.ITEMS)) {
+        for (MissingMappingsEvent.Mapping<Item> mapping : event.getMappings(ForgeRegistries.Keys.ITEMS, "maniaclives")) {
             String path = mapping.getKey().getPath();
             Item target = switch (path) {
                 case "generator", "new_generator" -> ModItems.GENERATOR.get();
@@ -75,7 +75,7 @@ public final class ManiacLivesLegacyMappings {
         }
 
         for (MissingMappingsEvent.Mapping<BlockEntityType<?>> mapping :
-                event.getMappings(ForgeRegistries.Keys.BLOCK_ENTITY_TYPES)) {
+                event.getMappings(ForgeRegistries.Keys.BLOCK_ENTITY_TYPES, "maniaclives")) {
             String path = mapping.getKey().getPath();
             BlockEntityType<?> target = switch (path) {
                 case "generator" -> ModBlockEntities.GENERATOR.get();
@@ -87,7 +87,7 @@ public final class ManiacLivesLegacyMappings {
             }
         }
 
-        for (MissingMappingsEvent.Mapping<MenuType<?>> mapping : event.getMappings(ForgeRegistries.Keys.MENU_TYPES)) {
+        for (MissingMappingsEvent.Mapping<MenuType<?>> mapping : event.getMappings(ForgeRegistries.Keys.MENU_TYPES, "maniaclives")) {
             String path = mapping.getKey().getPath();
             MenuType<?> target = switch (path) {
                 case "generator" -> ModMenus.GENERATOR.get();

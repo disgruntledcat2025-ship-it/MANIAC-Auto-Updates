@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.91",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.91/maniaclives-1.2.91-PLAYER-TICK-OPTIMIZATION.jar",
-      "sha256": "35065295d101f2c3e1ba4a6eaf05692758a0cf04f0ffb5cf9bb36aa2223bdacb",
+      "version": "1.2.92",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.92/maniaclives-1.2.92-EMPTY-CATCH-LOGGING.jar",
+      "sha256": "928aa6f9638484e9fc6081791c708b401d35f65c43490761fb8c61d440212efd",
       "fileName": "maniaclives.jar"
     }
   ]

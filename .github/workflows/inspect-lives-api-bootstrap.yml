@@ -1,0 +1,66 @@
+name: Inspect MANIAC Lives API provider bootstrap
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-API-BOOTSTRAP"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download verified current Lives jar
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar" -o inspect/lives.jar
+          echo "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.148/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar" -o inspect/maniac.jar
+          echo "7cbcbe7f3949904979976031e9ffb75073c2a35e7f11b4487338c2fa75cdacc1  inspect/maniac.jar" | sha256sum --check -
+      - name: Dump bootstrap and affected nested bytecode
+        shell: bash
+        run: |
+          javap -classpath inspect/lives.jar -p -c com.nikita.maniaclives.ManiacLivesAddon > inspect/lives-addon.javap
+          javap -classpath inspect/lives.jar -p -c com.nikita.maniaclives.LivesHandler > inspect/lives-handler.javap
+          javap -classpath inspect/maniac.jar -p -c 'com.maniacgamemod.ManiacGameMod$ServerEvents' > inspect/maniac-server-events.javap
+          javap -classpath inspect/maniac.jar -p -c com.maniacgamemod.ManiacGameMod > inspect/maniac-main.javap
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files=[
+            ("LIVES_ADDON",Path("inspect/lives-addon.javap")),
+            ("LIVES_HANDLER",Path("inspect/lives-handler.javap")),
+            ("MANIAC_SERVER_EVENTS",Path("inspect/maniac-server-events.javap")),
+            ("MANIAC_MAIN",Path("inspect/maniac-main.javap")),
+          ]
+          out=Path("inspect/api-bootstrap-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+            for label,p in files:
+              text=p.read_text(encoding="utf-8",errors="replace")
+              blocks=re.split(r"(?m)(?=^  (?:public|private|protected).+;?$)",text)
+              if label=="LIVES_ADDON":
+                selected=[b for b in blocks if any(k in b for k in ("ManiacLivesAddon();","<init>","ManiacLivesAddon("))]
+              elif label=="LIVES_HANDLER":
+                selected=[b for b in blocks if any(k in b for k in ("selectManiacSpecialization(","purchaseClassUpgrade(","onServerTick("))]
+              elif label=="MANIAC_SERVER_EVENTS":
+                selected=[b for b in blocks if any(k in b for k in ("onTrapPlaced(","onLivingDeath("))]
+              else:
+                selected=[b for b in blocks if any(k in b for k in ("getManiacTrapCount(","getAbilityCooldownForTrapCount(net.minecraft.server.level.ServerPlayer);","getAbilityDurationForTrapCount(net.minecraft.server.level.ServerPlayer);","getAbilityUsesForTrapCount(net.minecraft.server.level.ServerPlayer);","refreshManiacSpecializationUpgrade(","startPreRound(","useManiacAbility(","startSurvivorVictory(","endRound("))]
+              dst.write(f"\n{'='*100}\n{label}\n{'='*100}\n")
+              for b in selected: dst.write(b[:24000]+"\n")
+          print(out.read_text(encoding="utf-8")[:70000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-API-BOOTSTRAP
+          path: inspect/api-bootstrap-report.txt
+          if-no-files-found: error

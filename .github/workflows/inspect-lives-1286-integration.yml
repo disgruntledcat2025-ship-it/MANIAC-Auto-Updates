@@ -42,12 +42,11 @@ jobs:
           addon=root/"com/nikita/maniaclives/ManiacLivesAddon.java"
           report=Path("inspect/lives-integration-report.txt")
           def extract_method(text,name):
-              pat=re.compile(r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized)\\s+)*[^;{}\\n]+\\b"+re.escape(name)+r"\\s*\\(")
-              m=pat.search(text)
-              if not m: return "METHOD NOT FOUND: "+name
-              start=m.start()
-              brace=text.find("{",m.end())
-              if brace<0: return text[start:m.end()+500]
+              pos=text.find(name+"(")
+              if pos<0: return "METHOD NOT FOUND: "+name
+              start=text.rfind("\n",0,pos)+1
+              brace=text.find("{",pos)
+              if brace<0: return text[start:pos+500]
               depth=0
               for i in range(brace,len(text)):
                   if text[i]=="{": depth+=1

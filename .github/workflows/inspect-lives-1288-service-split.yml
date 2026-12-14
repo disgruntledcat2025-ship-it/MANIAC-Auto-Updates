@@ -34,7 +34,6 @@ jobs:
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
           python3 - <<'PY'
           from pathlib import Path
-          import re
           p=Path("inspect/src/com/nikita/maniaclives/LivesHandler.java")
           s=p.read_text(encoding="utf-8",errors="replace")
           Path("inspect/LivesHandler.java").write_text(s,encoding="utf-8")
@@ -51,12 +50,12 @@ jobs:
             "onPlayerTickCached","onServerTickCached","onSurvivorItemPickup","onManiacItemPickup")
           out=[]
           for i,line in enumerate(lines):
-            if re.match(r"\\s*(?:public|protected|private)?\\s*static\\s+.+\\b(?:"+"|".join(map(re.escape,names))+r")\\s*\\(",line):
+            if any(name+"(" in line for name in names):
               out.append(f"{i+1}: {line.strip()}")
-          Path("inspect/service-method-index.txt").write_text("\\n".join(out),encoding="utf-8")
+          Path("inspect/service-method-index.txt").write_text("\n".join(out),encoding="utf-8")
           print("Decompiled LivesHandler.java lines:",len(lines))
           print("Service method candidates:")
-          print("\\n".join(out))
+          print("\n".join(out))
           PY
       - name: Upload source and index
         uses: actions/upload-artifact@v4

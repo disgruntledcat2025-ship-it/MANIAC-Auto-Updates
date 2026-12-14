@@ -88,7 +88,7 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
 
         // This method has two silent paths: an actually empty migration-save catch
         // and an outer catch that silently returns the default layout value.
-        patched += patchEmptyCatch(original, result, SKILL_TREE,
+        patched += patchTrueContinuationCatch(original, result, SKILL_TREE,
                 "loadLeftEdgeMode", "()Z",
                 "skill tree: save migrated layout settings");
         patched += patchTrueFallbackCatch(original, result, SKILL_TREE,
@@ -156,6 +156,13 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
                 operation, 3);
     }
 
+    private static int patchTrueContinuationCatch(Map<String, byte[]> original, Map<String, byte[]> result,
+                                                    String className, String methodName, String descriptor,
+                                                    String operation) {
+        return patchSelectedCatch(original, result, className, methodName, descriptor,
+                operation, 4);
+    }
+
     // selector 1 = empty catch body; selector 2 = catch body that returns boolean true.
     private static int patchSelectedCatch(Map<String, byte[]> original, Map<String, byte[]> result,
                                           String className, String methodName, String descriptor,
@@ -171,7 +178,9 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
                     ? isEmptyHandler(handler)
                     : selector == 2
                         ? isTrueFallbackHandler(handler)
-                        : isZeroResetHandler(handler);
+                        : selector == 3
+                            ? isZeroResetHandler(handler)
+                            : isTrueContinuationHandler(handler);
             if (matches) selected.add(handler);
         }
 
@@ -218,13 +227,24 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
 
     private static boolean isTrueFallbackHandler(LabelNode handler) {
         AbstractInsnNode first = nextReal(handler);
-        if (first == null) return false;
-        if (first.getOpcode() == ASTORE || first.getOpcode() == POP) {
-            first = nextReal(first);
-        }
-        if (first == null || first.getOpcode() != ICONST_1) return false;
-        AbstractInsnNode second = nextReal(first);
-        return second != null && second.getOpcode() == IRETURN;
+        if (!(first instanceof VarInsnNode stored)
+                || stored.getOpcode() != ASTORE
+                || stored.var != 1) return false;
+        AbstractInsnNode one = nextReal(first);
+        if (one == null || one.getOpcode() != ICONST_1) return false;
+        AbstractInsnNode returned = nextReal(one);
+        return returned != null && returned.getOpcode() == IRETURN;
+    }
+
+    private static boolean isTrueContinuationHandler(LabelNode handler) {
+        AbstractInsnNode first = nextReal(handler);
+        if (!(first instanceof VarInsnNode stored)
+                || stored.getOpcode() != ASTORE
+                || stored.var != 3) return false;
+        AbstractInsnNode one = nextReal(first);
+        if (one == null || one.getOpcode() != ICONST_1) return false;
+        AbstractInsnNode returned = nextReal(one);
+        return returned != null && returned.getOpcode() == IRETURN;
     }
 
     private static boolean isZeroResetHandler(LabelNode handler) {

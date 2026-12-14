@@ -1,0 +1,81 @@
+name: Inspect Lives 1.2.86 integration methods and metadata
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-1286-INTEGRATION"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download verified Lives and Main releases
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar" -o inspect/lives.jar
+          echo "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.149/maniacgamemod-1.0.149-TYPED-LIVES-API.jar" -o inspect/maniac.jar
+          echo "9e20116bb3305bf5dcba3c7510efd92391ac6d6ed19e77043f778e1b94924599  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+      - name: Extract exact methods, descriptors and metadata
+        shell: bash
+        run: |
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+          javap -classpath inspect/lives.jar -p -s com.nikita.maniaclives.LivesHandler > inspect/lives-methods.txt
+          javap -classpath inspect/lives.jar -p -c com.nikita.maniaclives.LivesHandler > inspect/lives-bytecode.txt
+          javap -classpath inspect/lives.jar -p -c com.nikita.maniaclives.ManiacLivesAddon > inspect/addon-bytecode.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          root=Path("inspect/src")
+          handler=root/"com/nikita/maniaclives/LivesHandler.java"
+          addon=root/"com/nikita/maniaclives/ManiacLivesAddon.java"
+          report=Path("inspect/lives-integration-report.txt")
+          def extract_method(text,name):
+              pat=re.compile(r"(?m)^\\s*(?:(?:public|protected|private|static|final|synchronized)\\s+)*[^;{}\\n]+\\b"+re.escape(name)+r"\\s*\\(")
+              m=pat.search(text)
+              if not m: return "METHOD NOT FOUND: "+name
+              start=m.start()
+              brace=text.find("{",m.end())
+              if brace<0: return text[start:m.end()+500]
+              depth=0
+              for i in range(brace,len(text)):
+                  if text[i]=="{": depth+=1
+                  elif text[i]=="}":
+                      depth-=1
+                      if depth==0: return text[start:i+1]
+              return text[start:]
+          with report.open("w",encoding="utf-8") as dst:
+              h=handler.read_text(encoding="utf-8",errors="replace")
+              a=addon.read_text(encoding="utf-8",errors="replace")
+              for name in ("selectManiacSpecialization","purchaseClassUpgrade","isManaged","active","downed","data","save","enterDowned","sync","lifeUnits","maxLifeUnits","getGeneratorChargeMultiplier","recordGeneratorRepair"):
+                  dst.write(f"\n\n{'='*100}\nLivesHandler.{name}\n{'='*100}\n{extract_method(h,name)}\n")
+              dst.write(f"\n\n{'='*100}\nManiacLivesAddon constructor\n{'='*100}\n{extract_method(a,'ManiacLivesAddon')}\n")
+              with zipfile.ZipFile("inspect/lives.jar") as z:
+                  dst.write("\n\n===== LIVES mods.toml =====\n")
+                  dst.write(z.read("META-INF/mods.toml").decode("utf-8","replace"))
+              with zipfile.ZipFile("inspect/maniac.jar") as z:
+                  dst.write("\n\n===== MANIAC 1.0.149 API class entries =====\n")
+                  for n in sorted(z.namelist()):
+                      if n.startswith("com/maniacgamemod/api/"): dst.write(n+"\n")
+          print(report.read_text(encoding="utf-8")[:70000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1286-EXACT-INTEGRATION-SOURCE
+          path: |
+            inspect/lives-integration-report.txt
+            inspect/lives-methods.txt
+            inspect/lives-bytecode.txt
+            inspect/addon-bytecode.txt
+          if-no-files-found: error

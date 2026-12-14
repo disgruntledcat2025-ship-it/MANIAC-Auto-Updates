@@ -1,0 +1,67 @@
+name: Inspect remaining MANIAC-to-Lives direct reflection sites
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-OTHER-LIVES-REFLECTION"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify MANIAC 1.0.148
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.148/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar" \
+            -o inspect/maniac.jar
+          echo "7cbcbe7f3949904979976031e9ffb75073c2a35e7f11b4487338c2fa75cdacc1  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+      - name: Find all cross-mod LivesHandler source and bytecode sites
+        shell: bash
+        run: |
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("inspect/src")
+          pat=re.compile(r"Class\.forName\s*\(\s*\"com\.nikita\.maniaclives\.LivesHandler\"")
+          out=Path("inspect/direct-lives-reflection.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              matches=0
+              for p in sorted(root.rglob("*.java")):
+                  lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+                  hits=[i for i,line in enumerate(lines) if pat.search(line)]
+                  if not hits: continue
+                  matches+=len(hits)
+                  dst.write(f"\n{'='*100}\n{p.relative_to(root)} — {len(hits)} sites\n{'='*100}\n")
+                  selected=set()
+                  for i in hits: selected.update(range(max(0,i-16),min(len(lines),i+24)))
+                  last=-2
+                  for i in sorted(selected):
+                      if i>last+1: dst.write("...\n")
+                      dst.write(f"{i+1:5}: {lines[i]}\n")
+                      last=i
+              dst.write(f"\nTOTAL SOURCE SITES: {matches}\n")
+              for p in sorted(root.rglob("*.java")):
+                  if any(k in p.name for k in ("RoundIntegrityHooksExtra","GeneratorBlockEntity")):
+                      dst.write(f"\n\n===== FULL {p.relative_to(root)} =====\n")
+                      dst.write(p.read_text(encoding="utf-8",errors="replace"))
+          print(out.read_text(encoding="utf-8")[:70000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-DIRECT-LIVES-REFLECTION-SITES
+          path: inspect/direct-lives-reflection.txt
+          if-no-files-found: error

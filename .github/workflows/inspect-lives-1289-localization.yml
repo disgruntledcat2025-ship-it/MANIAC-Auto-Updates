@@ -1,0 +1,88 @@
+name: Inspect Maniac Lives 1.2.89 localization
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-1289-LOCALIZATION"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify exact Lives 1.2.89
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.89/maniaclives-1.2.89-SERVICE-SPLIT.jar" \
+            -o inspect/lives.jar
+          echo "561faa835d249ae654929b0634a65945dcd09a49ccfcce540e5dd50e321b66a1  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+      - name: Inventory lang assets and inspect text creation
+        shell: bash
+        run: |
+          unzip -Z1 inspect/lives.jar > inspect/jar-files.txt
+          mkdir -p inspect/resources inspect/src
+          python3 - <<'PY'
+          import zipfile, pathlib, json, hashlib
+          z=zipfile.ZipFile("inspect/lives.jar")
+          out=pathlib.Path("inspect/resources")
+          rows=[]
+          for n in z.namelist():
+              if n.startswith("assets/") and "/lang/" in n and n.endswith(".json"):
+                  b=z.read(n)
+                  (out/pathlib.Path(n).name).write_bytes(b)
+                  try:
+                      obj=json.loads(b.decode("utf-8-sig"))
+                      keys=len(obj) if isinstance(obj,dict) else -1
+                      sample=list(obj.items())[:8] if isinstance(obj,dict) else []
+                  except Exception as e:
+                      keys=-1; sample=[("ERROR",str(e))]
+                  rows.append((n,len(b),keys,hashlib.sha256(b).hexdigest(),sample))
+          with open("inspect/lang-inventory.txt","w",encoding="utf-8") as f:
+              for n,size,keys,sha,sample in rows:
+                  f.write(f"{n}\\nbytes={size} keys={keys} sha256={sha}\\n")
+                  for k,v in sample: f.write(f"  {k} = {v}\\n")
+                  f.write("\\n")
+          print(pathlib.Path("inspect/lang-inventory.txt").read_text(encoding="utf-8"))
+          PY
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path("inspect/src")
+          out=Path("inspect/text-call-sites.txt")
+          patterns=("Component.literal(","Component.m_237115_(","new TextComponent(","new StringTextComponent(",
+                    "Component.translatable(","Component.m_237113_(","new TranslatableComponent(")
+          records=[]
+          for p in root.rglob("*.java"):
+              lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if any(token in line for token in patterns):
+                      context="\\n".join(f"{j+1}: {lines[j]}" for j in range(max(0,i-2),min(len(lines),i+3)))
+                      records.append(f"=== {p.relative_to(root)}:{i+1} ===\\n{context}\\n")
+          out.write_text("\\n".join(records),encoding="utf-8")
+          print("Java source files:",len(list(root.rglob("*.java"))))
+          print("Text component call sites:",len(records))
+          print(out.read_text(encoding="utf-8")[:50000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1289-LOCALIZATION-INSPECTION
+          path: |
+            inspect/lang-inventory.txt
+            inspect/text-call-sites.txt
+            inspect/jar-files.txt
+            inspect/resources/
+            inspect/src/com/nikita/maniaclives/
+          if-no-files-found: error

@@ -108,7 +108,7 @@ jobs:
           provider = Path("dist/lives-api-provider-bytecode.txt").read_text(encoding="utf-8")
 
           def block(text, method):
-              match = re.search(r"(?m)^  public static .*\\b" + re.escape(method) + r"\\(", text)
+              match = re.search(r"(?m)^  public static .*\b" + re.escape(method) + r"\(", text)
               assert match, f"Method {method} missing"
               next_method = re.search(r"(?m)^  (?:public|private|protected) ", text[match.end():])
               end = match.end() + next_method.start() if next_method else len(text)
@@ -126,7 +126,6 @@ jobs:
               assert "ManiacGameApi." + api in body, f"{name} does not call the typed Main API"
 
           assert "ManiacIntegration.registerLivesApi" in addon, "Lives provider is not registered in addon constructor"
-          assert "new           #".split()[0] not in "", "unreachable"
           required_provider_methods = (
               "getManiacTrapCount(", "getManiacAbilityCooldownBonusTicks(",
               "getManiacAbilityCooldownMultiplier(", "getManiacAbilityDurationMultiplier(",

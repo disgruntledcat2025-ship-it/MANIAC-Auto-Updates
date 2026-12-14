@@ -36,47 +36,49 @@ jobs:
           unzip -t inspect/maniac.jar
           unzip -t inspect/lives.jar
 
-      - name: Decompile the two integration classes and extract reflection call sites
+      - name: Decompile and extract cross-mod API contracts
         shell: bash
         run: |
           java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/maniac-src --silent true
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          files = [
-              ("MANIAC", Path("inspect/maniac-src/com/maniacgamemod/ManiacGameMod.java")),
-              ("LIVES", Path("inspect/lives-src/com/nikita/maniaclives/LivesHandler.java")),
-          ]
-          patterns = re.compile(r"Class\.forName|getMethod|getDeclaredMethod|\.invoke\(|java\.lang\.reflect|catch\s*\(")
-          out = Path("inspect/reflection-api-report.txt")
-          with out.open("w", encoding="utf-8") as dst:
-              for label, path in files:
-                  dst.write(f"\n{'='*100}\n{label}: {path}\n{'='*100}\n")
-                  if not path.exists():
-                      dst.write("CLASS SOURCE NOT FOUND\n")
-                      continue
-                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
-                  hits = [i for i, line in enumerate(lines) if patterns.search(line)]
-                  dst.write(f"total matching lines: {len(hits)}\n")
-                  selected = set()
+          import re, zipfile
+          main_root=Path("inspect/maniac-src")
+          lives_root=Path("inspect/lives-src")
+          main=main_root/"com/maniacgamemod/ManiacGameMod.java"
+          lives=lives_root/"com/nikita/maniaclives/LivesHandler.java"
+          out=Path("inspect/reflection-api-report.txt")
+          with out.open("w",encoding="utf-8") as dst:
+              for label,path in (("MANIACGameMod",main),("LivesHandler",lives)):
+                  dst.write(f"\n{'='*100}\n{label}\n{'='*100}\n")
+                  lines=path.read_text(encoding="utf-8",errors="replace").splitlines()
+                  if label=="MANIACGameMod":
+                      needles=re.compile(r"callLivesBridge|localManiacSpecializationState|isLivesCinematicActive|Class\.forName|getMethod|\.invoke\(")
+                  else:
+                      needles=re.compile(r"Class\.forName|getMethod|\.invoke\(")
+                  hits=[i for i,line in enumerate(lines) if needles.search(line)]
+                  dst.write(f"matching lines: {len(hits)}\n")
                   for i in hits:
-                      selected.update(range(max(0, i-10), min(len(lines), i+12)))
-                  last = -2
-                  for i in sorted(selected):
-                      if i > last + 1: dst.write("...\n")
                       dst.write(f"{i+1:5}: {lines[i]}\n")
-                      last = i
-              dst.write("\n\nALL CLASS/INTERFACE NAMES WITH 'API', 'BRIDGE', 'INTEGRATION'\n")
-              for root in (Path("inspect/maniac-src"), Path("inspect/lives-src")):
-                  for p in sorted(root.rglob("*.java")):
-                      if re.search(r"api|bridge|integration", p.name, re.I):
-                          dst.write(str(p)+"\n")
-              dst.write("\n\nMOD METADATA\n")
-              import zipfile
-              for label, jar in (("MANIAC", "inspect/maniac.jar"), ("LIVES", "inspect/lives.jar")):
+              dst.write("\n\nPUBLIC STATIC METHODS IN MANIACGameMod\n")
+              lines=main.read_text(encoding="utf-8",errors="replace").splitlines()
+              for i,line in enumerate(lines):
+                  if re.search(r"^\s*public\s+static\s+",line):
+                      dst.write(f"{i+1:5}: {line}\n")
+              for rel in ("com/maniacgamemod/ManiacClientApi.java",):
+                  path=main_root/rel
+                  dst.write(f"\n\n===== EXISTING {rel} =====\n")
+                  dst.write(path.read_text(encoding="utf-8",errors="replace") if path.exists() else "MISSING\n")
+              dst.write("\n\n===== ALL LIVES API-ISH CLASSES =====\n")
+              for p in sorted(lives_root.rglob("*.java")):
+                  if re.search(r"api|bridge|integration",p.name,re.I):
+                      dst.write(f"\n===== {p.relative_to(lives_root)} =====\n")
+                      dst.write(p.read_text(encoding="utf-8",errors="replace"))
+              dst.write("\n\n===== MOD METADATA =====\n")
+              for label,jar in (("MANIAC","inspect/maniac.jar"),("LIVES","inspect/lives.jar")):
                   with zipfile.ZipFile(jar) as z:
-                      meta = z.read("META-INF/mods.toml").decode("utf-8", "replace")
+                      meta=z.read("META-INF/mods.toml").decode("utf-8","replace")
                   dst.write(f"\n[{label}]\n{meta}\n")
           print(out.read_text(encoding="utf-8")[:70000])
           PY

@@ -1,1 +1,1 @@
-Retry Maniac Lives 1.2.85 after fixing eliminated-key detection and bytecode verification.
+Retry build with alternate Maven Central mirrors for ASM dependencies.

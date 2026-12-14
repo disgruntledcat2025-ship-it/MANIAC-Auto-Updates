@@ -104,7 +104,7 @@ public final class ManiacJarPatcher150 implements Opcodes {
         byte[] patchedRenderer = writeClass(rendererBytes, renderer);
         result.put(RENDERER_CLASS, patchedRenderer);
 
-        byte[] listenerBytes = readEntry(helperJar, LISTENER_CLASS);
+        byte[] listenerBytes = patchListenerReloadCallback(readEntry(helperJar, LISTENER_CLASS));
         verifyListenerClass(listenerBytes);
         result.put(LISTENER_CLASS, listenerBytes);
 
@@ -186,6 +186,24 @@ public final class ManiacJarPatcher150 implements Opcodes {
         method.instructions.add(new FieldInsnNode(PUTSTATIC, RENDERER, "mesh", MESH_DESC));
         method.instructions.add(new InsnNode(RETURN));
         owner.methods.add(method);
+    }
+
+    private static byte[] patchListenerReloadCallback(byte[] bytes) {
+        ClassNode listener = readClass(bytes);
+        MethodNode reload = findMethod(listener, "onResourceManagerReload", RELOAD_DESC);
+        reload.instructions.clear();
+        reload.tryCatchBlocks.clear();
+        if (reload.localVariables != null) reload.localVariables.clear();
+        reload.visibleLocalVariableAnnotations = null;
+        reload.invisibleLocalVariableAnnotations = null;
+
+        reload.instructions.add(new VarInsnNode(ALOAD, 1));
+        reload.instructions.add(new MethodInsnNode(INVOKESTATIC, RENDERER,
+                "reloadMesh", RELOAD_DESC, false));
+        reload.instructions.add(new InsnNode(RETURN));
+        reload.maxStack = 1;
+        reload.maxLocals = 2;
+        return writeClass(bytes, listener);
     }
 
     private static void verifyListenerClass(byte[] bytes) {

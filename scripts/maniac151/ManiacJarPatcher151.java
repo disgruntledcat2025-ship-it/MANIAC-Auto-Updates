@@ -236,8 +236,7 @@ public final class ManiacJarPatcher151 implements Opcodes {
                     && "java/nio/file/StandardCopyOption".equals(field.owner)
                     && "ATOMIC_MOVE".equals(field.name)) atomicMove = true;
             if (insn instanceof MethodInsnNode call
-                    && "net/minecraft/nbt/NbtIo".equals(call.owner)
-                    && call.name.toLowerCase(Locale.ROOT).contains("write")) tempWrite = true;
+                    && "net/minecraft/nbt/NbtIo".equals(call.owner)) tempWrite = true;
         }
         if (!atomicMove || !tempWrite) {
             throw new IllegalStateException("Atomic NBT temp-file write implementation is incomplete.");

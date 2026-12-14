@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.150",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.150/maniacgamemod-1.0.150-GENERATOR-OBJ-RESOURCE-RELOAD.jar",
-      "sha256": "2ac3a26cff109150fd8eed5a482ab25e2e213a86974d2e3ca7dfffd290a57f1c",
+      "version": "1.0.151",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.151/maniacgamemod-1.0.151-SOCIAL-PERSISTENCE-SAFETY.jar",
+      "sha256": "9efcef0a70ac4316749a3a4bb023960eb726f5c2f88c2d64a16db2d20ef52c07",
       "fileName": "maniacgamemod.jar"
     },
     {

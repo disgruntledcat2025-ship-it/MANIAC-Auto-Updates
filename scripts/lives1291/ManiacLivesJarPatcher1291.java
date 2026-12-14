@@ -197,7 +197,8 @@ public final class ManiacLivesJarPatcher1291 implements Opcodes {
     }
 
     private static boolean hasTickGuard(AbstractInsnNode operation, int interval, LabelNode expectedTarget) {
-        AbstractInsnNode branch = previousReal(operation);
+        AbstractInsnNode receiver = previousReal(operation);
+        AbstractInsnNode branch = previousReal(receiver);
         if (!(branch instanceof JumpInsnNode jump)
                 || jump.getOpcode() != IFNE
                 || jump.label != expectedTarget) {
@@ -226,6 +227,18 @@ public final class ManiacLivesJarPatcher1291 implements Opcodes {
             if (insn == second) return true;
         }
         return false;
+    }
+
+    private static MethodInsnNode findFirstCall(MethodNode method, String owner, String name, String desc) {
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode call
+                    && owner.equals(call.owner)
+                    && name.equals(call.name)
+                    && desc.equals(call.desc)) {
+                return call;
+            }
+        }
+        throw new IllegalStateException("Missing call " + owner + "." + name + desc);
     }
 
     private static MethodInsnNode findSingleCall(MethodNode method, String owner, String name, String desc) {
@@ -296,7 +309,7 @@ public final class ManiacLivesJarPatcher1291 implements Opcodes {
                 throw new IllegalStateException("ensureMechanicWrench does not have its 20-tick guard.");
             }
 
-            MethodInsnNode firstFoodData = findSingleCall(tick, SERVER_PLAYER, "m_36324_", FOOD_DATA_DESC);
+            MethodInsnNode firstFoodData = findFirstCall(tick, SERVER_PLAYER, "m_36324_", FOOD_DATA_DESC);
             MethodInsnNode saturationSetter = findSingleCall(tick, FOOD_DATA, "m_38717_", SATURATION_SET_DESC);
             LabelNode foodSkip = findBranchTargetBefore(firstFoodData);
             if (!hasTickGuard(firstFoodData, 10, foodSkip) || !isTargetAfter(saturationSetter, foodSkip)) {
@@ -320,7 +333,8 @@ public final class ManiacLivesJarPatcher1291 implements Opcodes {
     }
 
     private static LabelNode findSkipLabel(MethodInsnNode operation) {
-        AbstractInsnNode branch = previousReal(operation);
+        AbstractInsnNode receiver = previousReal(operation);
+        AbstractInsnNode branch = previousReal(receiver);
         if (!(branch instanceof JumpInsnNode jump) || jump.getOpcode() != IFNE) {
             throw new IllegalStateException("Missing conditional branch before " + operation.name);
         }

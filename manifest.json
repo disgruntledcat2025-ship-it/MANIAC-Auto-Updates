@@ -9,10 +9,10 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.84",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.84/maniaclives-1.2.84-BLEEDING-OP-PERMISSION.jar",
-      "sha256": "bdfe656e6bc8b6cdde750e3f5295a4bc5e91f8b6e1cb30ada8ac332d5bfafe29",
+      "version": "1.2.85",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.85/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar",
+      "sha256": "e45bda8002d9cb0b8486be62d22a7008d8d81592cbcac70903ddbf55d35f4b62",
       "fileName": "maniaclives.jar"
     }
   ]
-}\n
+}

@@ -472,6 +472,7 @@ public final class ManiacJarPatcher149 implements Opcodes {
             int enumLoads = 0;
             int oldBridgeRefs = 0;
             int targetReflectionRefs = 0;
+            java.util.List<String> remainingReflectionSites = new java.util.ArrayList<>();
             Enumeration<JarEntry> entries = after.entries();
             while (entries.hasMoreElements()) {
                 JarEntry entry = entries.nextElement();
@@ -490,15 +491,17 @@ public final class ManiacJarPatcher149 implements Opcodes {
                                     && "(Ljava/lang/String;)Ljava/lang/Class;".equals(call.desc)) {
                                 AbstractInsnNode prev = insn.getPrevious();
                                 while (prev != null && prev.getOpcode() < 0) prev = prev.getPrevious();
-                                if (prev instanceof LdcInsnNode ldc && "com.nikita.maniaclives.LivesHandler".equals(ldc.cst))
+                                if (prev instanceof LdcInsnNode ldc && "com.nikita.maniaclives.LivesHandler".equals(ldc.cst)) {
                                     targetReflectionRefs++;
+                                    remainingReflectionSites.add(entry.getName() + "#" + method.name + method.desc);
+                                }
                             }
                         }
                     }
                 }
             }
             if (oldBridgeRefs != 0) throw new IllegalStateException("Old string-based bridge invocations remain: " + oldBridgeRefs);
-            if (targetReflectionRefs != 0) throw new IllegalStateException("Class.forName(LivesHandler) remains: " + targetReflectionRefs);
+            if (targetReflectionRefs != 0) throw new IllegalStateException("Class.forName(LivesHandler) remains: " + targetReflectionRefs + " at " + remainingReflectionSites);
             if (enumLoads != 13) throw new IllegalStateException("Expected 13 typed operation enum loads, found " + enumLoads);
             for (Map.Entry<String, Integer> item : operationCounts.entrySet()) {
                 if (item.getValue() != 1) throw new IllegalStateException("Operation site count changed: " + item);

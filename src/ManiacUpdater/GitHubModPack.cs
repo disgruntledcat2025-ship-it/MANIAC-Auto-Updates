@@ -41,7 +41,7 @@ internal sealed class GitHubModPack : IDisposable
     internal string Title => $"{release.Name} {release.Version}";
     internal IReadOnlyList<PackMod> Mods => files.Keys.OrderBy(mod => mod.Name, StringComparer.CurrentCultureIgnoreCase).ToArray();
 
-    internal static async Task<PackRelease?> CheckAsync()
+    internal static async Task<PackRelease?> CheckAsync(string? profile = null)
     {
         using var request = new HttpRequestMessage(HttpMethod.Get, ManifestUrl)
         {
@@ -52,8 +52,11 @@ internal sealed class GitHubModPack : IDisposable
         response.EnsureSuccessStatusCode();
         var catalog = await response.Content.ReadFromJsonAsync<PackCatalog>()
             ?? throw new InvalidDataException("Список сборок GitHub не удалось прочитать.");
-        if (catalog.Pack is not null) ValidateRelease(catalog.Pack);
-        return catalog.Pack;
+        var pack = catalog.Pack;
+        if (profile is not null)
+            catalog.Profiles.TryGetValue(profile, out pack);
+        if (pack is not null) ValidateRelease(pack);
+        return pack;
     }
 
     internal static async Task<GitHubModPack> DownloadAsync(PackRelease release)
@@ -234,5 +237,8 @@ internal sealed class GitHubModPack : IDisposable
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
-    private sealed record PackCatalog(PackRelease? Pack);
+    private sealed record PackCatalog(PackRelease? Pack)
+    {
+        public Dictionary<string, PackRelease> Profiles { get; init; } = new();
+    }
 }

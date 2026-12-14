@@ -3,6 +3,7 @@ namespace ManiacUpdater;
 public sealed partial class MainForm
 {
     private readonly InterfaceButton packButton = new("Все моды из GitHub", ButtonTone.Primary);
+    private readonly InterfaceButton profilesButton = new("Другие сборки", ButtonTone.Outline);
     private readonly Label profileStatus = new();
     private readonly ToolTip pathTips = new() { AutoPopDelay = 9000 };
 
@@ -60,6 +61,11 @@ public sealed partial class MainForm
 
         layout.Controls.Add(BuildAppUpdates(), 0, 5);
         packButton.Click += async (_, _) => await UpdateMods(includePack: true);
+        var profiles = new ContextMenuStrip();
+        profiles.Items.Add("Контр крафт", null, async (_, _) => await InstallProfileAsync("counter-craft", "Контр крафт"));
+        profiles.Items.Add("Китчен", null, async (_, _) => await InstallProfileAsync("kitchen", "Китчен"));
+        profilesButton.Click += (_, _) => profiles.Show(profilesButton, new Point(0, profilesButton.Height));
+        Disposed += (_, _) => profiles.Dispose();
 
         foreach (var box in new[] { modsBox, gameBox, launcherBox })
             box.TextChanged += (_, _) => pathTips.SetToolTip(box, box.Text);
@@ -100,7 +106,9 @@ public sealed partial class MainForm
         updateButton.Size = new Size(224, 41);
         packButton.Location = new Point(260, 150);
         packButton.Size = new Size(176, 41);
-        hero.Controls.AddRange([environment, heading, description, updateButton, packButton]);
+        profilesButton.Location = new Point(446, 150);
+        profilesButton.Size = new Size(158, 41);
+        hero.Controls.AddRange([environment, heading, description, updateButton, packButton, profilesButton]);
         return hero;
     }
 

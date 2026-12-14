@@ -13,7 +13,20 @@ internal static class ForgeModArchive
             var entry = archive.GetEntry("META-INF/mods.toml") ??
                         archive.Entries.FirstOrDefault(e =>
                             string.Equals(e.FullName, "META-INF/mods.toml", StringComparison.OrdinalIgnoreCase));
-            if (entry is null) return ids;
+            if (entry is null)
+            {
+                var provider = archive.GetEntry("META-INF/services/net.minecraftforge.forgespi.language.IModLanguageProvider");
+                var manifest = archive.GetEntry("META-INF/MANIFEST.MF");
+                if (provider is not null && manifest is not null)
+                {
+                    using var header = new StreamReader(manifest.Open());
+                    var attributes = header.ReadToEnd().Split('\n').Select(line => line.Trim());
+                    if (attributes.Contains("FMLModType: LANGPROVIDER") &&
+                        attributes.Contains("Automatic-Module-Name: org.groovymc.gml"))
+                        ids.Add("gml");
+                }
+                return ids;
+            }
 
             using var reader = new StreamReader(entry.Open());
             var text = reader.ReadToEnd();

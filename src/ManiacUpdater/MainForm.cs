@@ -61,6 +61,7 @@ public sealed partial class MainForm : Form
         var free = !modOperationRunning && !appInstallRunning;
         updateButton.Enabled = free;
         packButton.Enabled = free;
+        profilesButton.Enabled = free;
         checkAppUpdateButton.Enabled = !appCheckRunning && !appInstallRunning;
         installAppUpdateButton.Enabled = free && !appCheckRunning && availableAppUpdate is not null;
     }
@@ -106,12 +107,61 @@ public sealed partial class MainForm : Form
         }
     }
 
-    private async Task<GitHubModPack> DownloadGitHubPackAsync()
+    private async Task<GitHubModPack> DownloadGitHubPackAsync(string? profile = null)
     {
-        var release = await GitHubModPack.CheckAsync()
+        var release = await GitHubModPack.CheckAsync(profile)
             ?? throw new InvalidOperationException("Клиентская сборка ещё не опубликована на GitHub.");
         status.Text = $"Скачиваю сборку {release.Name} {release.Version}…";
         return await GitHubModPack.DownloadAsync(release);
+    }
+
+    private async Task InstallProfileAsync(string key, string name)
+    {
+        if (modOperationRunning || appInstallRunning) return;
+
+        using var picker = new FolderBrowserDialog
+        {
+            Description = $"Выберите папку mods отдельного профиля «{name}»",
+            UseDescriptionForTitle = true,
+            ShowNewFolderButton = true
+        };
+        if (picker.ShowDialog(this) != DialogResult.OK) return;
+
+        modOperationRunning = true;
+        RefreshOperationButtons();
+        try
+        {
+            var root = GitHubModPack.RequireModsDirectory(picker.SelectedPath);
+            if (Directory.Exists(modsBox.Text) &&
+                string.Equals(root, Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsBox.Text)), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Выберите отдельную папку mods для этой сборки.");
+
+            using var pack = await DownloadGitHubPackAsync(key);
+            using var dialog = new ModPackDialog(root, Array.Empty<string>(), pack);
+            if (dialog.ShowDialog(this) != DialogResult.OK)
+            {
+                status.Text = "Установка отменена.";
+                return;
+            }
+
+            using var operationLock = GitHubModPack.LockDirectory(root, SettingsDirectory);
+            status.Text = $"Устанавливаю сборку «{name}»…";
+            var result = await Task.Run(() => pack.InstallAll(root));
+            foreach (var mod in result.Installed) Write($"Установлен мод: {mod}.");
+            foreach (var mod in result.Skipped) Write($"Пропущен совпадающий мод или файл: {mod}.");
+            status.Text = $"Установлено: {result.Installed.Count} · Пропущено: {result.Skipped.Count}";
+        }
+        catch (Exception ex)
+        {
+            status.Text = "Установка сборки не завершена.";
+            Write(ex.Message);
+            MessageBox.Show(this, ex.Message, name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        }
+        finally
+        {
+            modOperationRunning = false;
+            RefreshOperationButtons();
+        }
     }
 
     private async Task CheckAppUpdates(bool showErrors)
@@ -260,21 +310,30 @@ public sealed partial class MainForm : Form
     private static string StandardMinecraftModsDirectory =>
         Path.Combine(StandardMinecraftDirectory, "mods");
 
-    private static bool IsLegacyTestModsPath(string? path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return false;
+    // The user's isolated Steam/Forge test instance created for MANIAC.
+    private static string ManiacTestDirectory =>
+        Path.Combine("C:\\", "MANIAC_TEST", "Minecraft");
 
+    private static bool IsSamePath(string? left, string right)
+    {
+        if (string.IsNullOrWhiteSpace(left)) return false;
         try
         {
-            var directory = new DirectoryInfo(Path.GetFullPath(path));
-            return string.Equals(directory.Name, "mods", StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(directory.Parent?.Name, "Minecraft", StringComparison.OrdinalIgnoreCase) &&
-                   string.Equals(directory.Parent?.Parent?.Name, "MANIAC_TEST", StringComparison.OrdinalIgnoreCase);
+            return string.Equals(
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(left)),
+                Path.TrimEndingDirectorySeparator(Path.GetFullPath(right)),
+                StringComparison.OrdinalIgnoreCase);
         }
-        catch
-        {
-            return false;
-        }
+        catch { return false; }
+    }
+
+    private static bool TryGetManiacTestProfile(out string gameDirectory, out string modsDirectory)
+    {
+        gameDirectory = ManiacTestDirectory;
+        modsDirectory = Path.Combine(gameDirectory, "mods");
+        return Directory.Exists(gameDirectory)
+            && Directory.Exists(Path.Combine(gameDirectory, "versions", "Forge 1.20.1"))
+            && Directory.Exists(modsDirectory);
     }
 
     private void LoadSettings()
@@ -291,29 +350,50 @@ public sealed partial class MainForm : Form
                     gameBox.Text = s.GameDirectory ?? "";
                     launcherBox.Text = s.LauncherPath ?? "";
 
-                    // Migrate the former MANIAC_TEST default to the real Minecraft
-                    // installation for this Windows user. Any other manually chosen
-                    // custom instance remains untouched.
-                    if (Directory.Exists(standardGame) &&
-                        (string.IsNullOrWhiteSpace(modsBox.Text) || IsLegacyTestModsPath(modsBox.Text)))
+                    // The previous updater could already have overwritten the saved
+                    // MANIAC_TEST path with the standard .minecraft path. Restore the
+                    // known isolated Forge profile when it is actually present.
+                    if (TryGetManiacTestProfile(out var testGame, out var testMods)
+                        && (string.IsNullOrWhiteSpace(modsBox.Text)
+                            || IsSamePath(modsBox.Text, StandardMinecraftModsDirectory)))
                     {
-                        modsBox.Text = StandardMinecraftModsDirectory;
-                        gameBox.Text = standardGame;
-                        NormalizeGameDirectoryFromMods(force: true);
+                        modsBox.Text = testMods;
+                        gameBox.Text = testGame;
                         SaveSettings();
-                        Write("Путь обновлён на обычный Minecraft: " + StandardMinecraftModsDirectory);
+                        Write("Найден отдельный профиль Forge 1.20.1. Целевая папка обновления: " + testMods);
                     }
-                    else
+                    else if (string.IsNullOrWhiteSpace(modsBox.Text) && Directory.Exists(standardGame))
                     {
-                        NormalizeGameDirectoryFromMods();
+                        if (!string.IsNullOrWhiteSpace(gameBox.Text) && Directory.Exists(gameBox.Text))
+                        {
+                            modsBox.Text = Path.Combine(gameBox.Text, "mods");
+                        }
+                        else
+                        {
+                            gameBox.Text = standardGame;
+                            modsBox.Text = StandardMinecraftModsDirectory;
+                        }
+                        SaveSettings();
                     }
+
+                    NormalizeGameDirectoryFromMods();
+                    if (!string.IsNullOrWhiteSpace(modsBox.Text))
+                        Write("Папка mods выбранного профиля: " + modsBox.Text);
+                    else
+                        Write("Папка mods не выбрана. Выбери папку нужного профиля Minecraft.");
                     return;
                 }
             }
 
-            // Each Windows user gets independent settings. When the EXE is shared with
-            // friends, never reuse a settings.json copied beside the executable.
-            if (Directory.Exists(standardGame))
+            // Prefer the user's known isolated Forge test profile when it is present.
+            if (TryGetManiacTestProfile(out var defaultTestGame, out var defaultTestMods))
+            {
+                gameBox.Text = defaultTestGame;
+                modsBox.Text = defaultTestMods;
+                SaveSettings();
+                Write("Найден отдельный профиль Forge 1.20.1. Целевая папка обновления: " + defaultTestMods);
+            }
+            else if (Directory.Exists(standardGame))
             {
                 gameBox.Text = standardGame;
                 modsBox.Text = StandardMinecraftModsDirectory;
@@ -473,7 +553,7 @@ public sealed partial class MainForm : Form
                     var installedHash = Convert.ToHexString(await SHA256.HashDataAsync(installedStream)).ToLowerInvariant();
                     if (string.Equals(installedHash, mod.Sha256, StringComparison.OrdinalIgnoreCase))
                     {
-                        Write($"{mod.Name} {mod.Version} уже установлен.");
+                        Write($"{mod.Name} {mod.Version} уже установлен в {target}.");
                         continue;
                     }
                 }

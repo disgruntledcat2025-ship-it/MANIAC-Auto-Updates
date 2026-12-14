@@ -6,7 +6,7 @@ internal sealed class ModPackDialog : Form
 {
     internal ModPackDialog(string modsDirectory, IReadOnlyList<string> managedMods, GitHubModPack pack)
     {
-        Text = "Все моды из GitHub";
+        Text = managedMods.Count == 0 ? pack.Title : "Все моды из GitHub";
         var packMods = pack.Mods;
         var count = managedMods.Count + packMods.Count;
         StartPosition = FormStartPosition.CenterParent;
@@ -62,8 +62,9 @@ internal sealed class ModPackDialog : Form
             BackColor = Theme.Field, ForeColor = Theme.Text, Font = Theme.Font(10),
             AccessibleName = "Все моды из GitHub"
         };
-        mods.Nodes.Add(new TreeNode($"Обновляемые моды ({managedMods.Count})",
-            managedMods.Select(name => new TreeNode(name)).ToArray()));
+        if (managedMods.Count != 0)
+            mods.Nodes.Add(new TreeNode($"Обновляемые моды ({managedMods.Count})",
+                managedMods.Select(name => new TreeNode(name)).ToArray()));
         mods.Nodes.Add(new TreeNode($"{pack.Title} ({packMods.Count})",
             packMods.Select(mod => new TreeNode(mod.Name)).ToArray()));
         mods.ExpandAll();

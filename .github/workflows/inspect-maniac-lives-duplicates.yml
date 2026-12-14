@@ -45,64 +45,65 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           from zipfile import ZipFile
-          from collections import Counter, defaultdict
-          import hashlib, json
+          from collections import defaultdict
+          import hashlib
 
-          paths = {
-              "main": Path("inspect/main/maniac.jar"),
-              "lives": Path("inspect/lives/lives.jar"),
-          }
-          with ZipFile(paths["main"]) as a, ZipFile(paths["lives"]) as b:
+          with ZipFile("inspect/main/maniac.jar") as a, ZipFile("inspect/lives/lives.jar") as b:
               an = {n for n in a.namelist() if not n.endswith("/")}
               bn = {n for n in b.namelist() if not n.endswith("/")}
               ac = {n for n in an if n.endswith(".class")}
               bc = {n for n in bn if n.endswith(".class")}
-              same_path_classes = sorted(ac & bc)
-              by_simple_a = defaultdict(list)
-              by_simple_b = defaultdict(list)
+
+              by_simple_a, by_simple_b = defaultdict(list), defaultdict(list)
               for n in ac: by_simple_a[n.rsplit("/",1)[-1]].append(n)
               for n in bc: by_simple_b[n.rsplit("/",1)[-1]].append(n)
               same_simple = sorted(set(by_simple_a) & set(by_simple_b))
-              identical_assets = []
-              bytes_total = 0
-              shared_by_hash = defaultdict(list)
-              for name in sorted((an | bn) - (ac | bc)):
-                  if name in an and name in bn:
-                      da = hashlib.sha256(a.read(name)).hexdigest()
-                      db = hashlib.sha256(b.read(name)).hexdigest()
-                      if da == db:
-                          size = len(a.read(name))
-                          identical_assets.append((name, da, size))
-                          bytes_total += size
-              for na in ac:
-                  da = hashlib.sha256(a.read(na)).hexdigest()
-                  shared_by_hash[da].append(("main",na))
-              for nb in bc:
-                  db = hashlib.sha256(b.read(nb)).hexdigest()
-                  shared_by_hash[db].append(("lives",nb))
-              identical_classes_by_hash = [
-                  (h, vals) for h,vals in shared_by_hash.items()
-                  if {v[0] for v in vals} == {"main","lives"}
-              ]
+              same_paths = sorted(ac & bc)
+
+              def hashes(z, names):
+                  result = defaultdict(list)
+                  for n in names:
+                      data=z.read(n)
+                      result[hashlib.sha256(data).hexdigest()].append((n,len(data)))
+                  return result
+
+              asset_a = [n for n in an if n.startswith("assets/")]
+              asset_b = [n for n in bn if n.startswith("assets/")]
+              ah, bh = hashes(a,asset_a), hashes(b,asset_b)
+              duplicates=[]
+              bytes_total=0
+              for digest in sorted(set(ah) & set(bh)):
+                  count=min(len(ah[digest]),len(bh[digest]))
+                  for i in range(count):
+                      main_path,main_size=ah[digest][i]
+                      lives_path,lives_size=bh[digest][i]
+                      duplicates.append((digest,main_path,lives_path,lives_size))
+                      bytes_total += lives_size
+
+              class_ah,class_bh=hashes(a,ac),hashes(b,bc)
+              identical_classes=[]
+              for digest in sorted(set(class_ah)&set(class_bh)):
+                  for main_path,_ in class_ah[digest]:
+                      for lives_path,_ in class_bh[digest]:
+                          identical_classes.append((digest,main_path,lives_path))
 
               lines=[]
-              lines.append(f"main classes: {len(ac)}")
-              lines.append(f"lives classes: {len(bc)}")
-              lines.append(f"same full class paths: {len(same_path_classes)}")
-              lines.extend("CLASS_PATH "+x for x in same_path_classes)
-              lines.append(f"same simple class names: {len(same_simple)}")
+              lines.append("main classes: "+str(len(ac)))
+              lines.append("lives classes: "+str(len(bc)))
+              lines.append("same full class paths: "+str(len(same_paths)))
+              lines.extend("CLASS_PATH "+x for x in same_paths)
+              lines.append("same simple class names: "+str(len(same_simple)))
               for name in same_simple:
-                  lines.append(f"SIMPLE_NAME {name} MAIN={';'.join(by_simple_a[name])} LIVES={';'.join(by_simple_b[name])}")
-              lines.append(f"identical non-class resources at same path: {len(identical_assets)}")
-              lines.append(f"identical resource bytes: {bytes_total}")
-              for name,digest,size in identical_assets:
-                  lines.append(f"RESOURCE {size} {digest} {name}")
-              lines.append(f"byte-identical classes with same class path: {len([x for x in same_path_classes if hashlib.sha256(a.read(x)).digest()==hashlib.sha256(b.read(x)).digest()])}")
-              for x in same_path_classes:
-                  if hashlib.sha256(a.read(x)).digest()==hashlib.sha256(b.read(x)).digest():
-                      lines.append("IDENTICAL_CLASS "+x)
+                  lines.append("SIMPLE_NAME "+name+" MAIN="+";".join(by_simple_a[name])+" LIVES="+";".join(by_simple_b[name]))
+              lines.append("byte-identical class pairs: "+str(len(identical_classes)))
+              for digest,main_path,lives_path in identical_classes:
+                  lines.append("IDENTICAL_CLASS "+digest+" MAIN="+main_path+" LIVES="+lives_path)
+              lines.append("identical asset hash pairs across both namespaces: "+str(len(duplicates)))
+              lines.append("duplicate asset bytes in Maniac Lives: "+str(bytes_total))
+              for digest,main_path,lives_path,size in duplicates:
+                  lines.append("ASSET "+str(size)+" "+digest+" MAIN="+main_path+" LIVES="+lives_path)
               Path("inspect/comparison.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
-              print("\n".join(lines[:80]))
+              print("\n".join(lines[:120]))
           PY
 
       - name: Decompile both releases and extract registration/dependency sites

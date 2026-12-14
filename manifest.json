@@ -9,10 +9,10 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.83",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.83/maniaclives-1.2.83-NEW-GENERATOR-BATTERIES.jar",
-      "sha256": "b87bf52396e7a7cfdba37fde5660f6f45f90460c5cfab0924f0f90f4740f923a",
+      "version": "1.2.84",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.84/maniaclives-1.2.84-BLEEDING-OP-PERMISSION.jar",
+      "sha256": "bdfe656e6bc8b6cdde750e3f5295a4bc5e91f8b6e1cb30ada8ac332d5bfafe29",
       "fileName": "maniaclives.jar"
     }
   ]
-}
+}\n

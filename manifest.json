@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.148",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.148/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar",
-      "sha256": "7cbcbe7f3949904979976031e9ffb75073c2a35e7f11b4487338c2fa75cdacc1",
+      "version": "1.0.149",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.149/maniacgamemod-1.0.149-TYPED-LIVES-API.jar",
+      "sha256": "9e20116bb3305bf5dcba3c7510efd92391ac6d6ed19e77043f778e1b94924599",
       "fileName": "maniacgamemod.jar"
     },
     {

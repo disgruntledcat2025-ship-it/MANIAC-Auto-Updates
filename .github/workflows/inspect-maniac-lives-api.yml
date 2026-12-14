@@ -1,0 +1,51 @@
+name: Inspect MANIAC and Lives integration API
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-LIVES-API"
+      - ".github/workflows/inspect-maniac-lives-api.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download verified releases
+        shell: bash
+        run: |
+          mkdir -p inspect/main inspect/lives
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.152/maniacgamemod-1.0.152-ATOMIC-SERVER-SETTINGS.jar" -o inspect/main/maniac.jar
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.93/maniaclives-1.2.93-PLAYER-LOGOUT-CACHE-CLEANUP.jar" -o inspect/lives/lives.jar
+          echo "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a  inspect/main/maniac.jar" | sha256sum --check -
+          echo "b88f16a2c26d6e5aeb475ac7d6dab57046b0d2b0d5feb8922512482df0e6417f  inspect/lives/lives.jar" | sha256sum --check -
+
+      - name: Decompile and collect integration contracts
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/main/maniac.jar --outputdir inspect/main/src --silent true --extraclasspath inspect/main/maniac.jar
+          java -jar inspect/cfr.jar inspect/lives/lives.jar --outputdir inspect/lives/src --silent true --extraclasspath inspect/lives/lives.jar
+          grep -RniE 'LivesApi|ManiacIntegration|useMedkit|LivesHandler|MEDKIT_HEAL|GeneratorRepairProgressData|GeneratorBlockEntity|GeneratorBatteryOrigin' inspect/main/src inspect/lives/src > inspect/integration-index.txt || true
+          mkdir -p inspect/selected
+          find inspect/main/src inspect/lives/src -type f \
+            \( -name 'ManiacGameMod.java' -o -name 'ManiacIntegration.java' -o -name 'ManiacGameApi.java' -o -name 'ManiacLivesAddon.java' -o -name 'ManiacLivesContent.java' -o -name 'LivesHandler.java' -o -name 'MedkitItem.java' -o -name 'GeneratorBlockEntity.java' -o -name 'GeneratorBlock.java' -o -name 'GeneratorRepairProgressData.java' -o -name 'ManiacLivesClientEvents.java' -o -name 'GeneratorBatteryOriginEvents.java' -o -name 'TaserChargingStationBlock.java' -o -name 'ModBlocks.java' -o -name 'ModItems.java' -o -name 'ModMenus.java' -o -name 'ModBlockEntities.java' \) \
+            -print -exec cp --parents {} inspect/selected/ \;
+          cat inspect/integration-index.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-INTEGRATION-API-INSPECTION
+          path: |
+            inspect/integration-index.txt
+            inspect/selected/
+          if-no-files-found: error

@@ -325,7 +325,8 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
             boolean loggerWarn = false;
             for (AbstractInsnNode insn = warn.instructions.getFirst(); insn != null; insn = insn.getNext()) {
                 if (insn instanceof MethodInsnNode call
-                        && call.getOpcode() == INVOKEVIRTUAL
+                        && call.getOpcode() == INVOKEINTERFACE
+                        && call.itf
                         && "org/slf4j/Logger".equals(call.owner)
                         && "warn".equals(call.name)
                         && "(Ljava/lang/String;Ljava/lang/Throwable;)V".equals(call.desc)) {

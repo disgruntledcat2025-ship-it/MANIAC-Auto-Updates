@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.151",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.151/maniacgamemod-1.0.151-SOCIAL-PERSISTENCE-SAFETY.jar",
-      "sha256": "6f41faeeaf020f3fa8142152d6aa81f43a9cf35aac8414bc0a0739fb234695d4",
+      "version": "1.0.152",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.152/maniacgamemod-1.0.152-ATOMIC-SERVER-SETTINGS.jar",
+      "sha256": "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a",
       "fileName": "maniacgamemod.jar"
     },
     {

@@ -1,4 +1,4 @@
-name: Inspect Maniac Lives 1.2.91 empty catch blocks
+name: Inspect Maniac Lives 1.2.91 catch blocks
 
 on:
   push:
@@ -33,7 +33,7 @@ jobs:
           curl --fail --location --retry 4 --retry-all-errors \
             "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
 
-      - name: Decompile and inventory catch handlers
+      - name: Decompile and inventory all catch handlers
         shell: bash
         run: |
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
@@ -92,39 +92,44 @@ jobs:
                   end = matching_brace(src, brace)
                   if end < 0:
                       continue
-                  body = src[brace+1:end]
+                  body = src[brace+1:end].strip()
                   line = src.count("\n", 0, match.start()) + 1
+                  before = "\n".join(lines[max(0, line-6):line-1]).strip()
                   results.append({
                       "class": str(path.relative_to(root)).replace("\\", "/"),
                       "line": line,
                       "catch": match.group(1).strip(),
                       "empty": not remove_comments(body),
-                      "body": body.strip()[:1200]
+                      "context_before": before[-1200:],
+                      "body": body[:2500]
                   })
 
           empty = [x for x in results if x["empty"]]
           Path("inspect/catch-inventory.json").write_text(
               json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-          out = [f"Total catch blocks: {len(results)}",
-                 f"Empty catch blocks: {len(empty)}", ""]
-          for index, item in enumerate(empty, 1):
+          out = [
+              f"Total catch blocks: {len(results)}",
+              f"Empty catch blocks: {len(empty)}",
+              "",
+              "===== ALL CATCH BLOCKS ====="
+          ]
+          for index, item in enumerate(results, 1):
               out.extend([
-                  f"[{index}] {item['class']}:{item['line']}",
-                  f"    catch ({item['catch']})",
-                  f"    body: {item['body'] or '<empty>'}",
+                  f"[{index}] {item['class']}:{item['line']} | empty={item['empty']}",
+                  f"catch ({item['catch']})",
+                  "context before:",
+                  item["context_before"] or "(none)",
+                  "body:",
+                  item["body"] or "<empty>",
                   ""
               ])
-          Path("inspect/empty-catches.txt").write_text("\n".join(out), encoding="utf-8")
+          Path("inspect/catch-inventory.txt").write_text("\n".join(out), encoding="utf-8")
           print("\n".join(out))
-          if len(empty) != 7:
-              raise SystemExit(
-                  f"Expected 7 empty catch blocks as reported; found {len(empty)}. "
-                  "Inspect catch-inventory.json before patching.")
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-LIVES-EMPTY-CATCH-INSPECTION
+          name: MANIAC-LIVES-CATCH-INSPECTION
           path: |
-            inspect/empty-catches.txt
+            inspect/catch-inventory.txt
             inspect/catch-inventory.json
           if-no-files-found: error

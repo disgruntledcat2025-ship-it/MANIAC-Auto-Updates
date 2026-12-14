@@ -1,0 +1,216 @@
+name: Publish Maniac Lives 1.2.90 — localization
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1290-LOCALIZATION"
+      - "scripts/lives1290/ManiacLivesJarPatcher1290.java"
+      - "scripts/lives1290/localization.tsv"
+      - "scripts/lives1290/templates.tsv"
+      - ".github/workflows/publish-lives-1290.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated ASM localization patcher project
+        shell: bash
+        run: |
+          mkdir -p patcher/src/main/java/com/nikita/maniaclives/tools
+          cp scripts/lives1290/ManiacLivesJarPatcher1290.java patcher/src/main/java/com/nikita/maniaclives/tools/
+          cat > patcher/settings.gradle <<'EOF'
+          rootProject.name = 'maniaclives-1.2.90-localization'
+          EOF
+          cat > patcher/build.gradle <<'EOF'
+          plugins { id 'java' }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.90'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          repositories {
+              maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              maven { url = 'https://repo1.maven.org/maven2/' }
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+          dependencies {
+              implementation 'org.ow2.asm:asm:9.7'
+              implementation 'org.ow2.asm:asm-tree:9.7'
+              implementation 'com.google.code.gson:gson:2.10.1'
+          }
+          tasks.register('patchLives', JavaExec) {
+              dependsOn tasks.named('classes')
+              classpath = sourceSets.main.runtimeClasspath
+              mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1290'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('outputJar'),
+                      project.property('localizationFile'),
+                      project.property('templatesFile')
+                  ]
+              }
+          }
+          EOF
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8' 'org.gradle.daemon=false' > patcher/gradle.properties
+
+      - name: Download and verify exact Maniac Lives 1.2.89 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.89/maniaclives-1.2.89-SERVICE-SPLIT.jar" \
+            -o dist/lives-base.jar
+          echo "561faa835d249ae654929b0634a65945dcd09a49ccfcce540e5dd50e321b66a1  dist/lives-base.jar" | sha256sum --check -
+          unzip -t dist/lives-base.jar
+
+      - name: Build and verify localized Maniac Lives JAR
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace -p patcher patchLives \
+            -PbaseJar="$GITHUB_WORKSPACE/dist/lives-base.jar" \
+            -PoutputJar="$GITHUB_WORKSPACE/dist/maniaclives-1.2.90-LOCALIZATION.jar" \
+            -PlocalizationFile="$GITHUB_WORKSPACE/scripts/lives1290/localization.tsv" \
+            -PtemplatesFile="$GITHUB_WORKSPACE/scripts/lives1290/templates.tsv" \
+            | tee dist/localization-build.txt
+
+          test -s dist/maniaclives-1.2.90-LOCALIZATION.jar
+          unzip -t dist/maniaclives-1.2.90-LOCALIZATION.jar
+          sha256sum dist/maniaclives-1.2.90-LOCALIZATION.jar > dist/maniaclives-1.2.90-LOCALIZATION.jar.sha256
+
+          javap -classpath dist/maniaclives-1.2.90-LOCALIZATION.jar -p com.nikita.maniaclives.LivesTranslations > dist/LivesTranslations.txt
+          javap -classpath dist/maniaclives-1.2.90-LOCALIZATION.jar -p com.nikita.maniaclives.LivesClientTranslations > dist/LivesClientTranslations.txt
+          javap -classpath dist/maniaclives-1.2.90-LOCALIZATION.jar -p -c com.nikita.maniaclives.LivesTranslations > dist/LivesTranslations-bytecode.txt
+
+          python3 - <<'PY'
+          import json, zipfile
+          from pathlib import Path
+          jar=Path("dist/maniaclives-1.2.90-LOCALIZATION.jar")
+          with zipfile.ZipFile(jar) as z:
+              names=set(z.namelist())
+              for name in (
+                  "com/nikita/maniaclives/LivesTranslations.class",
+                  "com/nikita/maniaclives/LivesClientTranslations.class",
+                  "assets/maniaclives/lang/ru_ru.json",
+                  "assets/maniaclives/lang/en_us.json",
+              ):
+                  assert name in names, f"Missing localized JAR entry: {name}"
+              ru=json.loads(z.read("assets/maniaclives/lang/ru_ru.json"))
+              en=json.loads(z.read("assets/maniaclives/lang/en_us.json"))
+              assert set(ru)==set(en), "Language key sets differ"
+              assert len(en)>=250, f"Unexpectedly few language keys: {len(en)}"
+              cyr=[(k,v) for k,v in en.items() if any('\\u0400' <= c <= '\\u04ff' for c in v)]
+              assert not cyr, f"Russian text remains in en_us: {cyr[:10]}"
+              meta=z.read("META-INF/mods.toml").decode("utf-8","replace")
+              assert 'version="1.2.90"' in meta
+              assert 'modId="maniacgamemod"' in meta
+              assert 'versionRange="[1.0.149,)"' in meta
+          print(f"PASS: {len(en)} synchronized RU/EN language keys; en_us contains no Cyrillic.")
+          PY
+
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.90-LOCALIZATION.jar.sha256)
+          cat > dist/QA-LIVES-1290-RU.txt <<EOF
+          Maniac Lives 1.2.90 — локализация
+
+          База: Maniac Lives 1.2.89
+          Требуемый MANIAC: 1.0.149 или новее
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Изменения:
+          - Пользовательские Component.literal(String) переведены на общий helper, который вызывает Component.translatable(key).
+          - Статические сообщения, подписи экранов, классы, специализации и задания вынесены в assets/maniaclives/lang/ru_ru.json и en_us.json.
+          - Добавлены шаблоны с параметрами для жизней, таймеров, процентов, покупок, ревайва и прогресса генераторов.
+          - Строковые аргументы GuiGraphics и Font проходят через отдельный client-only text bridge; серверный helper не зависит от клиентских классов.
+          - Исправлены оставшиеся русские значения в en_us.json, у обоих языков одинаковый набор ключей.
+          - Игровая логика, таймеры, NBT, роли, ловушки и сетевые пакеты не переписывались.
+          - CI проверяет базовую контрольную сумму, перенаправление вызовов, наличие helper-классов, количество ключей, отсутствие кириллицы в en_us.json и целостность JAR.
+          - Полный запуск Minecraft-клиента/сервера в CI не выполняется.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1290-LOCALIZATION-QA
+          path: |
+            dist/QA-LIVES-1290-RU.txt
+            dist/localization-build.txt
+            dist/LivesTranslations.txt
+            dist/LivesClientTranslations.txt
+            dist/LivesTranslations-bytecode.txt
+            dist/maniaclives-1.2.90-LOCALIZATION.jar.sha256
+          if-no-files-found: error
+
+      - name: Publish Maniac Lives 1.2.90
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.90
+          name: Maniac Lives 1.2.90 — localization
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Replaced hard-coded Component literals with Component.translatable lookups.
+            - Added Russian and English localization for UI, HUD, classes, specializations, quests, item messages and gameplay notifications.
+            - Added parameterized translations for dynamic values such as life counts, timers, percentages, purchases and generator progress.
+            - Wrapped client GuiGraphics and Font String calls in a client-only bridge.
+            - Corrected remaining Russian values in en_us.json; RU and EN now use the same key set.
+            - Gameplay logic and network behavior were not intentionally changed.
+            - CI validates bytecode rewrites and JAR structure; full Minecraft runtime testing remains separate.
+          files: |
+            dist/maniaclives-1.2.90-LOCALIZATION.jar
+            dist/maniaclives-1.2.90-LOCALIZATION.jar.sha256
+            dist/QA-LIVES-1290-RU.txt
+            dist/LivesTranslations.txt
+            dist/LivesClientTranslations.txt
+            dist/LivesTranslations-bytecode.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar = Path('dist/maniaclives-1.2.90-LOCALIZATION.jar')
+          path = Path('manifest.json')
+          data = json.loads(path.read_text(encoding='utf-8'))
+          entry = next((x for x in data.setdefault('mods', []) if x.get('name') == 'Maniac Lives'), None)
+          if entry is None:
+              entry = {'name': 'Maniac Lives'}
+              data['mods'].append(entry)
+          entry.update({
+              'version': '1.2.90',
+              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.90/maniaclives-1.2.90-LOCALIZATION.jar',
+              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
+              'fileName': 'maniaclives.jar'
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains Maniac Lives 1.2.90."
+          else
+            git commit -m "Publish Maniac Lives 1.2.90 localization"
+            git push
+          fi

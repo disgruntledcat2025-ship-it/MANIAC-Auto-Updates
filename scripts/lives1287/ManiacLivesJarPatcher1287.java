@@ -209,8 +209,18 @@ public final class ManiacLivesJarPatcher1287 implements Opcodes {
         method.instructions.insert(start, replacement);
 
         method.tryCatchBlocks.removeAll(related);
-        for (AbstractInsnNode insn = handler.getNext(); insn != null && insn != join; ) {
+        // Remove only the catch local store and its jump to the shared join.
+        // In purchaseClassUpgrade, the survivor ELSE branch is laid out between
+        // the catch block and the join label, so deleting the whole bytecode range
+        // would accidentally erase that gameplay path.
+        for (AbstractInsnNode insn = handler.getNext(); insn != null; ) {
+            if (insn == join) break;
             AbstractInsnNode next = insn.getNext();
+            if (insn instanceof JumpInsnNode jump && jump.getOpcode() == GOTO
+                    && jump.label == join) {
+                method.instructions.remove(insn);
+                break;
+            }
             method.instructions.remove(insn);
             insn = next;
         }

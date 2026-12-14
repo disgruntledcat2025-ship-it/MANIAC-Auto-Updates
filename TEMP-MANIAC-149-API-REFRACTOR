@@ -1,1 +1,1 @@
-Retry MANIAC 1.0.149 typed API build after removing all remaining LivesHandler reflection sites.
+Retry MANIAC 1.0.149 after correcting API call-site verification.

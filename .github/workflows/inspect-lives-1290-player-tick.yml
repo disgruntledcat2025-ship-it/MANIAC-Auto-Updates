@@ -43,10 +43,10 @@ jobs:
                  "enforceManiacFiveSlotInventory","isManaged","active","downed",
                  "applyBleedingSlowness","clearBleeding","sync","data","save")
           def extract_method(name):
-              pat=re.compile(r"\\b"+re.escape(name)+r"\\s*\\(")
+              pat=re.compile(r"\b"+re.escape(name)+r"\s*\(")
               for i,line in enumerate(lines):
                   if not pat.search(line): continue
-                  if not re.match(r"\\s*(?:(?:public|protected|private|static|final|synchronized)\\s+)+",line):
+                  if not re.match(r"\s*(?:(?:public|protected|private|static|final|synchronized)\s+)+",line):
                       continue
                   start=i
                   # find method's opening brace, then balance braces while respecting strings/comments.

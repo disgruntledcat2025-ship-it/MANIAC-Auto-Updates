@@ -1,0 +1,140 @@
+name: Inspect duplicate MANIAC and Maniac Lives systems
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-MANIAC-LIVES-DUPLICATES"
+      - ".github/workflows/inspect-maniac-lives-duplicates.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify current releases
+        shell: bash
+        run: |
+          mkdir -p inspect/main inspect/lives
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.152/maniacgamemod-1.0.152-ATOMIC-SERVER-SETTINGS.jar" \
+            -o inspect/main/maniac.jar
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.93/maniaclives-1.2.93-PLAYER-LOGOUT-CACHE-CLEANUP.jar" \
+            -o inspect/lives/lives.jar
+          echo "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a  inspect/main/maniac.jar" | sha256sum --check -
+          echo "b88f16a2c26f6ee5aeb475ac7d6dab57046b0d2d0b5feb8922512482df0e6417f  inspect/lives/lives.jar" | sha256sum --check -
+          unzip -t inspect/main/maniac.jar
+          unzip -t inspect/lives/lives.jar
+          unzip -p inspect/main/maniac.jar META-INF/mods.toml > inspect/main/mods.toml
+          unzip -p inspect/lives/lives.jar META-INF/mods.toml > inspect/lives/mods.toml
+          jar tf inspect/main/maniac.jar > inspect/main/entries.txt
+          jar tf inspect/lives/lives.jar > inspect/lives/entries.txt
+
+      - name: Compare classes and identical resources
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+          from collections import Counter, defaultdict
+          import hashlib, json
+
+          paths = {
+              "main": Path("inspect/main/maniac.jar"),
+              "lives": Path("inspect/lives/lives.jar"),
+          }
+          with ZipFile(paths["main"]) as a, ZipFile(paths["lives"]) as b:
+              an = {n for n in a.namelist() if not n.endswith("/")}
+              bn = {n for n in b.namelist() if not n.endswith("/")}
+              ac = {n for n in an if n.endswith(".class")}
+              bc = {n for n in bn if n.endswith(".class")}
+              same_path_classes = sorted(ac & bc)
+              by_simple_a = defaultdict(list)
+              by_simple_b = defaultdict(list)
+              for n in ac: by_simple_a[n.rsplit("/",1)[-1]].append(n)
+              for n in bc: by_simple_b[n.rsplit("/",1)[-1]].append(n)
+              same_simple = sorted(set(by_simple_a) & set(by_simple_b))
+              identical_assets = []
+              bytes_total = 0
+              shared_by_hash = defaultdict(list)
+              for name in sorted((an | bn) - (ac | bc)):
+                  if name in an and name in bn:
+                      da = hashlib.sha256(a.read(name)).hexdigest()
+                      db = hashlib.sha256(b.read(name)).hexdigest()
+                      if da == db:
+                          size = len(a.read(name))
+                          identical_assets.append((name, da, size))
+                          bytes_total += size
+              for na in ac:
+                  da = hashlib.sha256(a.read(na)).hexdigest()
+                  shared_by_hash[da].append(("main",na))
+              for nb in bc:
+                  db = hashlib.sha256(b.read(nb)).hexdigest()
+                  shared_by_hash[db].append(("lives",nb))
+              identical_classes_by_hash = [
+                  (h, vals) for h,vals in shared_by_hash.items()
+                  if {v[0] for v in vals} == {"main","lives"}
+              ]
+
+              lines=[]
+              lines.append(f"main classes: {len(ac)}")
+              lines.append(f"lives classes: {len(bc)}")
+              lines.append(f"same full class paths: {len(same_path_classes)}")
+              lines.extend("CLASS_PATH "+x for x in same_path_classes)
+              lines.append(f"same simple class names: {len(same_simple)}")
+              for name in same_simple:
+                  lines.append(f"SIMPLE_NAME {name} MAIN={';'.join(by_simple_a[name])} LIVES={';'.join(by_simple_b[name])}")
+              lines.append(f"identical non-class resources at same path: {len(identical_assets)}")
+              lines.append(f"identical resource bytes: {bytes_total}")
+              for name,digest,size in identical_assets:
+                  lines.append(f"RESOURCE {size} {digest} {name}")
+              lines.append(f"byte-identical classes with same class path: {len([x for x in same_path_classes if hashlib.sha256(a.read(x)).digest()==hashlib.sha256(b.read(x)).digest()])}")
+              for x in same_path_classes:
+                  if hashlib.sha256(a.read(x)).digest()==hashlib.sha256(b.read(x)).digest():
+                      lines.append("IDENTICAL_CLASS "+x)
+              Path("inspect/comparison.txt").write_text("\n".join(lines)+"\n",encoding="utf-8")
+              print("\n".join(lines[:80]))
+          PY
+
+      - name: Decompile both releases and extract registration/dependency sites
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/main/maniac.jar --outputdir inspect/main/src --silent true --extraclasspath inspect/main/maniac.jar
+          java -jar inspect/cfr.jar inspect/lives/lives.jar --outputdir inspect/lives/src --silent true --extraclasspath inspect/lives/lives.jar
+          grep -RniE 'DeferredRegister|RegistryObject|register\(|generator|charging_station|battery_|medkit|ModBlocks|ModItems|ModMenus|@Mod\(' inspect/main/src inspect/lives/src > inspect/registrations-index.txt || true
+          grep -RniE 'modId=|mandatory=|versionRange=|ordering=|side=' inspect/main/mods.toml inspect/lives/mods.toml > inspect/dependencies-index.txt || true
+          grep -RnlE 'GeneratorBlock|GeneratorBlockEntity|ChargingStationBlock|MedkitItem|ModBlocks|ModItems|ModMenus' inspect/main/src inspect/lives/src > inspect/shared-symbol-files.txt || true
+          mkdir -p inspect/selected
+          while IFS= read -r file; do
+            cp --parents "$file" inspect/selected/
+          done < inspect/shared-symbol-files.txt
+          cat inspect/main/mods.toml
+          cat inspect/lives/mods.toml
+          cat inspect/dependencies-index.txt
+          cat inspect/comparison.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-DUPLICATE-SYSTEM-INSPECTION
+          path: |
+            inspect/comparison.txt
+            inspect/dependencies-index.txt
+            inspect/registrations-index.txt
+            inspect/shared-symbol-files.txt
+            inspect/main/mods.toml
+            inspect/lives/mods.toml
+            inspect/main/entries.txt
+            inspect/lives/entries.txt
+            inspect/selected/
+          if-no-files-found: error

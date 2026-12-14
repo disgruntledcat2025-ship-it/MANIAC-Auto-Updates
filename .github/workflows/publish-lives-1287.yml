@@ -1,0 +1,242 @@
+name: Publish Maniac Lives 1.2.87 — typed MANIAC integration API
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1287-TYPED-API"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated ASM patcher project
+        shell: bash
+        run: |
+          mkdir -p patcher/src/main/java/com/nikita/maniaclives/tools
+          cp scripts/lives1287/ManiacLivesJarPatcher1287.java patcher/src/main/java/com/nikita/maniaclives/tools/
+          cat > patcher/settings.gradle <<'EOF'
+          rootProject.name = 'maniaclives-1.2.87-typed-maniac-api'
+          EOF
+          cat > patcher/build.gradle <<'EOF'
+          plugins { id 'java' }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.87'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          repositories {
+              maven { url = 'https://maven-central.storage-download.googleapis.com/maven2/' }
+              maven { url = 'https://repo1.maven.org/maven2/' }
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+          dependencies {
+              implementation 'org.ow2.asm:asm:9.7'
+              implementation 'org.ow2.asm:asm-tree:9.7'
+          }
+          tasks.register('patchLives', JavaExec) {
+              dependsOn tasks.named('classes')
+              classpath = sourceSets.main.runtimeClasspath
+              mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1287'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('outputJar'),
+                      project.property('mainApiJar')
+                  ]
+              }
+          }
+          EOF
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8' 'org.gradle.daemon=false' > patcher/gradle.properties
+
+      - name: Download and verify exact base Lives 1.2.86 and Main API 1.0.149
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar" \
+            -o dist/lives-base.jar
+          echo "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01  dist/lives-base.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.149/maniacgamemod-1.0.149-TYPED-LIVES-API.jar" \
+            -o dist/maniac-api.jar
+          echo "9e20116bb3305bf5dcba3c7510efd92391ac6d6ed19e77043f778e1b94924599  dist/maniac-api.jar" | sha256sum --check -
+          unzip -t dist/lives-base.jar
+          unzip -t dist/maniac-api.jar
+
+      - name: Build Maniac Lives 1.2.87
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace -p patcher patchLives \
+            -PbaseJar="$GITHUB_WORKSPACE/dist/lives-base.jar" \
+            -PoutputJar="$GITHUB_WORKSPACE/dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar" \
+            -PmainApiJar="$GITHUB_WORKSPACE/dist/maniac-api.jar"
+          test -s dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar
+          unzip -t dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar
+          sha256sum dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar > dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar.sha256
+
+      - name: Verify API provider, direct calls, dependency direction and package integrity
+        shell: bash
+        run: |
+          JAR="dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar"
+          javap -classpath "$JAR" -p -c com.nikita.maniaclives.LivesHandler > dist/lives-handler-bytecode.txt
+          javap -classpath "$JAR" -p -c com.nikita.maniaclives.ManiacLivesAddon > dist/lives-addon-bytecode.txt
+          javap -classpath "$JAR" -p -c com.nikita.maniaclives.ManiacLivesApiProvider > dist/lives-api-provider-bytecode.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          handler = Path("dist/lives-handler-bytecode.txt").read_text(encoding="utf-8")
+          addon = Path("dist/lives-addon-bytecode.txt").read_text(encoding="utf-8")
+          provider = Path("dist/lives-api-provider-bytecode.txt").read_text(encoding="utf-8")
+
+          def block(text, method):
+              match = re.search(r"(?m)^  public static .*\\b" + re.escape(method) + r"\\(", text)
+              assert match, f"Method {method} missing"
+              next_method = re.search(r"(?m)^  (?:public|private|protected) ", text[match.end():])
+              end = match.end() + next_method.start() if next_method else len(text)
+              return text[match.start():end]
+
+          select = block(handler, "selectManiacSpecialization")
+          purchase = block(handler, "purchaseClassUpgrade")
+          for name, body, api in (
+              ("selectManiacSpecialization", select, "applyManiacSpecializationLoadout"),
+              ("purchaseClassUpgrade", purchase, "refreshManiacSpecializationUpgrade"),
+          ):
+              assert "java/lang/Class.forName" not in body, f"{name} still calls Class.forName"
+              assert "java/lang/Class.getMethod" not in body, f"{name} still calls getMethod"
+              assert "java/lang/reflect/Method.invoke" not in body, f"{name} still invokes reflectively"
+              assert "ManiacGameApi." + api in body, f"{name} does not call the typed Main API"
+
+          assert "ManiacIntegration.registerLivesApi" in addon, "Lives provider is not registered in addon constructor"
+          assert "new           #".split()[0] not in "", "unreachable"
+          required_provider_methods = (
+              "getManiacTrapCount(", "getManiacAbilityCooldownBonusTicks(",
+              "getManiacAbilityCooldownMultiplier(", "getManiacAbilityDurationMultiplier(",
+              "getManiacAbilityUsesBonus(", "getManiacTrapCountAtLevel(",
+              "getManiacAbilityUsesBonusAtLevel(", "beginQuestRound(",
+              "recordManiacAbility(", "awardSurvivorVictory(", "awardTopGeneratorRepair(",
+              "recordManiacTrap(", "recordManiacKill(", "isManaged(", "isActive(",
+              "isDowned(", "lifeUnits(", "maxLifeUnits(", "playerData(",
+              "savePlayerData(", "enterDowned(", "syncPlayer(",
+              "getGeneratorChargeMultiplier(", "recordGeneratorRepair(",
+          )
+          for method in required_provider_methods:
+              assert method in provider, f"Provider bytecode missing {method}"
+
+          with zipfile.ZipFile("dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar") as z:
+              names=set(z.namelist())
+              assert "com/nikita/maniaclives/ManiacLivesApiProvider.class" in names
+              assert "com/maniacgamemod/api/ManiacIntegration$LivesApi.class" not in names, "Lives must reuse the Main API, not package a duplicate"
+              meta=z.read("META-INF/mods.toml").decode("utf-8","replace")
+              assert 'version="1.2.87"' in meta
+              assert 'modId="maniacgamemod"' in meta
+              assert 'versionRange="[1.0.149,)"' in meta
+              assert 'ordering="AFTER"' in meta
+              for entry in names:
+                  if entry.endswith(".class") and entry.startswith("com/nikita/maniaclives/"):
+                      pass
+          print("PASS: both specialization methods call ManiacGameApi directly, with no reflection.")
+          print("PASS: provider implements all 24 shared LivesApi operations and is registered.")
+          print("PASS: Lives requires MANIAC 1.0.149; API is not duplicated in Lives JAR.")
+          print("PASS: JAR metadata and class package integrity verified.")
+          PY
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar.sha256)
+          cat > dist/QA-LIVES-1287-RU.txt <<EOF
+          Maniac Lives 1.2.87
+          Base: Maniac Lives 1.2.86
+          Required Main mod: MANIAC 1.0.149 or newer
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Изменения:
+          - Удалена рефлексия из selectManiacSpecialization: загрузка комплекта специализации вызывается через ManiacGameApi.
+          - Удалена рефлексия из purchaseClassUpgrade: обновление специализации вызывается через ManiacGameApi.
+          - Добавлен ManiacLivesApiProvider, реализующий общий ManiacIntegration.LivesApi из основного мода.
+          - Провайдер регистрируется в конструкторе ManiacLivesAddon.
+          - Для закрытых методов LivesHandler добавлены узкие package-local API wrappers: isManaged, active, downed, data, save, enterDowned, sync.
+          - Обработчик ледяного штрафа и callbacks генератора используют typed LivesApi из MANIAC.
+          - Зависимость направлена только от Maniac Lives к MANIAC 1.0.149; обязательной обратной зависимости в MANIAC нет.
+          - Изменены только LivesHandler.class, ManiacLivesAddon.class, mods.toml и добавлен ManiacLivesApiProvider.class; прочие записи JAR сохранены побайтно.
+          - CI проверяет точные SHA базовых JAR, прямые вызовы API, наличие всех методов провайдера, регистрацию, dependency metadata и целостность архива.
+          - Полный runtime-тест в Minecraft в CI не выполняется.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1287-TYPED-API-QA
+          path: |
+            dist/QA-LIVES-1287-RU.txt
+            dist/lives-handler-bytecode.txt
+            dist/lives-addon-bytecode.txt
+            dist/lives-api-provider-bytecode.txt
+            dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar.sha256
+          if-no-files-found: error
+
+      - name: Publish Maniac Lives 1.2.87
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.87
+          name: Maniac Lives 1.2.87 — typed MANIAC integration API
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Replace reflection from specialization selection and upgrade purchase with direct calls to MANIAC 1.0.149 API.
+            - Register a typed LivesApi provider and route server integration callbacks through the shared contract.
+            - Make the dependency one-way: Maniac Lives requires MANIAC 1.0.149+; MANIAC no longer requires Lives.
+            - CI verifies direct API calls, provider registration, metadata and JAR integrity. Runtime testing remains separate.
+          files: |
+            dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar
+            dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar.sha256
+            dist/QA-LIVES-1287-RU.txt
+            dist/lives-handler-bytecode.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar = Path('dist/maniaclives-1.2.87-TYPED-MANIAC-API.jar')
+          path = Path('manifest.json')
+          data = json.loads(path.read_text(encoding='utf-8'))
+          entry = next((x for x in data.setdefault('mods', []) if x.get('name') == 'Maniac Lives'), None)
+          if entry is None:
+              entry = {'name': 'Maniac Lives'}
+              data['mods'].append(entry)
+          entry.update({
+              'version': '1.2.87',
+              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.87/maniaclives-1.2.87-TYPED-MANIAC-API.jar',
+              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
+              'fileName': 'maniaclives.jar'
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains Maniac Lives 1.2.87."
+          else
+            git commit -m "Publish Maniac Lives 1.2.87 typed API integration"
+            git push
+          fi

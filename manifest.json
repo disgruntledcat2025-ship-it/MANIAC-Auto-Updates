@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.92",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.92/maniaclives-1.2.92-EMPTY-CATCH-LOGGING.jar",
-      "sha256": "928aa6f9638484e9fc6081791c708b401d35f65c43490761fb8c61d440212efd",
+      "version": "1.2.93",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.93/maniaclives-1.2.93-PLAYER-LOGOUT-CACHE-CLEANUP.jar",
+      "sha256": "dc4ce1225da634f43cd6c4973244d4221e55a6ce7fdd5cce58341e942db7236f",
       "fileName": "maniaclives.jar"
     }
   ]

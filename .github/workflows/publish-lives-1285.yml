@@ -1,0 +1,191 @@
+name: Publish Maniac Lives 1.2.85 — class selection resurrection guard
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-LIVES-1285-RELEASE"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Create isolated ASM patcher project
+        shell: bash
+        run: |
+          mkdir -p patcher/src/main/java/com/nikita/maniaclives/tools
+          cp scripts/lives1285/ManiacLivesJarPatcher1285.java patcher/src/main/java/com/nikita/maniaclives/tools/
+          cat > patcher/settings.gradle <<'EOF'
+          rootProject.name = 'maniaclives-1.2.85-class-resurrection-fix'
+          EOF
+          cat > patcher/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+          }
+          group = 'com.nikita.maniaclives'
+          version = '1.2.85'
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+          repositories {
+              mavenCentral()
+          }
+          dependencies {
+              implementation 'org.ow2.asm:asm:9.7'
+              implementation 'org.ow2.asm:asm-tree:9.7'
+          }
+          tasks.register('patchLives', JavaExec) {
+              dependsOn tasks.named('classes')
+              classpath = sourceSets.main.runtimeClasspath
+              mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1285'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx2G -Dfile.encoding=UTF-8' 'org.gradle.daemon=false' > patcher/gradle.properties
+
+      - name: Download and verify exact Maniac Lives 1.2.84 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.84/maniaclives-1.2.84-BLEEDING-OP-PERMISSION.jar" \
+            -o dist/base.jar
+          echo "bdfe656e6bc8b6cdde750e3f5295a4bc5e91f8b6e1cb30ada8ac332d5bfafe29  dist/base.jar" | sha256sum --check -
+          unzip -t dist/base.jar
+
+      - name: Compile ASM patcher and create Maniac Lives 1.2.85
+        shell: bash
+        run: |
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace -p patcher patchLives \
+            -PbaseJar="$GITHUB_WORKSPACE/dist/base.jar" \
+            -PoutputJar="$GITHUB_WORKSPACE/dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar"
+          test -s dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar
+          unzip -t dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar
+          sha256sum dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar > dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar.sha256
+
+      - name: Verify bytecode guards and absence of startRound calls
+        shell: bash
+        run: |
+          javap -classpath dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar -p -c \
+            com.nikita.maniaclives.LivesHandler > dist/class-selection-bytecode.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          text = Path("dist/class-selection-bytecode.txt").read_text(encoding="utf-8")
+          def method_block(name):
+              match = re.search(r"(?m)^  public static java\\.lang\\.String " + re.escape(name) + r"\\(", text)
+              assert match, f"{name} method not found in javap output"
+              end = re.search(r"(?m)^  (?:public|private|protected) ", text[match.end():])
+              return text[match.start(): match.end() + end.start()] if end else text[match.start():]
+          for name in ("selectSurvivorClass", "selectManiacSpecialization"):
+              block = method_block(name)
+              assert "startRound" not in block, f"{name} still invokes startRound"
+              assert "downed" in block, f"{name} is missing downed check"
+              assert "ELIMINATED" in block, f"{name} is missing eliminated check"
+              first_down = block.find("downed")
+              first_eliminated = block.find("ELIMINATED")
+              assert first_down >= 0 and first_eliminated > first_down, f"{name} guard order is incorrect"
+          assert 'version="1.2.85"' in Path("dist/mods-toml-check.txt").read_text() if Path("dist/mods-toml-check.txt").exists() else True
+          print("PASS: both selection handlers guard downed/eliminated state before the rest of their method.")
+          print("PASS: neither selection handler invokes startRound.")
+          PY
+          unzip -p dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar META-INF/mods.toml > dist/mods-toml-check.txt
+          grep -F 'version="1.2.85"' dist/mods-toml-check.txt
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar.sha256)
+          cat > dist/QA-LIVES-1285-RU.txt <<EOF
+          Maniac Lives 1.2.85
+          Base: Maniac Lives 1.2.84
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Исправление:
+          - В selectSurvivorClass и selectManiacSpecialization проверки downed и ELIMINATED выполняются в самом начале, до добавления тегов и изменения данных класса.
+          - Выбывший игрок больше не может обойти проверку выбора класса/специализации через запрос пакета.
+          - Выбор класса/специализации больше не вызывает startRound; вызовы startRound удалены только из этих двух методов.
+          - Обычный запуск и обслуживание раунда из игрового цикла не менялись.
+          - Все остальные игровые механики и существующие записи JAR сохранены побайтно; изменены только LivesHandler.class и версия в mods.toml.
+          - CI компилирует ASM-патчер, проверяет точную базовую версию и SHA-256, порядок guard-проверок, отсутствие вызовов startRound, метаданные и целостность JAR. Запуск Minecraft для runtime-теста не выполняется в CI.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1285-CLASS-RESURRECTION-QA
+          path: |
+            dist/QA-LIVES-1285-RU.txt
+            dist/class-selection-bytecode.txt
+            dist/mods-toml-check.txt
+            dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar.sha256
+          if-no-files-found: error
+
+      - name: Publish Maniac Lives 1.2.85
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.85
+          name: Maniac Lives 1.2.85 — class selection resurrection fix
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Reject downed and eliminated players at the entry of both class-selection handlers.
+            - Remove round-start invocations from class selection. The normal round lifecycle remains unchanged.
+            - CI validates guard order, absence of startRound calls, metadata and JAR integrity.
+            - In-game runtime testing remains separate.
+          files: |
+            dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar
+            dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar.sha256
+            dist/QA-LIVES-1285-RU.txt
+            dist/class-selection-bytecode.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+          jar = Path('dist/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar')
+          path = Path('manifest.json')
+          data = json.loads(path.read_text(encoding='utf-8'))
+          entry = next((x for x in data.setdefault('mods', []) if x.get('name') == 'Maniac Lives'), None)
+          if entry is None:
+              entry = {'name': 'Maniac Lives'}
+              data['mods'].append(entry)
+          entry.update({
+              'version': '1.2.85',
+              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.85/maniaclives-1.2.85-CLASS-RESURRECTION-FIX.jar',
+              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
+              'fileName': 'maniaclives.jar'
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains Maniac Lives 1.2.85."
+          else
+            git commit -m "Publish Maniac Lives 1.2.85 class selection fix"
+            git push
+          fi

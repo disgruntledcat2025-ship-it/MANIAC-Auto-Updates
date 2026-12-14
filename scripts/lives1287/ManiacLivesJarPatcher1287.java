@@ -298,78 +298,79 @@ public final class ManiacLivesJarPatcher1287 implements Opcodes {
         node.methods.add(ctor);
 
         addProviderMethod(node, "getManiacTrapCount", "(Ljava/lang/Object;I)I",
-                new String[]{SERVER_PLAYER}, "getManiacTrapCount", "(L" + SERVER_PLAYER + ";I)I",
-                new int[]{ALOAD, 0, ALOAD, 0, CHECKCAST, 0}, IRETURN);
+                "getManiacTrapCount", "(L" + SERVER_PLAYER + ";I)I",
+                new int[]{ALOAD, 1, ILOAD, 2}, new String[]{SERVER_PLAYER}, IRETURN);
         addProviderMethod(node, "getManiacAbilityCooldownBonusTicks", "(Ljava/lang/Object;)I",
-                new String[]{SERVER_PLAYER}, "getManiacAbilityCooldownBonusTicks", "(L" + SERVER_PLAYER + ";)I",
-                new int[]{ALOAD, 0}, IRETURN);
+                "getManiacAbilityCooldownBonusTicks", "(L" + SERVER_PLAYER + ";)I",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, IRETURN);
         addProviderMethod(node, "getManiacAbilityCooldownMultiplier", "(Ljava/lang/Object;)F",
-                new String[]{SERVER_PLAYER}, "getManiacAbilityCooldownMultiplier", "(L" + SERVER_PLAYER + ";)F",
-                new int[]{ALOAD, 0}, FRETURN);
+                "getManiacAbilityCooldownMultiplier", "(L" + SERVER_PLAYER + ";)F",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, FRETURN);
         addProviderMethod(node, "getManiacAbilityDurationMultiplier", "(Ljava/lang/Object;)F",
-                new String[]{SERVER_PLAYER}, "getManiacAbilityDurationMultiplier", "(L" + SERVER_PLAYER + ";)F",
-                new int[]{ALOAD, 0}, FRETURN);
+                "getManiacAbilityDurationMultiplier", "(L" + SERVER_PLAYER + ";)F",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, FRETURN);
         addProviderMethod(node, "getManiacAbilityUsesBonus", "(Ljava/lang/Object;)I",
-                new String[]{SERVER_PLAYER}, "getManiacAbilityUsesBonus", "(L" + SERVER_PLAYER + ";)I",
-                new int[]{ALOAD, 0}, IRETURN);
+                "getManiacAbilityUsesBonus", "(L" + SERVER_PLAYER + ";)I",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, IRETURN);
         addProviderMethod(node, "getManiacTrapCountAtLevel", "(Ljava/lang/Object;II)I",
-                new String[]{SERVER_PLAYER}, "getManiacTrapCountAtLevel", "(L" + SERVER_PLAYER + ";II)I",
-                new int[]{ALOAD, 0}, IRETURN);
+                "getManiacTrapCountAtLevel", "(L" + SERVER_PLAYER + ";II)I",
+                new int[]{ALOAD, 1, ILOAD, 2, ILOAD, 3}, new String[]{SERVER_PLAYER}, IRETURN);
         addProviderMethod(node, "getManiacAbilityUsesBonusAtLevel", "(Ljava/lang/Object;I)I",
-                new String[]{SERVER_PLAYER}, "getManiacAbilityUsesBonusAtLevel", "(L" + SERVER_PLAYER + ";I)I",
-                new int[]{ALOAD, 0}, IRETURN);
+                "getManiacAbilityUsesBonusAtLevel", "(L" + SERVER_PLAYER + ";I)I",
+                new int[]{ALOAD, 1, ILOAD, 2}, new String[]{SERVER_PLAYER}, IRETURN);
         addProviderMethod(node, "beginQuestRound", "(Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER}, "beginQuestRound", "(L" + SERVER_PLAYER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "beginQuestRound", "(L" + SERVER_PLAYER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, RETURN);
         addProviderMethod(node, "recordManiacAbility", "(Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER}, "recordManiacAbility", "(L" + SERVER_PLAYER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "recordManiacAbility", "(L" + SERVER_PLAYER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, RETURN);
         addProviderMethod(node, "awardSurvivorVictory", "(Ljava/lang/Object;)V",
-                new String[]{SERVER}, "awardSurvivorVictory", "(L" + SERVER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "awardSurvivorVictory", "(L" + SERVER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER}, RETURN);
         addProviderMethod(node, "awardTopGeneratorRepair", "(Ljava/lang/Object;)V",
-                new String[]{SERVER}, "awardTopGeneratorRepair", "(L" + SERVER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "awardTopGeneratorRepair", "(L" + SERVER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER}, RETURN);
         addProviderMethod(node, "recordManiacTrap", "(Ljava/lang/Object;Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER, BLOCK_POS}, "recordManiacTrap",
-                "(L" + SERVER_PLAYER + ";L" + BLOCK_POS + ";)V", new int[]{ALOAD, 0, ALOAD, 1}, RETURN);
+                "recordManiacTrap", "(L" + SERVER_PLAYER + ";L" + BLOCK_POS + ";)V",
+                new int[]{ALOAD, 1, ALOAD, 2}, new String[]{SERVER_PLAYER, BLOCK_POS}, RETURN);
         addProviderMethod(node, "recordManiacKill", "(Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER}, "recordManiacKill", "(L" + SERVER_PLAYER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "recordManiacKill", "(L" + SERVER_PLAYER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, RETURN);
 
         addProviderMethod(node, "isManaged", "(Ljava/lang/Object;)Z",
-                new String[]{PLAYER}, "apiIsManaged", "(L" + PLAYER + ";)Z",
-                new int[]{ALOAD, 0}, IRETURN);
+                "apiIsManaged", "(L" + PLAYER + ";)Z",
+                new int[]{ALOAD, 1}, new String[]{PLAYER}, IRETURN);
         addProviderMethod(node, "isActive", "(Ljava/lang/Object;)Z",
-                new String[]{PLAYER}, "apiActive", "(L" + PLAYER + ";)Z",
-                new int[]{ALOAD, 0}, IRETURN);
+                "apiActive", "(L" + PLAYER + ";)Z",
+                new int[]{ALOAD, 1}, new String[]{PLAYER}, IRETURN);
         addProviderMethod(node, "isDowned", "(Ljava/lang/Object;)Z",
-                new String[]{PLAYER}, "apiDowned", "(L" + PLAYER + ";)Z",
-                new int[]{ALOAD, 0}, IRETURN);
+                "apiDowned", "(L" + PLAYER + ";)Z",
+                new int[]{ALOAD, 1}, new String[]{PLAYER}, IRETURN);
         addProviderMethod(node, "lifeUnits", "(Ljava/lang/Object;)I",
-                new String[]{PLAYER}, "lifeUnits", "(L" + PLAYER + ";)I",
-                new int[]{ALOAD, 0}, IRETURN);
+                "lifeUnits", "(L" + PLAYER + ";)I",
+                new int[]{ALOAD, 1}, new String[]{PLAYER}, IRETURN);
         addProviderMethod(node, "maxLifeUnits", "(Ljava/lang/Object;)I",
-                new String[]{PLAYER}, "maxLifeUnits", "(L" + PLAYER + ";)I",
-                new int[]{ALOAD, 0}, IRETURN);
+                "maxLifeUnits", "(L" + PLAYER + ";)I",
+                new int[]{ALOAD, 1}, new String[]{PLAYER}, IRETURN);
         addProviderMethod(node, "playerData", "(Ljava/lang/Object;)Ljava/lang/Object;",
-                new String[]{PLAYER}, "apiData", "(L" + PLAYER + ";)L" + COMPOUND_TAG + ";",
-                new int[]{ALOAD, 0}, ARETURN);
+                "apiData", "(L" + PLAYER + ";)L" + COMPOUND_TAG + ";",
+                new int[]{ALOAD, 1}, new String[]{PLAYER}, ARETURN);
         addProviderMethod(node, "savePlayerData", "(Ljava/lang/Object;Ljava/lang/Object;)V",
-                new String[]{PLAYER, COMPOUND_TAG}, "apiSavePlayerData",
-                "(L" + PLAYER + ";L" + COMPOUND_TAG + ";)V", new int[]{ALOAD, 0, ALOAD, 1}, RETURN);
+                "apiSavePlayerData", "(L" + PLAYER + ";L" + COMPOUND_TAG + ";)V",
+                new int[]{ALOAD, 1, ALOAD, 2}, new String[]{PLAYER, COMPOUND_TAG}, RETURN);
         addProviderMethod(node, "enterDowned", "(Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER}, "apiEnterDowned", "(L" + SERVER_PLAYER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "apiEnterDowned", "(L" + SERVER_PLAYER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, RETURN);
         addProviderMethod(node, "syncPlayer", "(Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER}, "apiSync", "(L" + SERVER_PLAYER + ";)V",
-                new int[]{ALOAD, 0}, RETURN);
+                "apiSync", "(L" + SERVER_PLAYER + ";)V",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, RETURN);
         addProviderMethod(node, "getGeneratorChargeMultiplier", "(Ljava/lang/Object;)D",
-                new String[]{SERVER_PLAYER}, "getGeneratorChargeMultiplier", "(L" + SERVER_PLAYER + ";)D",
-                new int[]{ALOAD, 0}, DRETURN);
+                "getGeneratorChargeMultiplier", "(L" + SERVER_PLAYER + ";)D",
+                new int[]{ALOAD, 1}, new String[]{SERVER_PLAYER}, DRETURN);
         addProviderMethod(node, "recordGeneratorRepair", "(Ljava/lang/Object;Ljava/lang/Object;)V",
-                new String[]{SERVER_PLAYER, BLOCK_POS}, "recordGeneratorRepair",
-                "(L" + SERVER_PLAYER + ";L" + BLOCK_POS + ";)V", new int[]{ALOAD, 0, ALOAD, 1}, RETURN);
+                "recordGeneratorRepair", "(L" + SERVER_PLAYER + ";L" + BLOCK_POS + ";)V",
+                new int[]{ALOAD, 1, ALOAD, 2}, new String[]{SERVER_PLAYER, BLOCK_POS}, RETURN);
+
 
         return writeNewClass(node);
     }
@@ -380,15 +381,21 @@ public final class ManiacLivesJarPatcher1287 implements Opcodes {
      * Required casts are emitted based on the castTypes array in argument order.
      */
     private static void addProviderMethod(ClassNode owner, String name, String descriptor,
-                                          String[] castTypes, String targetName, String targetDescriptor,
-                                          int[] loads, int returnOpcode) {
+                                          String targetName, String targetDescriptor,
+                                          int[] argumentLoads, String[] castTypes, int returnOpcode) {
         MethodNode method = new MethodNode(ACC_PUBLIC, name, descriptor, null, null);
         int castIndex = 0;
-        for (int i = 0; i < loads.length; ) {
-            int opcode = loads[i++];
-            int local = loads[i++];
+        if ((argumentLoads.length & 1) != 0) {
+            throw new IllegalStateException(name + ": argument load list must contain opcode/local pairs.");
+        }
+        for (int i = 0; i < argumentLoads.length; i += 2) {
+            int opcode = argumentLoads[i];
+            int local = argumentLoads[i + 1];
             method.instructions.add(new VarInsnNode(opcode, local));
-            if (castIndex < castTypes.length) {
+            if (opcode == ALOAD) {
+                if (castIndex >= castTypes.length) {
+                    throw new IllegalStateException(name + ": missing cast for reference argument " + castIndex);
+                }
                 method.instructions.add(new TypeInsnNode(CHECKCAST, castTypes[castIndex++]));
             }
         }

@@ -1,0 +1,75 @@
+name: Inspect Maniac Lives resurrection and class selection
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-RESURRECTION-1284"
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify Maniac Lives 1.2.84
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.84/maniaclives-1.2.84-BLEEDING-OP-PERMISSION.jar" \
+            -o inspect/lives.jar
+          echo "bdfe656e6bc8b6cdde750e3f5295a4bc5e91f8b6e1cb30ada8ac332d5bfafe29  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+      - name: Extract exact class selection and round initialization methods
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root = Path("inspect/src")
+          candidates = list(root.rglob("LivesHandler.java"))
+          assert candidates, "LivesHandler.java not found in decompiled 1.2.84 JAR"
+          source = candidates[0]
+          text = source.read_text(encoding="utf-8", errors="replace")
+          lines = text.splitlines()
+          names = ["selectSurvivorClass", "selectManiacSpecialization", "startRound"]
+          out = Path("inspect/resurrection-report.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              dst.write(f"Source: {source.relative_to(root)}\n")
+              dst.write(f"Line count: {len(lines)}\n")
+              for name in names:
+                  matches = [i for i, line in enumerate(lines) if re.search(r"\\b" + name + r"\\s*\\(", line)]
+                  dst.write(f"\n{'='*96}\nMETHOD {name}: {len(matches)} occurrence(s)\n{'='*96}\n")
+                  for match in matches:
+                      # Include declaration and its complete balanced-brace body.
+                      start = match
+                      while start > 0 and not re.search(r"\\b(public|private|protected)\\b", lines[start]):
+                          start -= 1
+                      depth = 0
+                      opened = False
+                      end = match
+                      for end in range(start, len(lines)):
+                          depth += lines[end].count("{")
+                          if "{" in lines[end]:
+                              opened = True
+                          depth -= lines[end].count("}")
+                          if opened and depth <= 0:
+                              break
+                      dst.write("\n".join(f"{i+1:5}: {lines[i]}" for i in range(start, end+1)))
+                      dst.write("\n")
+              dst.write("\n\nRELEVANT FIELD AND STATE REFERENCES\n")
+              for i, line in enumerate(lines):
+                  if re.search(r"ELIMINATED|downed|startRound|addTag|isActive|ACTIVE", line, re.I):
+                      dst.write(f"{i+1:5}: {line}\n")
+          print(out.read_text(encoding="utf-8")[:50000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-RESURRECTION-INSPECTION
+          path: inspect/resurrection-report.txt
+          if-no-files-found: error

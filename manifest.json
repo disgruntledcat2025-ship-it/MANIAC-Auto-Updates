@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.149",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.149/maniacgamemod-1.0.149-TYPED-LIVES-API.jar",
-      "sha256": "9e20116bb3305bf5dcba3c7510efd92391ac6d6ed19e77043f778e1b94924599",
+      "version": "1.0.150",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.150/maniacgamemod-1.0.150-GENERATOR-OBJ-RESOURCE-RELOAD.jar",
+      "sha256": "2ac3a26cff109150fd8eed5a482ab25e2e213a86974d2e3ca7dfffd290a57f1c",
       "fileName": "maniacgamemod.jar"
     },
     {

@@ -1,0 +1,1 @@
+Maniac Lives 1.2.93: clear the per-player synchronization caches on PlayerLoggedOutEvent.

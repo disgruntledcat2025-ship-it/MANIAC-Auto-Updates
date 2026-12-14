@@ -1,0 +1,75 @@
+name: Inspect MANIAC 1.0.149 generator OBJ renderer
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-GENERATOR-OBJ-RELOAD"
+      - ".github/workflows/inspect-generator-obj-reload.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download and verify exact MANIAC 1.0.149
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.149/maniacgamemod-1.0.149-TYPED-LIVES-API.jar" \
+            -o inspect/maniac.jar
+          echo "9e20116bb3305bf5dcba3c7510efd92391ac6d6ed19e77043f778e1b94924599  inspect/maniac.jar" | sha256sum --check -
+          unzip -t inspect/maniac.jar
+
+      - name: Locate OBJ model and renderer classes
+        shell: bash
+        run: |
+          jar tf inspect/maniac.jar > inspect/jar-entries.txt
+          grep -Ei 'GeneratorBlockEntityRenderer|[.]obj$|[.]mtl$|obj' inspect/jar-entries.txt > inspect/obj-locations.txt || true
+          cat inspect/obj-locations.txt
+          CLASS=$(grep 'GeneratorBlockEntityRenderer[.]class$' inspect/jar-entries.txt | head -n1 | sed 's#/#.#g;s#[.]class$##')
+          test -n "$CLASS"
+          echo "$CLASS" > inspect/renderer-class.txt
+          echo "Renderer class: $CLASS"
+          javap -classpath inspect/maniac.jar -p -c -v "$CLASS" > inspect/renderer-javap.txt
+          grep -n -E -A8 -B8 'OBJ|obj|ModelLoader|loadModel|ResourceLocation|ResourceManager|Model' inspect/renderer-javap.txt > inspect/renderer-obj-extract.txt || true
+          cat inspect/renderer-obj-extract.txt
+
+      - name: Decompile renderer and related model classes
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          CLASS=$(cat inspect/renderer-class.txt)
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/src --silent true --extraclasspath inspect/maniac.jar
+          REL=$(printf '%s' "$CLASS" | tr '.' '/')
+          cp "inspect/src/$REL.java" inspect/GeneratorBlockEntityRenderer.java
+          find inspect/src/com/maniacgamemod -type f \( -name '*Generator*.java' -o -name '*Model*.java' \) > inspect/related-model-files.txt || true
+          grep -RniE 'OBJ|[.]obj|ModelLoader|ResourceManagerReloadListener|AddReloadListenerEvent|ModelEvent' inspect/src/com/maniacgamemod > inspect/reload-related-source.txt || true
+          cat inspect/GeneratorBlockEntityRenderer.java
+          cat inspect/reload-related-source.txt
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-GENERATOR-OBJ-RELOAD-INSPECTION
+          path: |
+            inspect/obj-locations.txt
+            inspect/renderer-class.txt
+            inspect/renderer-javap.txt
+            inspect/renderer-obj-extract.txt
+            inspect/GeneratorBlockEntityRenderer.java
+            inspect/related-model-files.txt
+            inspect/reload-related-source.txt
+            inspect/jar-entries.txt
+          if-no-files-found: error

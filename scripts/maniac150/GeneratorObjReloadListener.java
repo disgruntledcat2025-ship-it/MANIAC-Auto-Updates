@@ -8,8 +8,7 @@ import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
 /**
- * Reloads the generator's OBJ/MTL mesh whenever client resources are reloaded.
- * This class is client-only and is discovered by Forge through EventBusSubscriber.
+ * Registers a client resource listener for the generator's OBJ/MTL resources.
  */
 @Mod.EventBusSubscriber(
         modid = "maniacgamemod",
@@ -29,6 +28,6 @@ public final class GeneratorObjReloadListener implements ResourceManagerReloadLi
 
     @Override
     public void onResourceManagerReload(ResourceManager resourceManager) {
-        GeneratorBlockEntityRenderer.reloadMesh(resourceManager);
+        // The ASM patcher connects this callback to GeneratorBlockEntityRenderer.reloadMesh.
     }
 }

@@ -1,0 +1,60 @@
+name: Inspect bytecode methods using cross-mod reflection
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-REFLECTION-BYTECODE"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download current jars
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.148/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar" -o inspect/maniac.jar
+          echo "7cbcbe7f3949904979976031e9ffb75073c2a35e7f11b4487338c2fa75cdacc1  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar" -o inspect/lives.jar
+          echo "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01  inspect/lives.jar" | sha256sum --check -
+      - name: Extract only affected bytecode method blocks
+        shell: bash
+        run: |
+          javap -classpath inspect/maniac.jar -p -c com.maniacgamemod.ManiacGameMod > inspect/maniac.javap
+          javap -classpath inspect/maniac.jar -p -c 'com.maniacgamemod.ManiacGameMod$ClientEvents' > inspect/client-events.javap
+          javap -classpath inspect/maniac.jar -p -c com.maniacgamemod.ManiacClientApi > inspect/client-api.javap
+          javap -classpath inspect/lives.jar -p -c com.nikita.maniaclives.LivesHandler > inspect/lives.javap
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = [
+              ("MANIAC", Path("inspect/maniac.javap")),
+              ("CLIENT_EVENTS", Path("inspect/client-events.javap")),
+              ("CLIENT_API", Path("inspect/client-api.javap")),
+              ("LIVES", Path("inspect/lives.javap")),
+          ]
+          out = Path("inspect/reflection-bytecode.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              for label, path in files:
+                  text = path.read_text(encoding="utf-8", errors="replace")
+                  blocks = re.split(r"(?m)(?=^  (?:public|private|protected).+;?$)", text)
+                  matches = [b for b in blocks if any(k in b for k in ("callLivesBridge", "Class.forName", "getMethod:", "invoke:"))]
+                  dst.write(f"\n{'='*100}\n{label}: {len(matches)} affected method blocks\n{'='*100}\n")
+                  for block in matches:
+                      dst.write(block[:16000] + "\n")
+          print(out.read_text(encoding="utf-8")[:70000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-REFLECTION-BYTECODE
+          path: inspect/reflection-bytecode.txt
+          if-no-files-found: error

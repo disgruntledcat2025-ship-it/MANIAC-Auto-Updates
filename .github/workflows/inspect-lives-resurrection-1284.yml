@@ -43,12 +43,12 @@ jobs:
               dst.write(f"Source: {source.relative_to(root)}\n")
               dst.write(f"Line count: {len(lines)}\n")
               for name in names:
-                  matches = [i for i, line in enumerate(lines) if re.search(r"\\b" + name + r"\\s*\\(", line)]
+                  matches = [i for i, line in enumerate(lines) if name + "(" in line]
                   dst.write(f"\n{'='*96}\nMETHOD {name}: {len(matches)} occurrence(s)\n{'='*96}\n")
                   for match in matches:
                       # Include declaration and its complete balanced-brace body.
                       start = match
-                      while start > 0 and not re.search(r"\\b(public|private|protected)\\b", lines[start]):
+                      while start > 0 and not any(token in lines[start] for token in ("public ", "private ", "protected ")):
                           start -= 1
                       depth = 0
                       opened = False
@@ -64,7 +64,7 @@ jobs:
                       dst.write("\n")
               dst.write("\n\nRELEVANT FIELD AND STATE REFERENCES\n")
               for i, line in enumerate(lines):
-                  if re.search(r"ELIMINATED|downed|startRound|addTag|isActive|ACTIVE", line, re.I):
+                  if any(term in line.lower() for term in ("eliminated", "downed", "startround", "addtag", "isactive", "active")):
                       dst.write(f"{i+1:5}: {line}\n")
           print(out.read_text(encoding="utf-8")[:50000])
           PY

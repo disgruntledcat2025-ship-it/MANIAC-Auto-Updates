@@ -530,6 +530,10 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
         m.instructions.add(new VarInsnNode(ALOAD, 1));
         m.instructions.add(new JumpInsnNode(IFNULL, scan));
         m.instructions.add(new VarInsnNode(ALOAD, 1));
+        if (Type.getArgumentTypes(translatableDesc).length == 2) {
+            m.instructions.add(new InsnNode(ICONST_0));
+            m.instructions.add(new TypeInsnNode(ANEWARRAY, "java/lang/Object"));
+        }
         m.instructions.add(new MethodInsnNode(INVOKESTATIC, COMPONENT, "m_237115_", translatableDesc, true));
         m.instructions.add(new InsnNode(ARETURN));
 

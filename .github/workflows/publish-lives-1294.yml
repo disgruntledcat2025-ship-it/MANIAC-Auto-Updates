@@ -62,7 +62,6 @@ jobs:
           cp scripts/lives1294/ManiacLivesItems.java patch/src/main/java/com/nikita/maniaclives/item/
           cp scripts/lives1294/ManiacLivesMenus.java patch/src/main/java/com/nikita/maniaclives/menu/
           cp scripts/lives1294/ManiacLivesMedkitEvents.java patch/src/main/java/com/nikita/maniaclives/
-          cp scripts/lives1294/ManiacLivesRepairCameraHooks.java patch/src/main/java/com/nikita/maniaclives/
           cp scripts/lives1294/ManiacLivesLegacyMappings.java patch/src/main/java/com/nikita/maniaclives/
           cp scripts/lives1294/ManiacLivesJarPatcher1294.java patch/src/patcher/java/com/nikita/maniaclives/tools/
 
@@ -230,7 +229,6 @@ jobs:
                   "com/nikita/maniaclives/item/ManiacLivesItems.class",
                   "com/nikita/maniaclives/menu/ManiacLivesMenus.class",
                   "com/nikita/maniaclives/ManiacLivesMedkitEvents.class",
-                  "com/nikita/maniaclives/ManiacLivesRepairCameraHooks.class",
                   "com/nikita/maniaclives/ManiacLivesLegacyMappings.class",
               ]
               for name in required:
@@ -291,7 +289,7 @@ jobs:
           - Звуки аптечки и генератора используют Main MANIAC Sound RegistryObjects; их дублирующие определения удалены из Lives sounds.json.
           - NewGeneratorEntity остаётся уникальной Lives-сущностью, но renderer получает модель/MTL/текстуры из assets/maniacgamemod.
           - Lives-логика аптечки для активных управляемых игроков сохранена через LivesHandler.useMedkit; обычная аптечка использует Main поведение.
-          - Восстановлено переключение камеры на третье лицо во время ремонта с использованием Main GeneratorRepairAnimation.
+          - Переключение камеры и скрытие модели во время ремонта полностью принадлежат Main GeneratorRepairAnimation; отдельная Lives-копия не нужна.
           - Удалены совпадающие по SHA-256 ресурсы и устаревшие generator/medkit art assets.
           - Размер JAR до: $BASE_SIZE байт, после: $NEW_SIZE байт, экономия: $SAVED байт.
           - CI проверяет точные SHA-256 исходников, регистрацию helper facade, старые ID mappings, отсутствие дублирующих классов/ресурсов и целостность JAR.
@@ -320,6 +318,7 @@ jobs:
             - Redirect old Lives registry IDs to canonical MANIAC entries or the renamed Lives-only taser charger.
             - Reuse MANIAC generator and medkit sound registry objects and asset files.
             - Keep the unique Lives NewGeneratorEntity while reusing MANIAC generator model resources.
+            - Reuse MANIAC repair animation and camera handling; no second repair event system remains.
             - CI verifies exact input JAR hashes, helper wiring, registry migrations, duplicate class/resource removal and archive integrity. Full in-game migration testing remains separate.
           files: |
             dist/maniaclives-1.2.94-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar

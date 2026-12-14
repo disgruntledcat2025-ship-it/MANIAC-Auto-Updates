@@ -33,13 +33,14 @@ jobs:
         run: |
           java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
           javap -classpath inspect/lives.jar -p -c -s com.nikita.maniaclives.LivesHandler > inspect/LivesHandler.javap
+          javap -classpath inspect/lives.jar -p -c -s com.nikita.maniaclives.ShopService > inspect/ShopService.javap
           python3 - <<'PY'
           from pathlib import Path
           import re
           source=Path("inspect/src/com/nikita/maniaclives/LivesHandler.java")
           text=source.read_text(encoding="utf-8",errors="replace")
           lines=text.splitlines()
-          names=("onPlayerTick","ensureMechanicWrench","applySurvivorClassModifiers",
+          names=("onPlayerTick","onPlayerTickCached","ensureMechanicWrench","applySurvivorClassModifiers",
                  "enforceManiacFiveSlotInventory","isManaged","active","downed",
                  "applyBleedingSlowness","clearBleeding","sync","data","save")
           def extract_method(name):
@@ -98,6 +99,26 @@ jobs:
           print(Path("inspect/player-tick-methods.txt").read_text(encoding="utf-8")[:50000])
           print("\\n===== JAVAP CALLS =====\\n")
           print(Path("inspect/player-tick-bytecode.txt").read_text(encoding="utf-8")[:40000])
+          shop=Path("inspect/ShopService.javap").read_text(encoding="utf-8",errors="replace")
+          shop_lines=shop.splitlines()
+          selected=[]
+          for i,line in enumerate(shop_lines):
+              if any(n in line for n in ("ensureMechanicWrench(","applySurvivorClassModifiers(","enforceManiacFiveSlotInventory(")):
+                  selected.extend(shop_lines[max(0,i-1):min(len(shop_lines),i+180)])
+                  selected.append("")
+          Path("inspect/shop-method-bytecode.txt").write_text("\n".join(selected),encoding="utf-8")
+          candidates=[]
+          for p in Path("inspect/src").rglob("*.java"):
+              if "InventorySlotLocking" in p.name:
+                  candidates.append(p)
+          inv=[]
+          for p in candidates:
+              inv.append(f"===== {p.relative_to(Path('inspect/src'))} =====\n"+p.read_text(encoding="utf-8",errors="replace"))
+          Path("inspect/inventory-slot-locking.txt").write_text("\n".join(inv),encoding="utf-8")
+          print("\n===== SHOP METHOD BYTECODE =====\n")
+          print(Path("inspect/shop-method-bytecode.txt").read_text(encoding="utf-8")[:30000])
+          print("\n===== INVENTORY SLOT LOCKING =====\n")
+          print(Path("inspect/inventory-slot-locking.txt").read_text(encoding="utf-8")[:20000])
           PY
       - uses: actions/upload-artifact@v4
         with:
@@ -105,5 +126,8 @@ jobs:
           path: |
             inspect/player-tick-methods.txt
             inspect/player-tick-bytecode.txt
+            inspect/shop-method-bytecode.txt
+            inspect/inventory-slot-locking.txt
             inspect/LivesHandler.javap
+            inspect/ShopService.javap
           if-no-files-found: error

@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.88",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.88/maniaclives-1.2.88-TICK-NBT-CACHE.jar",
-      "sha256": "56fdc7014e0024fafa16c89e86e578949658ccc220c368249583e0789e9dc509",
+      "version": "1.2.89",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.89/maniaclives-1.2.89-SERVICE-SPLIT.jar",
+      "sha256": "561faa835d249ae654929b0634a65945dcd09a49ccfcce540e5dd50e321b66a1",
       "fileName": "maniaclives.jar"
     }
   ]

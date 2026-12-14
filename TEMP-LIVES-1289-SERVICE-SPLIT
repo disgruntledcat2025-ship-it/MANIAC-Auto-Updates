@@ -1,0 +1,1 @@
+Build Maniac Lives 1.2.89 by extracting LivesHandler method bodies into RoleService, BleedingService, ReviveService and ShopService with compatibility bridges.

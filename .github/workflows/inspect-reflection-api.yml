@@ -1,0 +1,87 @@
+name: Inspect MANIAC and Lives reflective integration calls
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-REFLECTION-API"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download exact current releases
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.148/maniacgamemod-1.0.148-YETI-SKIN-NEW-BATTERIES.jar" \
+            -o inspect/maniac.jar
+          echo "7cbcbe7f3949904979976031e9ffb75073c2a35e7f11b4487338c2fa75cdacc1  inspect/maniac.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar" \
+            -o inspect/lives.jar
+          echo "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+          unzip -t inspect/maniac.jar
+          unzip -t inspect/lives.jar
+
+      - name: Decompile the two integration classes and extract reflection call sites
+        shell: bash
+        run: |
+          java -jar inspect/cfr.jar inspect/maniac.jar --outputdir inspect/maniac-src --silent true
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/lives-src --silent true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          files = [
+              ("MANIAC", Path("inspect/maniac-src/com/maniacgamemod/ManiacGameMod.java")),
+              ("LIVES", Path("inspect/lives-src/com/nikita/maniaclives/LivesHandler.java")),
+          ]
+          patterns = re.compile(r"Class\.forName|getMethod|getDeclaredMethod|\.invoke\(|java\.lang\.reflect|catch\s*\(")
+          out = Path("inspect/reflection-api-report.txt")
+          with out.open("w", encoding="utf-8") as dst:
+              for label, path in files:
+                  dst.write(f"\n{'='*100}\n{label}: {path}\n{'='*100}\n")
+                  if not path.exists():
+                      dst.write("CLASS SOURCE NOT FOUND\n")
+                      continue
+                  lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+                  hits = [i for i, line in enumerate(lines) if patterns.search(line)]
+                  dst.write(f"total matching lines: {len(hits)}\n")
+                  selected = set()
+                  for i in hits:
+                      selected.update(range(max(0, i-10), min(len(lines), i+12)))
+                  last = -2
+                  for i in sorted(selected):
+                      if i > last + 1: dst.write("...\n")
+                      dst.write(f"{i+1:5}: {lines[i]}\n")
+                      last = i
+              dst.write("\n\nALL CLASS/INTERFACE NAMES WITH 'API', 'BRIDGE', 'INTEGRATION'\n")
+              for root in (Path("inspect/maniac-src"), Path("inspect/lives-src")):
+                  for p in sorted(root.rglob("*.java")):
+                      if re.search(r"api|bridge|integration", p.name, re.I):
+                          dst.write(str(p)+"\n")
+              dst.write("\n\nMOD METADATA\n")
+              import zipfile
+              for label, jar in (("MANIAC", "inspect/maniac.jar"), ("LIVES", "inspect/lives.jar")):
+                  with zipfile.ZipFile(jar) as z:
+                      meta = z.read("META-INF/mods.toml").decode("utf-8", "replace")
+                  dst.write(f"\n[{label}]\n{meta}\n")
+          print(out.read_text(encoding="utf-8")[:70000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-REFLECTION-API-INSPECTION
+          path: inspect/reflection-api-report.txt
+          if-no-files-found: error

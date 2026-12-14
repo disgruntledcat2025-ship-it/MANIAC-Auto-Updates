@@ -1,0 +1,41 @@
+name: Inspect Lives handler method access for typed integration
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-API-METHODS"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download verified Lives 1.2.86
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.86/maniaclives-1.2.86-ROUND-SPAWNER-ONCE-PER-ROUND.jar" \
+            -o inspect/lives.jar
+          echo "ded1bf366fd7fc820f3a6e04e6bea68d37815b42804ed31dbb4b30af44be2c01  inspect/lives.jar" | sha256sum --check -
+      - name: Extract all relevant method descriptors
+        shell: bash
+        run: |
+          javap -classpath inspect/lives.jar -p -s com.nikita.maniaclives.LivesHandler > inspect/lives-handler-methods.txt
+          grep -E -B1 -A1 ' (isManaged|active|downed|lifeUnits|maxLifeUnits|data|save|enterDowned|sync|getGeneratorChargeMultiplier|recordGeneratorRepair)\(' inspect/lives-handler-methods.txt > inspect/relevant-methods.txt || true
+          cat inspect/relevant-methods.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-API-METHOD-DESCRIPTORS
+          path: |
+            inspect/lives-handler-methods.txt
+            inspect/relevant-methods.txt
+          if-no-files-found: error

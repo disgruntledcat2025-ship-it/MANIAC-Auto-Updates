@@ -1,1 +1,1 @@
-MANIAC 1.0.152: preserve settings snapshot, serialize Gson JSON, write sibling temp file, ATOMIC_MOVE replacement and log exceptions.
+MANIAC 1.0.152: atomic config JSON write; QA method-boundary fix rerun 2.

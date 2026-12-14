@@ -154,7 +154,7 @@ public final class ManiacLivesJarPatcher1292 implements Opcodes {
                                           String className, String methodName, String descriptor,
                                           String operation, int selector) {
         String entryName = className + ".class";
-        byte[] source = require(original, entryName);
+        byte[] source = result.getOrDefault(entryName, require(original, entryName));
         ClassNode owner = readClass(source);
         MethodNode method = findMethod(owner, methodName, descriptor);
 

@@ -150,6 +150,7 @@ public final class ManiacJarPatcher149 implements Opcodes {
         boolean changed = false;
 
         if (MAIN_CLASS.equals(entryName)) {
+            changed |= patchDirectSurvivorVictory(node, operationCounts);
             changed |= replaceBridgeMethods(node);
         }
 
@@ -188,6 +189,95 @@ public final class ManiacJarPatcher149 implements Opcodes {
 
         if (!changed) return null;
         return writeClass(bytes, node);
+    }
+
+    private static boolean patchDirectSurvivorVictory(ClassNode node,
+                                                       Map<String, Integer> operationCounts) {
+        MethodNode method = findMethod(node, "startSurvivorVictory",
+                "(Lnet/minecraft/server/MinecraftServer;Lnet/minecraft/server/level/ServerPlayer;)V");
+        LdcInsnNode className = null;
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof LdcInsnNode ldc
+                    && "com.nikita.maniaclives.LivesHandler".equals(ldc.cst)) {
+                className = ldc;
+                break;
+            }
+        }
+        if (className == null) {
+            throw new IllegalStateException("Direct LivesHandler reflection was not found in startSurvivorVictory.");
+        }
+
+        TryCatchBlockNode selected = null;
+        for (TryCatchBlockNode block : method.tryCatchBlocks) {
+            if (contains(method.instructions, block.start, className, block.end)) {
+                if (selected != null) {
+                    throw new IllegalStateException("Multiple exception regions cover startSurvivorVictory Lives reflection.");
+                }
+                selected = block;
+            }
+        }
+        if (selected == null) {
+            throw new IllegalStateException("Could not locate the reflective exception region in startSurvivorVictory.");
+        }
+
+        LabelNode start = selected.start;
+        LabelNode end = selected.end;
+        LabelNode handler = selected.handler;
+        JumpInsnNode normalJump = null;
+        for (AbstractInsnNode insn = end.getNext(); insn != null && insn != handler; insn = insn.getNext()) {
+            if (insn instanceof JumpInsnNode jump && jump.getOpcode() == GOTO) {
+                normalJump = jump;
+                break;
+            }
+        }
+        if (normalJump == null) {
+            throw new IllegalStateException("Could not locate normal-flow jump after startSurvivorVictory reflection.");
+        }
+        LabelNode join = normalJump.label;
+
+        // Remove the reflective try body while retaining its boundary labels for debug metadata.
+        for (AbstractInsnNode insn = start.getNext(); insn != null && insn != end; ) {
+            AbstractInsnNode next = insn.getNext();
+            method.instructions.remove(insn);
+            insn = next;
+        }
+
+        InsnList directCall = new InsnList();
+        directCall.add(new FieldInsnNode(GETSTATIC, API_ENUM, "AWARD_SURVIVOR_VICTORY", API_ENUM_DESC));
+        directCall.add(new InsnNode(ICONST_1));
+        directCall.add(new TypeInsnNode(ANEWARRAY, "java/lang/Object"));
+        directCall.add(new InsnNode(DUP));
+        directCall.add(new InsnNode(ICONST_0));
+        directCall.add(new VarInsnNode(ALOAD, 0));
+        directCall.add(new InsnNode(AASTORE));
+        directCall.add(new MethodInsnNode(INVOKESTATIC, API, "callVoid",
+                "(" + API_ENUM_DESC + "[Ljava/lang/Object;)V", false));
+        method.instructions.insert(start, directCall);
+
+        method.tryCatchBlocks.removeIf(block -> block.start == start
+                && block.end == end && block.handler == handler);
+
+        // The old catch target contained only ASTORE and a jump to the normal join.
+        for (AbstractInsnNode insn = handler.getNext(); insn != null && insn != join; ) {
+            AbstractInsnNode next = insn.getNext();
+            method.instructions.remove(insn);
+            insn = next;
+        }
+
+        operationCounts.put("awardSurvivorVictory",
+                operationCounts.getOrDefault("awardSurvivorVictory", 0) + 1);
+        return true;
+    }
+
+    private static boolean contains(InsnList instructions, LabelNode start,
+                                    AbstractInsnNode target, LabelNode end) {
+        boolean inside = false;
+        for (AbstractInsnNode insn = instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn == start) inside = true;
+            if (insn == target) return inside;
+            if (insn == end) return false;
+        }
+        return false;
     }
 
     private static boolean replaceBridgeMethods(ClassNode node) {

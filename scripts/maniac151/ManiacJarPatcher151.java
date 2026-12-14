@@ -150,17 +150,25 @@ public final class ManiacJarPatcher151 implements Opcodes {
         ClassNode owner = readClass(source);
         MethodNode lambda = findMethod(owner, "lambda$handle$0", LAMBDA_DESC);
 
-        VarInsnNode messageArgumentsStart = null;
+        MethodInsnNode appendMessage = null;
         for (AbstractInsnNode insn = lambda.instructions.getFirst(); insn != null; insn = insn.getNext()) {
-            if (insn instanceof VarInsnNode load
-                    && load.getOpcode() == ALOAD
-                    && load.var == 4) {
-                messageArgumentsStart = load;
+            if (insn instanceof MethodInsnNode call
+                    && "com/maniacgamemod/social/ManiacSocialServerData".equals(call.owner)
+                    && "appendMessage".equals(call.name)) {
+                appendMessage = call;
                 break;
             }
         }
-        if (messageArgumentsStart == null) {
-            throw new IllegalStateException("Could not locate the authorized message append point for rate limiting.");
+        if (appendMessage == null) {
+            throw new IllegalStateException("Could not locate the social chat append call.");
+        }
+        AbstractInsnNode messageArgumentsStart = appendMessage;
+        for (int i = 0; i < 6; i++) {
+            messageArgumentsStart = previousReal(messageArgumentsStart);
+        }
+        if (!(messageArgumentsStart instanceof VarInsnNode load)
+                || load.getOpcode() != ALOAD || load.var != 4) {
+            throw new IllegalStateException("Could not identify the first argument of the authorized message append call.");
         }
 
         for (AbstractInsnNode insn = lambda.instructions.getFirst(); insn != null; insn = insn.getNext()) {
@@ -337,6 +345,14 @@ public final class ManiacJarPatcher151 implements Opcodes {
         if (calls != 1) {
             throw new IllegalStateException(methodName + "() does not delegate exactly once to the in-memory store.");
         }
+    }
+
+    private static AbstractInsnNode previousReal(AbstractInsnNode insn) {
+        AbstractInsnNode current = insn == null ? null : insn.getPrevious();
+        while (current != null && current.getOpcode() < 0) {
+            current = current.getPrevious();
+        }
+        return current;
     }
 
     private static ClassNode readClass(byte[] bytes) {

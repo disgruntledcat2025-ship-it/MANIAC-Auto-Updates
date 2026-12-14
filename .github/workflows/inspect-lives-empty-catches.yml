@@ -44,12 +44,12 @@ jobs:
           root = Path("inspect/src")
           results = []
 
-          def strip_comments(s):
-              s = re.sub(r"/\\*.*?\\*/", "", s, flags=re.S)
-              s = re.sub(r"//[^\\n]*", "", s)
+          def remove_comments(s):
+              s = re.sub(r"/\*.*?\*/", "", s, flags=re.S)
+              s = re.sub(r"//[^\n]*", "", s)
               return s.strip()
 
-          def find_matching_brace(s, start):
+          def matching_brace(s, start):
               depth = 0
               in_string = in_char = line_comment = block_comment = False
               escaped = False
@@ -58,14 +58,14 @@ jobs:
                   ch = s[i]
                   nxt = s[i+1] if i+1 < len(s) else ""
                   if line_comment:
-                      if ch == "\\n": line_comment = False
+                      if ch == "\n": line_comment = False
                   elif block_comment:
                       if ch == "*" and nxt == "/":
                           block_comment = False
                           i += 1
                   elif in_string or in_char:
                       if escaped: escaped = False
-                      elif ch == "\\\\": escaped = True
+                      elif ch == "\\": escaped = True
                       elif in_string and ch == '"': in_string = False
                       elif in_char and ch == "'": in_char = False
                   elif ch == "/" and nxt == "/":
@@ -76,63 +76,50 @@ jobs:
                       i += 1
                   elif ch == '"': in_string = True
                   elif ch == "'": in_char = True
-                  elif ch == "{":
-                      depth += 1
+                  elif ch == "{": depth += 1
                   elif ch == "}":
                       depth -= 1
                       if depth == 0: return i
                   i += 1
               return -1
 
-          def method_context(lines, catch_line):
-              # Nearest preceding signature-like declaration with an opening brace
-              for i in range(catch_line-1, max(-1, catch_line-100), -1):
-                  line = lines[i].strip()
-                  if "(" in line and ")" in line and not line.startswith(("if ", "for ", "while ", "switch ", "catch ", "try ")):
-                      if line.endswith("{") or (i+1 < len(lines) and lines[i+1].strip().startswith("{")):
-                          return line[:240]
-              return "(method context unavailable)"
-
-          pattern = re.compile(r"\\bcatch\\s*\\(\\s*([^)]*?)\\s*\\)\\s*\\{")
+          catch_pattern = re.compile(r"\bcatch\s*\(\s*([^)]*?)\s*\)\s*\{")
           for path in sorted(root.rglob("*.java")):
               src = path.read_text(encoding="utf-8", errors="replace")
               lines = src.splitlines()
-              for match in pattern.finditer(src):
+              for match in catch_pattern.finditer(src):
                   brace = src.find("{", match.start())
-                  end = find_matching_brace(src, brace)
-                  if end < 0: continue
+                  end = matching_brace(src, brace)
+                  if end < 0:
+                      continue
                   body = src[brace+1:end]
-                  line = src.count("\\n", 0, match.start()) + 1
-                  is_empty = not strip_comments(body)
-                  item = {
-                      "class": str(path.relative_to(root)).replace("\\\\", "/"),
+                  line = src.count("\n", 0, match.start()) + 1
+                  results.append({
+                      "class": str(path.relative_to(root)).replace("\\", "/"),
                       "line": line,
                       "catch": match.group(1).strip(),
-                      "method": method_context(lines, line-1),
-                      "empty": is_empty,
-                      "body": body.strip()[:1500]
-                  }
-                  results.append(item)
+                      "empty": not remove_comments(body),
+                      "body": body.strip()[:1200]
+                  })
 
           empty = [x for x in results if x["empty"]]
-          Path("inspect/catch-inventory.json").write_text(json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
-          out = [
-              f"Total catch blocks: {len(results)}",
-              f"Empty catch blocks: {len(empty)}",
-              ""
-          ]
-          for n, item in enumerate(empty, 1):
-              out += [
-                  f"[{n}] {item['class']}:{item['line']}",
+          Path("inspect/catch-inventory.json").write_text(
+              json.dumps(results, ensure_ascii=False, indent=2), encoding="utf-8")
+          out = [f"Total catch blocks: {len(results)}",
+                 f"Empty catch blocks: {len(empty)}", ""]
+          for index, item in enumerate(empty, 1):
+              out.extend([
+                  f"[{index}] {item['class']}:{item['line']}",
                   f"    catch ({item['catch']})",
-                  f"    method: {item['method']}",
+                  f"    body: {item['body'] or '<empty>'}",
                   ""
-              ]
-          Path("inspect/empty-catches.txt").write_text("\\n".join(out), encoding="utf-8")
-          print("\\n".join(out))
+              ])
+          Path("inspect/empty-catches.txt").write_text("\n".join(out), encoding="utf-8")
+          print("\n".join(out))
           if len(empty) != 7:
-              raise SystemExit(f"Expected 7 empty catch blocks as reported; found {len(empty)}. Inspect the full catch inventory before patching.")
-          PY
+              raise SystemExit(
+                  f"Expected 7 empty catch blocks as reported; found {len(empty)}. "
+                  "Inspect catch-inventory.json before patching.")
 
       - uses: actions/upload-artifact@v4
         with:

@@ -1,0 +1,109 @@
+name: Inspect Lives 1.2.87 tick NBT access patterns
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+    paths:
+      - "TEMP-INSPECT-LIVES-NBT-TICKS"
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: Download and verify exact Lives 1.2.87
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.87/maniaclives-1.2.87-TYPED-MANIAC-API.jar" \
+            -o inspect/lives.jar
+          echo "2bbb1514521953c7ff42f40d45efe48747bcdedf108d45eafd5046aac2f86249  inspect/lives.jar" | sha256sum --check -
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://www.benf.org/other/cfr/cfr-0.152.jar" -o inspect/cfr.jar
+      - name: Decompile and report all tick/NBT helpers and callers
+        shell: bash
+        run: |
+          java -jar inspect/cfr.jar inspect/lives.jar --outputdir inspect/src --silent true
+          python3 - <<'PY'
+          from pathlib import Path
+          import re, zipfile
+          source=Path("inspect/src/com/nikita/maniaclives/LivesHandler.java")
+          text=source.read_text(encoding="utf-8",errors="replace")
+          lines=text.splitlines()
+          out=Path("inspect/nbt-tick-report.txt")
+          names=("onServerTick","onPlayerTick","active","downed","data","save","tickBleeding","tickDowned","tickRevive","handleBleeding","handleDowned","enterDowned","sync")
+          def extract(name):
+              # Find the first declaration, then find a balanced Java method body.
+              pattern=re.compile(r"(?m)^[ \t]*(?:(?:public|protected|private|static|final|synchronized) +)*[^;{}\n]+?\b"+re.escape(name)+r"\s*\(")
+              m=pattern.search(text)
+              if not m: return f"METHOD NOT FOUND: {name}\n"
+              start=m.start()
+              brace=text.find("{",m.end())
+              if brace<0: return text[start:m.end()+300]
+              depth=0
+              for i in range(brace,len(text)):
+                  if text[i]=="{": depth+=1
+                  elif text[i]=="}":
+                      depth-=1
+                      if depth==0: return text[start:i+1]
+              return text[start:]
+          with out.open("w",encoding="utf-8") as dst:
+              for name in names:
+                  dst.write(f"\n\n{'='*100}\n{name}\n{'='*100}\n")
+                  dst.write(extract(name))
+              dst.write("\n\n===== ALL getPersistentData / helper usages with 8 lines context =====\n")
+              pat=re.compile(r"getPersistentData\s*\(|\b(?:active|downed|data|save)\s*\(")
+              hits=[i for i,line in enumerate(lines) if pat.search(line)]
+              selected=set()
+              for i in hits: selected.update(range(max(0,i-8),min(len(lines),i+9)))
+              last=-2
+              for i in sorted(selected):
+                  if i>last+1: dst.write("...\n")
+                  dst.write(f"{i+1:5}: {lines[i]}\n")
+                  last=i
+              dst.write(f"\nTOTAL SOURCE HIT LINES: {len(hits)}\n")
+              for rel in ("com/nikita/maniaclives/ManiacLivesApiProvider.java",):
+                  p=Path("inspect/src")/rel
+                  dst.write(f"\n\n===== {rel} =====\n")
+                  dst.write(p.read_text(encoding="utf-8",errors="replace") if p.exists() else "NOT FOUND\n")
+              with zipfile.ZipFile("inspect/lives.jar") as z:
+                  dst.write("\n\n===== RELEVANT CLASS LIST =====\n")
+                  for name in sorted(z.namelist()):
+                      if name.endswith(".class") and any(token in name.lower() for token in ("bleed","down","revive","livehandler")):
+                          dst.write(name+"\n")
+          print(out.read_text(encoding="utf-8")[:70000])
+          PY
+      - name: Dump bytecode method descriptors and helper body sizes
+        shell: bash
+        run: |
+          javap -classpath inspect/lives.jar -p -c -s com.nikita.maniaclives.LivesHandler > inspect/lives-handler.javap
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path("inspect/lives-handler.javap")
+          lines=p.read_text(encoding="utf-8",errors="replace").splitlines()
+          names=("onServerTick","onPlayerTick","active","downed","data","save","tickBleeding","tickDowned","tickRevive","handleBleeding","handleDowned")
+          out=[]
+          for i,line in enumerate(lines):
+              if any((name+"(") in line for name in names):
+                  start=max(0,i-1)
+                  end=min(len(lines),i+100)
+                  out.extend(lines[start:end])
+                  out.append("")
+          Path("inspect/tick-helper-bytecode.txt").write_text("\n".join(out),encoding="utf-8")
+          print("\n".join(out)[:60000])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1287-NBT-TICK-INSPECTION
+          path: |
+            inspect/nbt-tick-report.txt
+            inspect/tick-helper-bytecode.txt
+          if-no-files-found: error

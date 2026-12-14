@@ -712,7 +712,7 @@ public final class ManiacLivesJarPatcher1290 implements Opcodes {
     }
 
     private static String escapePercent(String value) {
-        String marker = "\u0001";
+        String marker = "__LIVES_PERCENT_S__";
         return value.replace("%s", marker).replace("%", "%%").replace(marker, "%s");
     }
 

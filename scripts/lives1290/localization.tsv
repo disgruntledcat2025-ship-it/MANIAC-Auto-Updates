@@ -39,7 +39,7 @@ maniaclives.message.tablets_stopped_bleeding	Кровотечение остан
 maniaclives.message.apple_stopped_bleeding	Кровотечение остановлено. Золотое яблоко помогло.	Bleeding stopped. The golden apple helped.
 maniaclives.message.apple_restored_consciousness	Золотое яблоко вернуло тебя в сознание!	The golden apple brought you back to consciousness!
 maniaclives.message.revive_interrupted	Поднятие прервано! Прогресс сброшен.	Revive interrupted! Progress reset.
-maniaclives.hud.revive_interrupted	PОДНЯТИЕ ПРЕРВАНО — 0%	REVIVE INTERRUPTED — 0%
+maniaclives.hud.revive_interrupted	ПОДНЯТИЕ ПРЕРВАНО — 0%	REVIVE INTERRUPTED — 0%
 maniaclives.message.received_one_life	Тебя подняли! Тебе передали одну жизнь.	You were revived! Another player gave you one life.
 maniaclives.message.gave_one_life	Ты отдал игроку одну жизнь.	You gave another player one life.
 maniaclives.message.choose_maniac_specialization_first	Сначала выбери направление маньяка.	Choose a Maniac specialization first.
@@ -51,14 +51,14 @@ maniaclives.message.not_enough_inventory_points	Недостаточно очк�
 maniaclives.message.inventory_slot_unlocked	Открыт слот инвентаря №	Inventory slot unlocked No.
 maniaclives.screen.skill_tree.title	Древо навыков	Skill Tree
 maniaclives.screen.skill_tree.heading	ДРЕВО НАВЫКОВ	SKILL TREE
-maniaclives.screen.skill_tree.survivor	SURVIVOR	SURVIVOR
-maniaclives.screen.skill_tree.maniac	MАНЬЯК	MANIAC
-maniaclives.screen.skill_tree.survivors	SURVIVORS	SURVIVORS
+maniaclives.screen.skill_tree.survivor	ВЫЖИВШИЙ	SURVIVOR
+maniaclives.screen.skill_tree.maniac	МАНЬЯК	MANIAC
+maniaclives.screen.skill_tree.survivors	ВЫЖИВШИЕ	SURVIVORS
 maniaclives.screen.skill_tree.upgrades	ПРОКАЧКА	UPGRADES
 maniaclives.screen.skill_tree.quests	КВЕСТЫ	QUESTS
 maniaclives.screen.skill_tree.quests_locked	Квесты откроются после распределения ролей	Quests unlock after roles are assigned.
 maniaclives.screen.skill_tree.close_hint	P — закрыть  ·  ESC — назад	P — Close · ESC — Back
-maniaclives.screen.skill_tree.inventory	INVENTORY	INVENTORY
+maniaclives.screen.skill_tree.inventory	ИНВЕНТАРЬ	INVENTORY
 maniaclives.screen.skill_tree.slot_per_level	+1 СЛОТ ЗА УРОВЕНЬ	+1 SLOT PER LEVEL
 maniaclives.screen.skill_tree.choose_class_by_quests	Выбери класс через КВЕСТЫ	Choose a class through QUESTS
 maniaclives.screen.skill_tree.all_levels_unlocked	ВСЕ УРОВНИ ОТКРЫТЫ	ALL LEVELS UNLOCKED
@@ -153,3 +153,102 @@ maniaclives.quest.maniac.full_control.title	Полный контроль	Full C
 maniaclives.quest.maniac.full_control.description	Используй способность 3 раза	Use an ability 3 times
 maniaclives.quest.maniac.limitless_power.title	Сила без границ	Limitless Power
 maniaclives.quest.maniac.limitless_power.description	Используй способность 5 раз	Use an ability 5 times
+maniaclives.message.player_not_found	Игрок не найден.	Player not found.
+maniaclives.message.cannot_pick_class_downed	Нельзя выбрать класс, пока персонаж лежит.	You cannot choose a class while downed.
+maniaclives.message.eliminated_cannot_pick_class	Выбывший игрок не может выбрать класс.	Eliminated players cannot choose a class.
+maniaclives.message.eliminated_cannot_pick_specialization	Выбывший игрок не может выбрать направление.	Eliminated players cannot choose a specialization.
+maniaclives.message.server_did_not_confirm	Сервер не подтвердил выбор.	The server did not confirm the selection.
+maniaclives.message.server_request_timeout	Сервер не ответил на запрос. Проверь соединение и версии модов.	The server did not respond. Check your connection and mod versions.
+maniaclives.message.server_rejected_selection	Сервер отклонил выбор.	The server rejected the selection.
+maniaclives.specialization.choose	Выберите направление маньяка.	Choose a Maniac specialization.
+maniaclives.message.unknown_class	Неизвестный класс.	Unknown class.
+maniaclives.message.survivor_role_pending	Сервер ещё не подтвердил роль выжившего. Дождись назначения роли.	The server has not confirmed your Survivor role yet. Wait for your role to be assigned.
+maniaclives.message.class_already_selected	Класс уже выбран на этот матч.	A class has already been selected for this match.
+maniaclives.message.cannot_pick_specialization_downed	Нельзя выбрать специализацию, пока персонаж лежит.	You cannot choose a specialization while downed.
+maniaclives.message.unknown_specialization	Неизвестная специализация.	Unknown specialization.
+maniaclives.message.maniac_role_pending	Сервер ещё не подтвердил роль маньяка. Дождись назначения роли.	The server has not confirmed your Maniac role yet. Wait for your role to be assigned.
+maniaclives.message.specialization_already_selected	Направление маньяка уже выбрано на этот матч.	A Maniac specialization has already been selected for this match.
+maniaclives.message.fall	Падение	Fall
+maniaclives.message.bleeding_ended	Кровотечение закончилось. Потеря жизни уже учитывалась при падении/ударе.	Bleeding has ended. The life loss was already counted when you fell or were hit.
+maniaclives.message.medkit_stopped_bleeding	Кровотечение остановлено. Аптечка помогла.	Bleeding stopped. The medkit helped.
+maniaclives.screen.class_picker.choose_specialization	ВЫБЕРИТЕ НАПРАВЛЕНИЕ	CHOOSE A SPECIALIZATION
+maniaclives.screen.class_picker.choose_class	ВЫБЕРИТЕ КЛАСС	CHOOSE A CLASS
+maniaclives.screen.class_picker.selected	ВЫБРАНО	SELECTED
+maniaclives.screen.class_picker.locked	ЗАКРЫТО	LOCKED
+maniaclives.screen.class_picker.select	ВЫБРАТЬ	SELECT
+maniaclives.screen.class_picker.specialization_selected	Направление выбрано на этот матч	Specialization selected for this match
+maniaclives.screen.class_picker.selection_once	Выбор направления доступен один раз за матч	Specialization selection is available once per match
+maniaclives.screen.class_picker.maniac_defender	МАНЬЯК-ЗАЩИТНИК	MANIAC DEFENDER
+maniaclives.screen.class_picker.maniac_swordsman	МАНЬЯК-МЕЧНИК	MANIAC SWORDSMAN
+maniaclives.screen.class_picker.maniac_specialist	МАНЬЯК-СПОСОБНИК	MANIAC SPECIALIST
+maniaclives.screen.class_picker.doctor	ВРАЧ	DOCTOR
+maniaclives.screen.class_picker.attacker	АТАКУЮЩИЙ	ATTACKER
+maniaclives.screen.class_picker.defender	ЗАЩИТНИК	DEFENDER
+maniaclives.screen.class_picker.mechanic	МЕХАНИК	MECHANIC
+maniaclives.screen.class_picker.trapper	ЛОВУШЕЧНИК	TRAPPER
+maniaclives.screen.inventory_position.heading	ПЕРЕМЕСТИТЕ ИНВЕНТАРЬ	MOVE THE INVENTORY
+maniaclives.screen.skill_tree.available	ДОСТУПНО: 	AVAILABLE: 
+maniaclives.screen.skill_tree.survivor_tab	ВЫЖИВШИЙ	SURVIVOR
+maniaclives.screen.skill_tree.survivors_tab	ВЫЖИВШИЕ	SURVIVORS
+maniaclives.screen.skill_tree.maniac_tab	МАНЬЯК	MANIAC
+maniaclives.screen.skill_tree.class_not_selected	КЛАСС НЕ ВЫБРАН	NO CLASS SELECTED
+maniaclives.screen.skill_tree.class_branch	НАПРАВЛЕНИЕ КЛАССА	CLASS SPECIALIZATION
+maniaclives.screen.skill_tree.choose_class	ВЫБРАТЬ КЛАСС	CHOOSE CLASS
+maniaclives.screen.skill_tree.max_slots	СЛОТЫ МАКС.	SLOTS MAX
+maniaclives.screen.skill_tree.add_slot	ДОБАВИТЬ СЛОТ	ADD SLOT
+maniaclives.screen.skill_tree.max_class	КЛАСС МАКС.	CLASS MAX
+maniaclives.screen.skill_tree.upgrade_class	УЛУЧШИТЬ КЛАСС	UPGRADE CLASS
+maniaclives.screen.skill_tree.maniac_branch	НАПРАВЛЕНИЕ МАНЬЯКА	MANIAC SPECIALIZATION
+maniaclives.screen.skill_tree.maniac_health	ЗДОРОВЬЕ МАНЬЯКА	MANIAC HEALTH
+maniaclives.screen.skill_tree.choose_specialization	ВЫБРАТЬ НАПРАВЛЕНИЕ	CHOOSE SPECIALIZATION
+maniaclives.screen.skill_tree.max_specialization	НАПРАВЛЕНИЕ МАКС.	SPECIALIZATION MAX
+maniaclives.screen.skill_tree.upgrade_specialization	УЛУЧШИТЬ НАПРАВЛЕНИЕ	UPGRADE SPECIALIZATION
+maniaclives.screen.skill_tree.choose_after_role	Выбор направления откроется после назначения роли	Specialization selection unlocks after your role is assigned.
+maniaclives.screen.skill_tree.wrong_role	Нельзя выбрать направление другой роли.	You cannot choose a specialization for another role.
+maniaclives.screen.skill_tree.quest_complete	ВЫПОЛНЕНО · +1	COMPLETED · +1
+maniaclives.screen.skill_tree.quest_reward	 · НАГРАДА +1	 · REWARD +1
+maniaclives.message.shock_ended	Электрический разряд прошёл.	The electric effect has worn off.
+maniaclives.message.ice_melting	Лёд начинает таять...	The ice is starting to melt...
+maniaclives.hud.camera_name	Маньяк	Maniac
+maniaclives.hud.camera_title	КАМЕРА  •  МАНЬЯК: 	CAMERA  •  MANIAC: 
+maniaclives.hud.deadline_prefix	ДО СМЕРТИ: 	UNTIL DEATH: 
+maniaclives.hud.bleeding_headline	У ВАС КРОВОТЕЧЕНИЕ	YOU ARE BLEEDING
+maniaclives.hud.bleeding_hint	Используй золотое яблоко	Use a golden apple
+maniaclives.hud.loss_prefix	Потеря: 	Loss: 
+maniaclives.hud.loss_middle	 через 	in 
+maniaclives.hud.loss_suffix	 с	 sec
+maniaclives.hud.raise_prefix	Поднять: 	Revive: 
+maniaclives.hud.seconds_short	с	sec
+maniaclives.hud.bleeding	КРОВОТЕЧЕНИЕ	BLEEDING
+maniaclives.hud.revive_countdown_prefix	ЖИЗНЬ ОТДАСТСЯ ЧЕРЕЗ: 	LIFE WILL BE GIVEN IN: 
+maniaclives.hud.revive_instruction	ЖИЗНЬ ОТДАСТСЯ ЧЕРЕЗ: 0% — держи ПКМ и не двигайся	LIFE WILL BE GIVEN IN: 0% — hold right click and do not move
+maniaclives.item.tooltip.right_click	ПКМ — выстрелить	Right-click to fire
+maniaclives.item.tooltip.left_click_no_damage	ЛКМ — не наносит урон	Left-click — does not deal damage
+maniaclives.item.tooltip.depleted	Электрошокер разряжен — найди батарейку и заряди его на станции.	The electroshocker is empty — find a battery and recharge it at a station.
+maniaclives.specialization.none.title	Не выбран	Not selected
+maniaclives.specialization.none.description	Выберите направление маньяка.	Choose a Maniac specialization.
+maniaclives.class.none.title	Не выбран	Not selected
+maniaclives.class.none.description	Выберите специализацию перед матчем.	Choose a class before the match.
+maniaclives.class.doctor.title	Врач	Doctor
+maniaclives.class.doctor.description	Лечит союзников золотыми яблоками эффективнее: каждый уровень направления усиливает эффективность лечения на 3%.	Heals teammates more effectively with golden apples. Each class level increases healing effectiveness by 3%.
+maniaclives.class.attacker.title	Атакующий	Attacker
+maniaclives.class.attacker.description	Наносит Маньяку на 35% больше урона. каждый уровень направления дополнительно усиливает классовый эффект на 3%.	Deals 35% more damage to the Maniac. Each level further increases the class effect by 3%.
+maniaclives.class.defender.title	Защитник	Defender
+maniaclives.class.defender.description	Получает дополнительное сердце и броню, а входящий обычный урон снижен на 20%. Каждый уровень усиливает защитный эффект на 3%.	Gains an extra heart and armor, and takes 20% less regular damage. Each level increases the defensive effect by 3%.
+maniaclives.class.mechanic.title	Механик	Mechanic
+maniaclives.class.mechanic.description	Заряжает генераторы примерно вдвое быстрее; каждый уровень усиливает скорость зарядки на 3%. В обмен медленнее передвигается и наносит меньше урона.	Charges generators about twice as fast. Each level increases charging speed by 3%. In exchange, moves more slowly and deals less damage.
+maniaclives.class.trapper.title	Ловушечник	Trapper
+maniaclives.class.trapper.description	Начинает матч с ловушками; по мере прокачки получает дополнительный запас ловушек. Каждый уровень усиливает эффект направления на 3%. В бою слабее.	Starts the match with traps and gains additional traps as the class is upgraded. Each level improves the specialization effect by 3%. Weaker in combat.
+maniaclives.specialization.none.bonus	Без дополнительных модификаторов.	No additional modifiers.
+maniaclives.specialization.defender.title	Маньяк-защитник	Maniac Defender
+maniaclives.specialization.defender.description	Контролирует территорию и удерживает проходы.	Controls territory and holds passageways.
+maniaclives.specialization.defender.bonus	На 50% больше ловушек. Перезарядка способности дольше на 10 секунд. Каждый уровень дополнительно усиливает запас ловушек на 3%.	50% more traps. Ability cooldown is 10 seconds longer. Each level further increases the trap supply by 3%.
+maniaclives.specialization.swordsman.title	Маньяк-мечник	Maniac Swordsman
+maniaclives.specialization.swordsman.description	Делает ставку на прямые атаки оружием.	Focuses on direct weapon attacks.
+maniaclives.specialization.swordsman.bonus	Прямые попадания оружием снимают на 50% больше жизней. Каждый уровень усиливает эффект оружия на 3%. Урон ловушек уменьшен на 50%.	Direct weapon hits remove 50% more lives. Each level increases the weapon effect by 3%. Trap damage is reduced by 50%.
+maniaclives.specialization.ability.title	Маньяк-способник	Maniac Specialist
+maniaclives.specialization.ability.description	Чаще использует особые способности.	Uses special abilities more often.
+maniaclives.specialization.ability.bonus	На 50% меньше ловушек. Перезарядка способности короче на 25%, длительность выше на 25%. Каждый уровень усиливает эти бонусы на 3%; дополнительно даётся +2 применения.	50% fewer traps. Ability cooldown is 25% shorter and duration is 25% longer. Each level improves these bonuses by 3% and grants 2 additional uses.
+maniaclives.specialization.defender.full_description	Контролирует территорию и удерживает проходы. На 50% больше ловушек. Перезарядка способности дольше на 10 секунд. Каждый уровень дополнительно усиливает запас ловушек на 3%.	Controls territory and holds passageways. 50% more traps. Ability cooldown is 10 seconds longer. Each level further increases the trap supply by 3%.
+maniaclives.specialization.swordsman.full_description	Делает ставку на прямые атаки оружием. Прямые попадания оружием снимают на 50% больше жизней. Каждый уровень усиливает эффект оружия на 3%. Урон ловушек уменьшен на 50%.	Focuses on direct weapon attacks. Direct weapon hits remove 50% more lives. Each level increases the weapon effect by 3%. Trap damage is reduced by 50%.
+maniaclives.specialization.ability.full_description	Чаще использует особые способности. На 50% меньше ловушек. Перезарядка способности короче на 25%, длительность выше на 25%. Каждый уровень усиливает эти бонусы на 3%; дополнительно даётся +2 применения.	Uses special abilities more often. 50% fewer traps. Ability cooldown is 25% shorter and duration is 25% longer. Each level improves these bonuses by 3% and grants 2 additional uses.

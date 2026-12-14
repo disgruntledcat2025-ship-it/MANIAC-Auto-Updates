@@ -28,6 +28,8 @@ public final class ManiacJarPatcher149 implements Opcodes {
     private static final String API_ENUM = API + "$Operation";
     private static final String API_ENUM_DESC = "L" + API_ENUM + ";";
     private static final String API_LIVES = API + "$LivesApi";
+    private static final String ROUND_INTEGRITY = "com/maniacgamemod/RoundIntegrityHooksExtra";
+    private static final String GENERATOR_BLOCK_ENTITY = "com/maniacgamemod/block/entity/GeneratorBlockEntity";
     private static final String API_GAME = "com/maniacgamemod/api/ManiacGameApi";
     private static final String BASE_VERSION = "1.0.148";
     private static final String NEW_VERSION = "1.0.149";
@@ -137,7 +139,7 @@ public final class ManiacJarPatcher149 implements Opcodes {
 
         verifyJar(base, output, original, result, changedEntries, operationCounts);
         System.out.println("PASS: all 13 MANIAC-to-Lives call sites now use Operation enum constants.");
-        System.out.println("PASS: no reflection remains in the Lives server bridge helpers.");
+        System.out.println("PASS: no reflection remains in the Lives server bridge helpers, icicle penalty, or generator callbacks.");
         System.out.println("PASS: a typed LivesApi interface and registration facade are packaged in MANIAC.");
         System.out.println("PASS: ManiacGameApi exposes the two core callbacks without reflection.");
         System.out.println("PASS: MANIAC no longer declares a hard dependency on Maniac Lives.");
@@ -152,6 +154,10 @@ public final class ManiacJarPatcher149 implements Opcodes {
         if (MAIN_CLASS.equals(entryName)) {
             changed |= patchDirectSurvivorVictory(node, operationCounts);
             changed |= replaceBridgeMethods(node);
+        } else if ((ROUND_INTEGRITY + ".class").equals(entryName)) {
+            changed |= patchRoundIntegrityHooks(node);
+        } else if ((GENERATOR_BLOCK_ENTITY + ".class").equals(entryName)) {
+            changed |= patchGeneratorBlockEntity(node);
         }
 
         for (MethodNode method : node.methods) {
@@ -267,6 +273,212 @@ public final class ManiacJarPatcher149 implements Opcodes {
         operationCounts.put("awardSurvivorVictory",
                 operationCounts.getOrDefault("awardSurvivorVictory", 0) + 1);
         return true;
+    }
+
+    private static boolean patchRoundIntegrityHooks(ClassNode node) {
+        MethodNode method = findMethod(node, "consumeIcicleLife",
+                "(Lnet/minecraft/server/level/ServerPlayer;Ljava/util/UUID;)V");
+        LdcInsnNode className = null;
+        MethodInsnNode classForName = null;
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof LdcInsnNode ldc
+                    && "com.nikita.maniaclives.LivesHandler".equals(ldc.cst)) {
+                className = ldc;
+                break;
+            }
+        }
+        if (className == null) {
+            throw new IllegalStateException("RoundIntegrityHooksExtra is missing its LivesHandler class reference.");
+        }
+        for (AbstractInsnNode insn = className.getNext(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode call && "java/lang/Class".equals(call.owner)
+                    && "forName".equals(call.name)
+                    && "(Ljava/lang/String;)Ljava/lang/Class;".equals(call.desc)) {
+                classForName = call;
+                break;
+            }
+        }
+        if (classForName == null) {
+            throw new IllegalStateException("RoundIntegrityHooksExtra could not resolve the LivesHandler Class.forName call.");
+        }
+
+        // Keep the old local slot and call shape, but pass null as an ignored Class token.
+        method.instructions.set(className, new InsnNode(ACONST_NULL));
+        method.instructions.remove(classForName);
+
+        Map<String, String> operations = Map.ofEntries(
+                Map.entry("isManaged", "IS_MANAGED"),
+                Map.entry("active", "IS_ACTIVE"),
+                Map.entry("downed", "IS_DOWNED"),
+                Map.entry("lifeUnits", "LIFE_UNITS"),
+                Map.entry("maxLifeUnits", "MAX_LIFE_UNITS"),
+                Map.entry("data", "PLAYER_DATA"),
+                Map.entry("save", "SAVE_PLAYER_DATA"),
+                Map.entry("enterDowned", "ENTER_DOWNED"),
+                Map.entry("sync", "SYNC_PLAYER")
+        );
+        Map<String, Integer> seen = new java.util.LinkedHashMap<>();
+        for (String name : operations.keySet()) seen.put(name, 0);
+        String oldCallDesc = "(Ljava/lang/Class;Ljava/lang/String;[Ljava/lang/Class;[Ljava/lang/Object;)Ljava/lang/Object;";
+        String newCallDesc = "(Ljava/lang/Class;" + API_ENUM_DESC + "[Ljava/lang/Class;[Ljava/lang/Object;)Ljava/lang/Object;";
+        int rewrittenCalls = 0;
+
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; ) {
+            AbstractInsnNode next = insn.getNext();
+            if (insn instanceof LdcInsnNode ldc && ldc.cst instanceof String name
+                    && operations.containsKey(name)) {
+                method.instructions.set(insn, new FieldInsnNode(GETSTATIC, API_ENUM,
+                        operations.get(name), API_ENUM_DESC));
+                seen.put(name, seen.get(name) + 1);
+            } else if (insn instanceof MethodInsnNode call
+                    && ROUND_INTEGRITY.equals(call.owner)
+                    && "invokeLives".equals(call.name) && oldCallDesc.equals(call.desc)) {
+                call.owner = API;
+                call.name = "callObject";
+                call.desc = newCallDesc;
+                rewrittenCalls++;
+            }
+            insn = next;
+        }
+
+        for (Map.Entry<String, Integer> entry : seen.entrySet()) {
+            if (entry.getValue() != 1) {
+                throw new IllegalStateException("Expected exactly one icicle API operation " + entry.getKey()
+                        + ", found " + entry.getValue());
+            }
+        }
+        if (rewrittenCalls != 9) {
+            throw new IllegalStateException("Expected nine typed invokeLives replacements, found " + rewrittenCalls);
+        }
+
+        String invokeLivesDesc = oldCallDesc;
+        MethodNode obsoleteBridge = null;
+        for (MethodNode candidate : node.methods) {
+            if ("invokeLives".equals(candidate.name) && invokeLivesDesc.equals(candidate.desc)) {
+                obsoleteBridge = candidate;
+                break;
+            }
+        }
+        if (obsoleteBridge == null) {
+            throw new IllegalStateException("RoundIntegrityHooksExtra invokeLives bridge method was not found.");
+        }
+        node.methods.remove(obsoleteBridge);
+        return true;
+    }
+
+    private static boolean patchGeneratorBlockEntity(ClassNode node) {
+        patchGeneratorChargeMultiplier(node);
+        patchGeneratorRepairNotification(node);
+        return true;
+    }
+
+    private static void patchGeneratorChargeMultiplier(ClassNode node) {
+        MethodNode method = findMethod(node, "getBatteryChargeMultiplier",
+                "(Lnet/minecraft/world/level/Level;)D");
+        LdcInsnNode className = null;
+        MethodInsnNode reflectInvoke = null;
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof LdcInsnNode ldc
+                    && "com.nikita.maniaclives.LivesHandler".equals(ldc.cst)) {
+                className = ldc;
+                break;
+            }
+        }
+        if (className == null) {
+            throw new IllegalStateException("GeneratorBlockEntity is missing its LivesHandler class reference.");
+        }
+        for (AbstractInsnNode insn = className.getNext(); insn != null; insn = insn.getNext()) {
+            if (insn instanceof MethodInsnNode call
+                    && "java/lang/reflect/Method".equals(call.owner)
+                    && "invoke".equals(call.name)
+                    && "(Ljava/lang/Object;[Ljava/lang/Object;)Ljava/lang/Object;".equals(call.desc)) {
+                reflectInvoke = call;
+                break;
+            }
+        }
+        if (reflectInvoke == null) {
+            throw new IllegalStateException("GeneratorBlockEntity getBatteryChargeMultiplier reflection invoke was not found.");
+        }
+
+        AbstractInsnNode lastArrayStore = previousOpcodeInsn(reflectInvoke);
+        if (lastArrayStore == null || lastArrayStore.getOpcode() != AASTORE) {
+            throw new IllegalStateException("Could not identify the generator multiplier argument array.");
+        }
+        AbstractInsnNode ownerLoad = previousOpcodeInsn(lastArrayStore);
+        if (!(ownerLoad instanceof VarInsnNode ownerVar) || ownerVar.getOpcode() != ALOAD) {
+            throw new IllegalStateException("Could not identify the ServerPlayer local for generator multiplier.");
+        }
+        int ownerLocal = ownerVar.var;
+
+        int targetIndex = instructionIndex(method.instructions, className);
+        if (targetIndex < 0) throw new IllegalStateException("Could not index generator class reference.");
+        LabelNode fallback = new LabelNode();
+        for (AbstractInsnNode insn = method.instructions.getFirst(); insn != null && insn != className; insn = insn.getNext()) {
+            if (insn instanceof JumpInsnNode jump
+                    && instructionIndex(method.instructions, jump.label) >= targetIndex) {
+                jump.label = fallback;
+            }
+        }
+
+        // Preserve all original guard/owner-lookup instructions, then switch to the typed API.
+        for (AbstractInsnNode insn = className; insn != null; ) {
+            AbstractInsnNode next = insn.getNext();
+            method.instructions.remove(insn);
+            insn = next;
+        }
+        method.tryCatchBlocks.clear();
+        if (method.localVariables != null) method.localVariables.clear();
+
+        InsnList body = new InsnList();
+        body.add(new MethodInsnNode(INVOKESTATIC, API, "livesApi", "()L" + API_LIVES + ";", false));
+        body.add(new VarInsnNode(ALOAD, ownerLocal));
+        body.add(new MethodInsnNode(INVOKEINTERFACE, API_LIVES, "getGeneratorChargeMultiplier",
+                "(Ljava/lang/Object;)D", true));
+        body.add(new InsnNode(DCONST_1));
+        body.add(new MethodInsnNode(INVOKESTATIC, "java/lang/Math", "max", "(DD)D", false));
+        body.add(new LdcInsnNode(Double.valueOf(3.0d)));
+        body.add(new MethodInsnNode(INVOKESTATIC, "java/lang/Math", "min", "(DD)D", false));
+        body.add(new InsnNode(DRETURN));
+        body.add(fallback);
+        body.add(new InsnNode(DCONST_1));
+        body.add(new InsnNode(DRETURN));
+        method.instructions.add(body);
+        method.maxStack = 0;
+        method.maxLocals = 0;
+    }
+
+    private static void patchGeneratorRepairNotification(ClassNode node) {
+        MethodNode method = findMethod(node, "notifyRepairOwner",
+                "(Lnet/minecraft/world/level/Level;Lnet/minecraft/core/BlockPos;Lnet/minecraft/server/level/ServerPlayer;)V");
+        method.instructions.clear();
+        method.tryCatchBlocks.clear();
+        if (method.localVariables != null) method.localVariables.clear();
+
+        method.instructions.add(new MethodInsnNode(INVOKESTATIC, API, "livesApi",
+                "()L" + API_LIVES + ";", false));
+        method.instructions.add(new VarInsnNode(ALOAD, 3));
+        method.instructions.add(new VarInsnNode(ALOAD, 2));
+        method.instructions.add(new MethodInsnNode(INVOKEVIRTUAL, "net/minecraft/core/BlockPos",
+                "m_7949_", "()Lnet/minecraft/core/BlockPos;", false));
+        method.instructions.add(new MethodInsnNode(INVOKEINTERFACE, API_LIVES,
+                "recordGeneratorRepair", "(Ljava/lang/Object;Ljava/lang/Object;)V", true));
+        method.instructions.add(new InsnNode(RETURN));
+        method.maxStack = 0;
+        method.maxLocals = 0;
+    }
+
+    private static AbstractInsnNode previousOpcodeInsn(AbstractInsnNode from) {
+        AbstractInsnNode current = from == null ? null : from.getPrevious();
+        while (current != null && current.getOpcode() < 0) current = current.getPrevious();
+        return current;
+    }
+
+    private static int instructionIndex(InsnList instructions, AbstractInsnNode target) {
+        int index = 0;
+        for (AbstractInsnNode insn = instructions.getFirst(); insn != null; insn = insn.getNext(), index++) {
+            if (insn == target) return index;
+        }
+        return -1;
     }
 
     private static boolean contains(InsnList instructions, LabelNode start,
@@ -502,7 +714,7 @@ public final class ManiacJarPatcher149 implements Opcodes {
             }
             if (oldBridgeRefs != 0) throw new IllegalStateException("Old string-based bridge invocations remain: " + oldBridgeRefs);
             if (targetReflectionRefs != 0) throw new IllegalStateException("Class.forName(LivesHandler) remains: " + targetReflectionRefs + " at " + remainingReflectionSites);
-            if (enumLoads != 13) throw new IllegalStateException("Expected 13 typed operation enum loads, found " + enumLoads);
+            if (enumLoads != 22) throw new IllegalStateException("Expected 22 typed operation enum loads, found " + enumLoads);
             for (Map.Entry<String, Integer> item : operationCounts.entrySet()) {
                 if (item.getValue() != 1) throw new IllegalStateException("Operation site count changed: " + item);
             }

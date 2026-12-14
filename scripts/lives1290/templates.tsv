@@ -1,0 +1,33 @@
+maniaclives.dynamic.lives	Жизни: %s	Lives: %s
+maniaclives.dynamic.life_count	%s жизни	%s lives
+maniaclives.dynamic.half_life_lost	%s: потеряна половина жизни.	%s: half a life was lost.
+maniaclives.dynamic.revive_countdown	ЖИЗНЬ ОТДАСТСЯ ЧЕРЕЗ: %s%%	LIFE WILL BE GIVEN IN: %s%%
+maniaclives.dynamic.revive_instruction	ЖИЗНЬ ОТДАСТСЯ ЧЕРЕЗ: %s%% — держи ПКМ и не двигайся	LIFE WILL BE GIVEN IN: %s%% — hold right click and stay still
+maniaclives.dynamic.downed_countdown	ДО СМЕРТИ: %s СЕК.	UNTIL ELIMINATION: %s SEC.
+maniaclives.dynamic.revive_timer	Поднятие через %s сек.	Revive in %s sec.
+maniaclives.dynamic.downed_player	%s на грани смерти! Поднимите его за 60 секунд.	%s is close to elimination! Revive them within 60 seconds.
+maniaclives.dynamic.quest_completed	Квест выполнен: %s — награда 1 очко прокачки.	Quest completed: %s — reward: 1 upgrade point.
+maniaclives.dynamic.generator_repair_reward	Награда за ремонт генераторов: %s	Generator repair reward: %s
+maniaclives.dynamic.class_selected	Выбран класс: %s	Class selected: %s
+maniaclives.dynamic.specialization_selected	Выбрано направление: %s	Specialization selected: %s
+maniaclives.dynamic.shop_points_required	Нужно %s очко прокачки.	%s upgrade point required.
+maniaclives.dynamic.shop_class_upgrade	%s улучшена: %s/10. Усиление эффекта: +%s%%.	%s upgraded: %s/10. Effect increased by +%s%%.
+maniaclives.dynamic.shop_health_upgrade	%s улучшено до уровня %s/10. Цена: %s очков.	%s upgraded to level %s/10. Cost: %s points.
+maniaclives.dynamic.shop_health_points	Для следующего уровня здоровья нужно %s очков прокачки.	%s upgrade points are required for the next health level.
+maniaclives.dynamic.inventory_slot_unlocked	Открыт слот инвентаря №%s!	Inventory slot #%s unlocked!
+maniaclives.dynamic.electroshocker_charge	Заряд: %s/3	Charge: %s/3
+maniaclives.dynamic.generator_failure	До восстановления генератора: %s сек.	Generator recovery in: %s sec.
+maniaclives.dynamic.generator_repair	До починки генератора: %s%%	Generator repair: %s%% remaining
+maniaclives.dynamic.generator_charge	Генератор наполняется: %s%%	Generator charging: %s%%
+maniaclives.dynamic.generator_repaired_count	%s/6 генераторов починены	%s/6 generators repaired
+maniaclives.dynamic.generator_name	Генератор от %s	Generator — %s
+maniaclives.dynamic.battery_name	Аккумулятор от %s	%s Battery
+maniaclives.dynamic.blood_timer	Потеря: %s через %s с	Loss: %s in %s sec
+maniaclives.dynamic.revive_panel_timer	Поднять: %sс	Revive: %s sec
+maniaclives.dynamic.camera_name	КАМЕРА  •  МАНЬЯК: %s	CAMERA  •  MANIAC: %s
+maniaclives.dynamic.available_points	ДОСТУПНО: %s	AVAILABLE: %s
+maniaclives.dynamic.level_summary	УРОВЕНЬ %s/10 · +%s%%	LEVEL %s/10 · +%s%%
+maniaclives.dynamic.next_level	СЛЕД. УРОВЕНЬ: %s	NEXT LEVEL: %s
+maniaclives.dynamic.inventory_count	%s / 18 слотов	%s / 18 slots
+maniaclives.dynamic.upgrade_level	УРОВЕНЬ %s/10	LEVEL %s/10
+maniaclives.dynamic.quest_reward	%s · НАГРАДА +1	%s · REWARD +1

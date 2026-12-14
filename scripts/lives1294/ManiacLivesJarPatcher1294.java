@@ -415,8 +415,8 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
                 }
             }
         }
-        if (replaced < 4) {
-            throw new IllegalStateException("Expected OBJ/MTL/fallback/default texture namespace references; replaced " + replaced);
+        if (replaced < 3) {
+            throw new IllegalStateException("Expected OBJ/MTL/fallback texture namespace references; replaced " + replaced);
         }
         lives.put(path, writeClass(original, node));
     }

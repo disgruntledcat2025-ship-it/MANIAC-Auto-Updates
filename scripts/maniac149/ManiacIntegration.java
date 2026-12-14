@@ -18,7 +18,16 @@ public final class ManiacIntegration {
         AWARD_SURVIVOR_VICTORY,
         AWARD_TOP_GENERATOR_REPAIR,
         RECORD_MANIAC_TRAP,
-        RECORD_MANIAC_KILL
+        RECORD_MANIAC_KILL,
+        IS_MANAGED,
+        IS_ACTIVE,
+        IS_DOWNED,
+        LIFE_UNITS,
+        MAX_LIFE_UNITS,
+        PLAYER_DATA,
+        SAVE_PLAYER_DATA,
+        ENTER_DOWNED,
+        SYNC_PLAYER
     }
 
     /**
@@ -40,6 +49,18 @@ public final class ManiacIntegration {
         default void awardTopGeneratorRepair(Object server) {}
         default void recordManiacTrap(Object player, Object blockPos) {}
         default void recordManiacKill(Object player) {}
+
+        default boolean isManaged(Object player) { return false; }
+        default boolean isActive(Object player) { return false; }
+        default boolean isDowned(Object player) { return false; }
+        default int lifeUnits(Object player) { return 0; }
+        default int maxLifeUnits(Object player) { return 1; }
+        default Object playerData(Object player) { return null; }
+        default void savePlayerData(Object player, Object data) {}
+        default void enterDowned(Object player) {}
+        default void syncPlayer(Object player) {}
+        default double getGeneratorChargeMultiplier(Object player) { return 1.0; }
+        default void recordGeneratorRepair(Object player, Object blockPos) {}
     }
 
     private static final class EmptyLivesApi implements LivesApi {}
@@ -57,6 +78,39 @@ public final class ManiacIntegration {
 
     public static LivesApi livesApi() {
         return livesApi;
+    }
+
+    /**
+     * Compatibility-shaped typed dispatcher used by a legacy call site while
+     * its argument array is retained. The Class parameters are intentionally
+     * ignored; no reflection or method-name lookup is performed.
+     */
+    public static Object callObject(Class<?> ignoredType, Operation operation,
+                                    Class<?>[] ignoredSignature, Object[] args) {
+        LivesApi api = livesApi;
+        if (operation == Operation.IS_MANAGED) {
+            return Boolean.valueOf(api.isManaged(args[0]));
+        } else if (operation == Operation.IS_ACTIVE) {
+            return Boolean.valueOf(api.isActive(args[0]));
+        } else if (operation == Operation.IS_DOWNED) {
+            return Boolean.valueOf(api.isDowned(args[0]));
+        } else if (operation == Operation.LIFE_UNITS) {
+            return Integer.valueOf(api.lifeUnits(args[0]));
+        } else if (operation == Operation.MAX_LIFE_UNITS) {
+            return Integer.valueOf(api.maxLifeUnits(args[0]));
+        } else if (operation == Operation.PLAYER_DATA) {
+            return api.playerData(args[0]);
+        } else if (operation == Operation.SAVE_PLAYER_DATA) {
+            api.savePlayerData(args[0], args[1]);
+            return null;
+        } else if (operation == Operation.ENTER_DOWNED) {
+            api.enterDowned(args[0]);
+            return null;
+        } else if (operation == Operation.SYNC_PLAYER) {
+            api.syncPlayer(args[0]);
+            return null;
+        }
+        throw new IllegalArgumentException("Operation is not an object-returning Lives operation: " + operation);
     }
 
     public static void callVoid(Operation operation, Object[] args) {

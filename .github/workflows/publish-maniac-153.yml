@@ -234,7 +234,7 @@ jobs:
               "YetiTrapTestCommand-1.0.153-javap.txt",
           ]:
               text = Path("dist", name).read_text(encoding="utf-8", errors="replace")
-              assert "com.maniacgamemod.ManiacGameMod" in text, f"No typed core references found in {name}"
+              assert ("com/maniacgamemod/ManiacGameMod" in text or "com.maniacgamemod.ManiacGameMod" in text), f"No typed core references found in {name}"
 
           print("PASS: all five typed hook classes are present; compile-only API stub is not packaged.")
           print("PASS: exact member descriptors and package-private visibility are verified by the ASM patcher.")

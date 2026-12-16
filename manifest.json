@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.152",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.152/maniacgamemod-1.0.152-ATOMIC-SERVER-SETTINGS.jar",
-      "sha256": "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a",
+      "version": "1.0.153",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.153/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar",
+      "sha256": "c2b9e77619494b981a5efed86d7582d9f8fe3ccb8f1ae5ac191ecf888d66fe85",
       "fileName": "maniacgamemod.jar"
     },
     {

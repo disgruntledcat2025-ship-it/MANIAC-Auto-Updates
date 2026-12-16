@@ -235,9 +235,10 @@ public final class ManiacJarPatcher153 {
             if (vis != 0) throw new IllegalStateException("Core field is not package-private: " + field.name);
         }
         for (MethodNode method : node.methods) {
-            if (!METHODS.containsKey(method.name)) continue;
+            String expectedDesc = METHODS.get(method.name);
+            if (expectedDesc == null || !expectedDesc.equals(method.desc)) continue;
             int vis = method.access & (Opcodes.ACC_PUBLIC | Opcodes.ACC_PRIVATE | Opcodes.ACC_PROTECTED);
-            if (vis != 0) throw new IllegalStateException("Core method is not package-private: " + method.name);
+            if (vis != 0) throw new IllegalStateException("Core method is not package-private: " + method.name + method.desc);
         }
     }
 

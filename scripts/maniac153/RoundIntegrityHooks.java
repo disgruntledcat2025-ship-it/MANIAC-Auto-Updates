@@ -114,6 +114,7 @@ public final class RoundIntegrityHooks {
     public static void reconcileRoundParticipants(MinecraftServer server) {
         if (server == null || !ManiacGameMod.gameActive) return;
         reconcilePlayers(server, true);
+        RoundIntegrityHooksExtra.reapplySavedRoundSpawns(server);
     }
 
     private static void reconcilePlayers(MinecraftServer server, boolean forceSurvival) {

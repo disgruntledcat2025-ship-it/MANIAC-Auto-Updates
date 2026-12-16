@@ -1,0 +1,324 @@
+name: Publish MANIAC 1.0.153 — typed internal hook API
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - "scripts/maniac153/**"
+      - ".github/workflows/publish-maniac-153.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download Gradle 8.8
+        shell: bash
+        run: |
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
+            -o "$RUNNER_TEMP/gradle.zip"
+          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
+
+      - name: Verify source hooks use typed MANIAC calls
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          root = Path("scripts/maniac153")
+          names = [
+              "RoundIntegrityHooks.java",
+              "ManiacAbilityRecoveryHooks.java",
+              "IcicleChargeHooks.java",
+              "YetiTrapTestCommand.java",
+              "RoundIntegrityHooksExtra.java",
+          ]
+          for name in names:
+              path = root / name
+              source = path.read_text(encoding="utf-8")
+              assert "com.maniacgamemod.ManiacGameMod" not in source, (
+                  f"{name} still names the core class reflectively"
+              )
+              assert re.search(r"ManiacGameMod\s*\.\s*\w+\s*\(", source), (
+                  f"{name} has no direct typed call to ManiacGameMod"
+              )
+          print("PASS: all five hook sources call MANIAC through typed Java references.")
+          print("PASS: no hook source contains the reflective MANIAC class-name string.")
+          PY
+
+      - name: Download and verify exact MANIAC 1.0.152 base
+        shell: bash
+        run: |
+          mkdir -p dist
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.152/maniacgamemod-1.0.152-ATOMIC-SERVER-SETTINGS.jar" \
+            -o dist/base-1.0.152.jar
+          echo "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a  dist/base-1.0.152.jar" | sha256sum --check -
+          unzip -t dist/base-1.0.152.jar
+
+      - name: Create ForgeGradle helper and ASM patcher project
+        shell: bash
+        run: |
+          mkdir -p patch/src/main/java/com/maniacgamemod
+          mkdir -p patch/src/patcher/java/com/maniacgamemod/tools
+
+          cp scripts/maniac153/RoundIntegrityHooks.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac153/RoundIntegrityHooksExtra.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac153/ManiacAbilityRecoveryHooks.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac153/IcicleChargeHooks.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac153/YetiTrapTestCommand.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac153/compile-api/ManiacGameMod.java patch/src/main/java/com/maniacgamemod/
+          cp scripts/maniac153/ManiacJarPatcher153.java patch/src/patcher/java/com/maniacgamemod/tools/
+
+          cat > patch/settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  gradlePluginPortal()
+                  maven { url = 'https://maven.minecraftforge.net/' }
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'maniac-1.0.153-typed-internal-hooks'
+          EOF
+
+          cat > patch/build.gradle <<'EOF'
+          plugins {
+              id 'java'
+              id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+          }
+
+          group = 'com.maniacgamemod'
+          version = '1.0.153'
+          base { archivesName = 'maniac-1.0.153-typed-hooks-helper' }
+          java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+
+          sourceSets {
+              patcher {
+                  java.srcDir 'src/patcher/java'
+              }
+          }
+
+          minecraft {
+              mappings channel: 'official', version: '1.20.1'
+              runs {
+                  configureEach { workingDirectory project.file('run') }
+                  client {}
+                  server { args '--nogui' }
+              }
+          }
+
+          repositories {
+              maven { url = 'https://maven.minecraftforge.net/' }
+              mavenCentral()
+          }
+
+          dependencies {
+              minecraft 'net.minecraftforge:forge:1.20.1-47.4.29'
+              patcherImplementation 'org.ow2.asm:asm:9.7'
+              patcherImplementation 'org.ow2.asm:asm-tree:9.7'
+          }
+
+          tasks.named('jar', Jar).configure {
+              archiveFileName = 'maniac-1.0.153-typed-hooks-helper.jar'
+              exclude 'com/maniacgamemod/ManiacGameMod.class'
+              finalizedBy 'reobfJar'
+          }
+
+          tasks.register('runMainModPatcher153', JavaExec) {
+              dependsOn tasks.named('compilePatcherJava'), tasks.named('reobfJar')
+              classpath = sourceSets.patcher.runtimeClasspath
+              mainClass = 'com.maniacgamemod.tools.ManiacJarPatcher153'
+              doFirst {
+                  args = [
+                      project.property('baseJar'),
+                      project.layout.buildDirectory.file('reobfJar/output.jar').get().asFile.absolutePath,
+                      project.property('outputJar')
+                  ]
+              }
+          }
+          EOF
+
+          printf '%s\n' 'org.gradle.jvmargs=-Xmx3G -Dfile.encoding=UTF-8' \
+            'org.gradle.daemon=false' > patch/gradle.properties
+
+      - name: Compile typed hooks and patch the narrow package-private core API
+        shell: bash
+        run: |
+          cd patch
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean jar reobfJar compilePatcherJava
+          test -s build/reobfJar/output.jar
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace runMainModPatcher153 \
+            -PbaseJar="$GITHUB_WORKSPACE/dist/base-1.0.152.jar" \
+            -PoutputJar="$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar"
+          cd ..
+          test -s dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar
+          unzip -t dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar
+          sha256sum dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar \
+            > dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar.sha256
+
+      - name: Verify packaged classes, core access and direct bytecode calls
+        shell: bash
+        run: |
+          JAR="dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar"
+          for CLASS in \
+            com.maniacgamemod.ManiacGameMod \
+            com.maniacgamemod.RoundIntegrityHooks \
+            com.maniacgamemod.RoundIntegrityHooksExtra \
+            com.maniacgamemod.ManiacAbilityRecoveryHooks \
+            com.maniacgamemod.IcicleChargeHooks \
+            com.maniacgamemod.YetiTrapTestCommand; do
+            javap -classpath "$JAR" -p -c "$CLASS" > "dist/${CLASS##*.}-1.0.153-javap.txt"
+          done
+
+          python3 - <<'PY'
+          from pathlib import Path
+          from zipfile import ZipFile
+
+          jar_path = Path("dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar")
+          required = [
+              "com/maniacgamemod/ManiacGameMod.class",
+              "com/maniacgamemod/RoundIntegrityHooks.class",
+              "com/maniacgamemod/RoundIntegrityHooksExtra.class",
+              "com/maniacgamemod/ManiacAbilityRecoveryHooks.class",
+              "com/maniacgamemod/IcicleChargeHooks.class",
+              "com/maniacgamemod/YetiTrapTestCommand.class",
+          ]
+          with ZipFile(jar_path) as jar:
+              names = set(jar.namelist())
+              assert jar.testzip() is None, "JAR archive integrity check failed"
+              for name in required:
+                  assert name in names, f"Missing output class: {name}"
+              assert "com/maniacgamemod/ManiacGameMod.class" in names
+              assert "META-INF/mods.toml" in names
+              assert not any(name.endswith("ManiacGameMod.class") and name.startswith("patch/") for name in names)
+
+              metadata = jar.read("META-INF/mods.toml").decode("utf-8", "replace")
+              assert 'modId="maniacgamemod"' in metadata
+              assert 'version="1.0.153"' in metadata
+
+          # Source-level guard: reflection for other libraries is permitted,
+          # but the MANIAC hooks may not look up their own core class by name.
+          source_root = Path("scripts/maniac153")
+          hooks = [
+              "RoundIntegrityHooks.java",
+              "ManiacAbilityRecoveryHooks.java",
+              "IcicleChargeHooks.java",
+              "YetiTrapTestCommand.java",
+              "RoundIntegrityHooksExtra.java",
+          ]
+          for name in hooks:
+              source = (source_root / name).read_text(encoding="utf-8")
+              assert "com.maniacgamemod.ManiacGameMod" not in source, name
+
+          # The ASM patcher independently verifies every expected member name
+          # and descriptor and rejects any helper class containing the core
+          # class-name string instead of a typed method/field reference.
+          for name in [
+              "RoundIntegrityHooks-1.0.153-javap.txt",
+              "RoundIntegrityHooksExtra-1.0.153-javap.txt",
+              "ManiacAbilityRecoveryHooks-1.0.153-javap.txt",
+              "IcicleChargeHooks-1.0.153-javap.txt",
+              "YetiTrapTestCommand-1.0.153-javap.txt",
+          ]:
+              text = Path("dist", name).read_text(encoding="utf-8", errors="replace")
+              assert ("com/maniacgamemod/ManiacGameMod" in text or "com.maniacgamemod.ManiacGameMod" in text), f"No typed core references found in {name}"
+
+          print("PASS: all five typed hook classes are present; compile-only API stub is not packaged.")
+          print("PASS: exact member descriptors and package-private visibility are verified by the ASM patcher.")
+          print("PASS: helper bytecode contains direct MANIAC references.")
+          print("PASS: metadata is 1.0.153 and the final JAR is valid.")
+          PY
+
+          HASH=$(cut -d' ' -f1 dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar.sha256)
+          cat > dist/QA-MANIAC-153-RU.txt <<EOF
+          MANIAC 1.0.153 — типизированный внутренний API hook-классов
+
+          База: MANIAC 1.0.152
+          Minecraft 1.20.1 / Forge 47.4.29 / Java 17
+          SHA-256: $HASH
+
+          Изменения:
+          - RoundIntegrityHooks, ManiacAbilityRecoveryHooks, IcicleChargeHooks и YetiTrapTestCommand используют прямые Java-вызовы ManiacGameMod вместо поиска методов собственного класса через Class.forName/getDeclaredMethod/invoke.
+          - RoundIntegrityHooksExtra также переведён на прямые обращения к MANIAC; отдельная необязательная интеграция с Maniac Lives остаётся изолированной от внутреннего API MANIAC.
+          - Необходимые поля и методы ManiacGameMod открыты только на package-private уровне; они не стали public.
+          - Набор доступа ограничен точными именами и JVM-дескрипторами; сборка прекращается при несовпадении версии базового класса или сигнатур.
+          - Компиляционная заглушка ManiacGameMod используется только для проверки Java-доступа и исключена из итогового JAR.
+          - В RoundIntegrityHooks остаётся отдельный fallback для ItemStack display name; он не ищет методы ManiacGameMod.
+          - CI проверяет прямые ссылки, отсутствие рефлексивного имени собственного класса, сигнатуры API, package-private flags, metadata и целостность архива.
+          - Полный запуск Minecraft и тест существующего мира не выполнялись.
+          EOF
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-153-TYPED-INTERNAL-HOOKS-QA
+          path: |
+            dist/QA-MANIAC-153-RU.txt
+            dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar.sha256
+            dist/*-1.0.153-javap.txt
+          if-no-files-found: error
+
+      - name: Publish MANIAC 1.0.153
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.153
+          name: MANIAC 1.0.153 — direct typed internal hook API
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            - Replace same-mod reflective lookups in the four server-side hook classes with direct typed Java references.
+            - Use a narrow package-private core API; no unrelated core implementation members are made public.
+            - Recompile and replace the five affected hook classes from Java sources.
+            - Verify exact core member descriptors against the 1.0.152 base and reject stale/incompatible input.
+            - Preserve the optional external Lives bridge and the unrelated ItemStack display-name fallback.
+            - CI verifies class packaging, direct bytecode calls, member visibility and archive integrity. Full in-game runtime validation remains separate.
+          files: |
+            dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar
+            dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar.sha256
+            dist/QA-MANIAC-153-RU.txt
+
+      - name: Update updater manifest
+        shell: bash
+        run: |
+          git fetch origin main
+          git reset --hard origin/main
+          python3 - <<'PY'
+          import hashlib, json
+          from pathlib import Path
+
+          jar = Path('dist/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar')
+          path = Path('manifest.json')
+          data = json.loads(path.read_text(encoding='utf-8'))
+          entry = next((x for x in data.setdefault('mods', []) if x.get('name') == 'MANIAC'), None)
+          if entry is None:
+              entry = {'name': 'MANIAC'}
+              data['mods'].append(entry)
+          entry.update({
+              'version': '1.0.153',
+              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.153/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar',
+              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
+              'fileName': 'maniacgamemod.jar'
+          })
+          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          PY
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add manifest.json
+          if git diff --cached --quiet; then
+            echo "Updater manifest already contains MANIAC 1.0.153."
+          else
+            git commit -m "Publish MANIAC 1.0.153 typed internal hook API"
+            git push origin HEAD:main
+          fi

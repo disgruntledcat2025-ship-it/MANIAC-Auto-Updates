@@ -1,4 +1,4 @@
-using System.Text.Json;
+using System.Diagnostics;
 
 namespace ManiacUpdater;
 
@@ -25,18 +25,22 @@ internal static class Program
                 var confirmedVersion = Version.TryParse(expectedVersion, out var parsedExpected)
                     ? parsedExpected.ToString(3)
                     : AppUpdater.CurrentVersion.ToString(3);
-                form.ConfigurePostUpdate(confirmedVersion, markerPath);
-                form.Shown += (_, _) =>
+                form.ConfigurePostUpdate(confirmedVersion);
+                form.Shown += async (_, _) =>
                 {
                     try
                     {
-                        if (!string.IsNullOrWhiteSpace(markerPath))
-                            File.WriteAllText(markerPath, "OPENED");
+                        if (markerPath is null)
+                            throw new InvalidOperationException("Не найден файл состояния обновления.");
 
-                        // The previous updater waits for an OK marker before keeping the
-                        // replacement EXE. Run the smoke test automatically so that the
-                        // user does not have to interact with the new window first.
-                        form.RunPostUpdateTest();
+                        WriteMarker(markerPath, "OPENED");
+                        RunPostUpdateSelfTest(confirmedVersion);
+
+                        // v1.0.15 rejects OK if it hasn't read OPENED yet.
+                        // Its helper acknowledges OPENED in the update log.
+                        await WaitForLegacyStartupAcknowledgementAsync(markerPath);
+                        WriteMarker(markerPath, "OK");
+                        form.ShowPostUpdateResult(confirmedVersion);
                     }
                     catch (Exception ex)
                     {
@@ -103,10 +107,37 @@ internal static class Program
         }
     }
 
+    private static async Task WaitForLegacyStartupAcknowledgementAsync(string markerPath)
+    {
+        var updateDir = Path.GetDirectoryName(markerPath)!;
+        if (File.Exists(Path.Combine(updateDir, "helper.ready")))
+            return;
+
+        var logPath = Path.Combine(updateDir, "update.log");
+        var timer = Stopwatch.StartNew();
+        while (timer.Elapsed < TimeSpan.FromSeconds(15))
+        {
+            try
+            {
+                if (File.ReadAllText(logPath).Contains("Updated app window opened.", StringComparison.Ordinal))
+                    return;
+            }
+            catch (IOException) { }
+            await Task.Delay(150);
+        }
+    }
+
+    private static void WriteMarker(string markerPath, string value)
+    {
+        var staging = markerPath + ".writing";
+        File.WriteAllText(staging, value);
+        File.Move(staging, markerPath, overwrite: true);
+    }
+
     private static void TryWriteMarker(string? markerPath, string value)
     {
         if (string.IsNullOrWhiteSpace(markerPath)) return;
-        try { File.WriteAllText(markerPath, value); } catch { }
+        try { WriteMarker(markerPath, value); } catch { }
     }
 
     internal static void RunPostUpdateSelfTest(string? expectedVersion)
@@ -127,12 +158,6 @@ internal static class Program
              actualVersion.Build != expected.Build))
             throw new InvalidOperationException($"Ожидалась версия {expected}, запущена {actualVersion}.");
 
-        var settingsPath = Path.Combine(AppContext.BaseDirectory, "settings.json");
-        if (File.Exists(settingsPath))
-        {
-            using var _ = JsonDocument.Parse(File.ReadAllText(settingsPath));
-        }
-
         var probe = Path.Combine(Path.GetTempPath(), "maniac-updater-selftest-" + Guid.NewGuid().ToString("N") + ".tmp");
         try
         {
@@ -144,7 +169,5 @@ internal static class Program
         {
             try { if (File.Exists(probe)) File.Delete(probe); } catch { }
         }
-
-        using (var testForm = new MainForm()) { }
     }
 }

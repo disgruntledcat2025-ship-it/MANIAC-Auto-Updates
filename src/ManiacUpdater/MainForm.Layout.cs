@@ -252,8 +252,7 @@ public sealed partial class MainForm
         };
         checkAppUpdateButton.Size = new Size(156, 34);
         installAppUpdateButton.Size = new Size(148, 34);
-        startPostUpdateTestButton.Size = new Size(156, 34);
-        foreach (var button in new[] { checkAppUpdateButton, installAppUpdateButton, startPostUpdateTestButton })
+        foreach (var button in new[] { checkAppUpdateButton, installAppUpdateButton })
         {
             button.Margin = new Padding(7, 0, 0, 0);
             actions.Controls.Add(button);

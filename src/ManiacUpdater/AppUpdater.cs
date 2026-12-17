@@ -96,6 +96,11 @@ internal static class AppUpdater
         var downloadedExe = Path.Combine(updateDir, "MANIAC-Updater.exe");
         var checksumPath = Path.Combine(updateDir, "MANIAC-Updater.exe.sha256");
 
+        var logPath = Path.Combine(updateDir, "update.log");
+        var readyPath = Path.Combine(updateDir, "helper.ready");
+        var installDirectory = Path.GetDirectoryName(fullTarget)!;
+        var stagedPath = Path.Combine(installDirectory, $".maniac-update-{Guid.NewGuid():N}.exe");
+        Process? helperProcess = null;
         try
         {
             await using (var source = await Http.GetStreamAsync(update.ExeUrl))
@@ -118,28 +123,29 @@ internal static class AppUpdater
             }
 
             var scriptPath = Path.Combine(updateDir, "replace-and-test.ps1");
-            var logPath = Path.Combine(updateDir, "update.log");
             var markerPath = Path.Combine(updateDir, "self-test.result");
             var script = $@"
 $ErrorActionPreference = 'Stop'
-$target = '{EscapePowerShell(target)}'
+$target = '{EscapePowerShell(fullTarget)}'
+$workingDirectory = '{EscapePowerShell(installDirectory)}'
 $source = '{EscapePowerShell(downloadedExe)}'
 $waitPid = {Environment.ProcessId}
 $log = '{EscapePowerShell(logPath)}'
 $marker = '{EscapePowerShell(markerPath)}'
-$staged = $target + '.new'
+$staged = '{EscapePowerShell(stagedPath)}'
+$ready = '{EscapePowerShell(readyPath)}'
 $backup = $target + '.previous.' + [guid]::NewGuid().ToString('N')
 $app = $null
 function Write-UpdateLog([string]$message) {{
     try {{ Add-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] ' + $message) }} catch {{}}
 }}
 try {{
-    Set-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] Helper started. Waiting for original process.')
-    while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 250 }}
-    Write-UpdateLog 'Original process exited; preparing replacement.'
-    if (Test-Path -LiteralPath $staged) {{ Remove-Item -LiteralPath $staged -Force }}
+    Set-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + '] Helper started; preparing replacement.')
     Copy-Item -LiteralPath $source -Destination $staged -Force
     if ((Get-Item -LiteralPath $staged).Length -lt 1000000) {{ throw 'Staged EXE is unexpectedly small.' }}
+    Set-Content -LiteralPath $ready -Value 'READY'
+    while (Get-Process -Id $waitPid -ErrorAction SilentlyContinue) {{ Start-Sleep -Milliseconds 250 }}
+    Write-UpdateLog 'Original process exited.'
     if (Test-Path -LiteralPath $target) {{
         Move-Item -LiteralPath $target -Destination $backup
         Write-UpdateLog ('Previous version backed up to ' + $backup)
@@ -148,7 +154,7 @@ try {{
     Write-UpdateLog 'New executable installed.'
     if (Test-Path -LiteralPath $marker) {{ Remove-Item -LiteralPath $marker -Force }}
     $argumentLine = '--post-update-test {update.Version} ""' + $marker + '""'
-    $app = Start-Process -FilePath $target -ArgumentList $argumentLine -PassThru
+    $app = Start-Process -FilePath $target -ArgumentList $argumentLine -WorkingDirectory $workingDirectory -PassThru
     Write-UpdateLog ('Started updated process. PID=' + $app.Id)
     $openDeadline = (Get-Date).AddSeconds(90)
     while (!(Test-Path -LiteralPath $marker) -and (Get-Date) -lt $openDeadline) {{
@@ -157,9 +163,9 @@ try {{
     }}
     if (!(Test-Path -LiteralPath $marker)) {{ throw 'Updated app did not signal that its window opened within 90 seconds.' }}
     $state = (Get-Content -LiteralPath $marker -Raw).Trim()
-    if ($state -ne 'OPENED') {{ throw ('Unexpected startup marker: ' + $state) }}
-    Write-UpdateLog 'Updated app window opened. Waiting for user-started self-test.'
-    $testDeadline = (Get-Date).AddMinutes(15)
+    if ($state -ne 'OPENED' -and $state -ne 'OK') {{ throw ('Unexpected startup marker: ' + $state) }}
+    Write-UpdateLog 'Updated app window opened. Waiting for self-test.'
+    $testDeadline = (Get-Date).AddSeconds(90)
     while ((Get-Date) -lt $testDeadline) {{
         if (Test-Path -LiteralPath $marker) {{
             $state = (Get-Content -LiteralPath $marker -Raw).Trim()
@@ -173,7 +179,7 @@ try {{
         if ($app.HasExited) {{ throw ('Updated app exited before test completed. Exit code: ' + $app.ExitCode) }}
         Start-Sleep -Milliseconds 500
     }}
-    throw 'User did not complete the update test within 15 minutes.'
+    throw 'The startup check did not complete within 90 seconds.'
 }} catch {{
     Write-UpdateLog ('FAIL: ' + $_.Exception.ToString())
     if ($app -and !$app.HasExited) {{ Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue }}
@@ -181,15 +187,20 @@ try {{
         if (Test-Path -LiteralPath $target) {{ Remove-Item -LiteralPath $target -Force }}
         Move-Item -LiteralPath $backup -Destination $target
         Write-UpdateLog 'Previous version restored; restarting it.'
-        Start-Process -FilePath $target
-    }} else {{
-        Write-UpdateLog 'No backup exists; original executable was not replaced.'
+        Start-Process -FilePath $target -WorkingDirectory $workingDirectory
+    }} elseif ((Test-Path -LiteralPath $ready) -and (Test-Path -LiteralPath $target)) {{
+        Write-UpdateLog 'Replacement failed before backup; restarting the original executable.'
+        Start-Process -FilePath $target -WorkingDirectory $workingDirectory
     }}
+    exit 1
+}} finally {{
+    if (Test-Path -LiteralPath $staged) {{ Remove-Item -LiteralPath $staged -Force -ErrorAction SilentlyContinue }}
 }}
 ";
-            await File.WriteAllTextAsync(scriptPath, script, new UTF8Encoding(false));
+            await File.WriteAllTextAsync(scriptPath, script, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
 
-            var start = new ProcessStartInfo("powershell.exe")
+            var powershell = Path.Combine(Environment.SystemDirectory, "WindowsPowerShell", "v1.0", "powershell.exe");
+            var start = new ProcessStartInfo(powershell)
             {
                 UseShellExecute = false,
                 CreateNoWindow = true,
@@ -200,14 +211,37 @@ try {{
             start.ArgumentList.Add("Bypass");
             start.ArgumentList.Add("-File");
             start.ArgumentList.Add(scriptPath);
-            var helperProcess = Process.Start(start);
-            if (helperProcess is null)
-                throw new InvalidOperationException("Не удалось запустить помощник установки обновления.");
+            helperProcess = Process.Start(start)
+                ?? throw new InvalidOperationException("Не удалось запустить помощник установки обновления.");
+
+            var readiness = Stopwatch.StartNew();
+            while (!File.Exists(readyPath))
+            {
+                if (helperProcess.HasExited || readiness.Elapsed > TimeSpan.FromSeconds(45))
+                    throw new InvalidOperationException($"Помощник обновления не подготовил замену EXE. Журнал: {logPath}");
+                await Task.Delay(100);
+            }
         }
         catch
         {
-            try { if (Directory.Exists(updateDir)) Directory.Delete(updateDir, true); } catch { }
+            if (helperProcess is not null)
+            {
+                try { if (!helperProcess.HasExited) { helperProcess.Kill(); await helperProcess.WaitForExitAsync(); } }
+                catch (InvalidOperationException) { }
+                finally
+                {
+                    try { File.Delete(stagedPath); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+                }
+            }
+            else
+            {
+                try { Directory.Delete(updateDir, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+            }
             throw;
+        }
+        finally
+        {
+            helperProcess?.Dispose();
         }
     }
 

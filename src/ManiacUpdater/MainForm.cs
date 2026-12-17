@@ -17,7 +17,6 @@ public sealed partial class MainForm : Form
     private readonly InterfaceButton launchButton = new("Открыть лаунчер", ButtonTone.Secondary);
     private readonly InterfaceButton checkAppUpdateButton = new("Проверить версию", ButtonTone.Secondary);
     private readonly InterfaceButton installAppUpdateButton = new("Обновить программу", ButtonTone.Outline) { Enabled = false };
-    private readonly InterfaceButton startPostUpdateTestButton = new("Начать проверку", ButtonTone.Outline) { Visible = false };
     private readonly Label appUpdateStatus = new() { Text = $"MANIAC Updater {AppUpdater.CurrentVersion.ToString(3)}" };
     private AppUpdate? availableAppUpdate;
     private bool modOperationRunning;
@@ -33,7 +32,6 @@ public sealed partial class MainForm : Form
         launchButton.Click += (_, _) => LaunchTLauncher();
         checkAppUpdateButton.Click += async (_, _) => await CheckAppUpdates(showErrors: true);
         installAppUpdateButton.Click += async (_, _) => await InstallAppUpdate();
-        startPostUpdateTestButton.Click += (_, _) => RunPostUpdateTest();
         LoadSettings();
         Write(string.IsNullOrWhiteSpace(modsBox.Text)
             ? "Выберите папку mods нужного профиля Minecraft."
@@ -49,10 +47,15 @@ public sealed partial class MainForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         base.OnFormClosing(e);
-        if (modOperationRunning && e.CloseReason == CloseReason.UserClosing)
+        if (e.CloseReason != CloseReason.UserClosing)
+            return;
+
+        if (appInstallRunning || modOperationRunning)
         {
             e.Cancel = true;
-            Write("Дождитесь завершения операции с модами.");
+            Write(appInstallRunning
+                ? "Дождитесь завершения обновления программы."
+                : "Дождитесь завершения операции с модами.");
         }
     }
 
@@ -219,43 +222,21 @@ public sealed partial class MainForm : Form
         }
     }
 
-    private string? postUpdateVersion;
-    private string? postUpdateMarkerPath;
-
-    public void ConfigurePostUpdate(string version, string? markerPath)
+    internal void ConfigurePostUpdate(string version)
     {
-        postUpdateVersion = version;
-        postUpdateMarkerPath = markerPath;
-        appUpdateStatus.Text = $"Обновление до {version} установлено. Нажми «Начать проверку».";
-        startPostUpdateTestButton.Visible = true;
-        startPostUpdateTestButton.Enabled = true;
-        installAppUpdateButton.Enabled = false;
-        Write($"MANIAC Updater {version} запущен после обновления. Нажми «Начать проверку», чтобы проверить новую версию.");
+        appInstallRunning = true;
+        RefreshOperationButtons();
+        appUpdateStatus.Text = $"Проверяю запуск MANIAC Updater {version}…";
     }
 
-    internal void RunPostUpdateTest()
+    internal void ShowPostUpdateResult(string version)
     {
-        startPostUpdateTestButton.Enabled = false;
-        try
-        {
-            Program.RunPostUpdateSelfTest(postUpdateVersion);
-            if (!string.IsNullOrWhiteSpace(postUpdateMarkerPath))
-                File.WriteAllText(postUpdateMarkerPath, "OK");
-            appUpdateStatus.Text = $"Версия {postUpdateVersion}: проверка успешно пройдена.";
-            Write("Проверка завершена успешно. Новая версия работает корректно.");
-            startPostUpdateTestButton.Text = "Проверка пройдена";
-        }
-        catch (Exception ex)
-        {
-            if (!string.IsNullOrWhiteSpace(postUpdateMarkerPath))
-            {
-                try { File.WriteAllText(postUpdateMarkerPath, "FAIL: " + ex); } catch { }
-            }
-            appUpdateStatus.Text = "Проверка не пройдена. Выполняется восстановление старой версии…";
-            Write("Самопроверка не пройдена: " + ex.Message);
-            MessageBox.Show(ex.Message, "Проверка обновления", MessageBoxButtons.OK, MessageBoxIcon.Error);
-            Application.Exit();
-        }
+        appInstallRunning = false;
+        RefreshOperationButtons();
+        appUpdateStatus.Text = $"Обновление до версии {version} завершено.";
+        Write("Проверка запуска завершена успешно.");
+        if (Directory.Exists(modsBox.Text))
+            _ = UpdateMods(showErrors: false);
     }
 
     private void SelectMods()

@@ -107,6 +107,20 @@ internal sealed class GitHubModPack : IDisposable
         }
     }
 
+    internal static bool ContainsAllMods(string root, IReadOnlyDictionary<string, string[]> expectedMods)
+    {
+        var entries = Directory.EnumerateFileSystemEntries(root)
+            .Select(path => Path.GetFileName(path))
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var missingFiles = expectedMods.Where(mod => !entries.Contains(mod.Key)).ToArray();
+        if (missingFiles.Length == 0) return true;
+
+        var installedIds = Directory.EnumerateFiles(root, "*.jar")
+            .SelectMany(ForgeModArchive.ReadIds)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return missingFiles.All(mod => mod.Value.Any(installedIds.Contains));
+    }
+
     internal PackInstallResult InstallAll(string root)
     {
         var installed = new List<string>();

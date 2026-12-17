@@ -18,6 +18,7 @@ public sealed partial class MainForm : Form
     private readonly InterfaceButton checkAppUpdateButton = new("Проверить версию", ButtonTone.Secondary);
     private readonly InterfaceButton installAppUpdateButton = new("Обновить программу", ButtonTone.Outline) { Enabled = false };
     private readonly Label appUpdateStatus = new() { Text = $"MANIAC Updater {AppUpdater.CurrentVersion.ToString(3)}" };
+    private readonly Dictionary<string, InstalledProfile> installedProfiles = new(StringComparer.OrdinalIgnoreCase);
     private AppUpdate? availableAppUpdate;
     private bool modOperationRunning;
     private bool appInstallRunning;
@@ -37,11 +38,7 @@ public sealed partial class MainForm : Form
             ? "Выберите папку mods нужного профиля Minecraft."
             : "Профиль загружен.");
 
-        Shown += async (_, _) =>
-        {
-            if (Directory.Exists(modsBox.Text))
-                await UpdateMods(showErrors: false);
-        };
+        Shown += async (_, _) => await UpdateSavedProfilesAsync();
     }
 
     protected override void OnFormClosing(FormClosingEventArgs e)
@@ -78,6 +75,8 @@ public sealed partial class MainForm : Form
         try
         {
             var root = GitHubModPack.RequireModsDirectory(modsBox.Text);
+            if (installedProfiles.Values.Any(profile => IsSamePath(profile.ModsDirectory, root)))
+                throw new InvalidOperationException("Эта папка mods уже используется другой сборкой. Выбери папку основного профиля MANIAC.");
             status.Text = "Читаю список модов GitHub…";
             var entries = await GetManagedModsAsync();
             using var pack = includePack ? await DownloadGitHubPackAsync() : null;
@@ -110,55 +109,88 @@ public sealed partial class MainForm : Form
         }
     }
 
-    private async Task<GitHubModPack> DownloadGitHubPackAsync(string? profile = null)
+    private async Task<GitHubModPack> DownloadGitHubPackAsync()
     {
-        var release = await GitHubModPack.CheckAsync(profile)
+        var release = await GitHubModPack.CheckAsync()
             ?? throw new InvalidOperationException("Клиентская сборка ещё не опубликована на GitHub.");
         status.Text = $"Скачиваю сборку {release.Name} {release.Version}…";
         return await GitHubModPack.DownloadAsync(release);
+    }
+
+    private async Task UpdateSavedProfilesAsync()
+    {
+        if (appInstallRunning) return;
+
+        if (Directory.Exists(modsBox.Text))
+            await UpdateMods(showErrors: false);
+
+        foreach (var (key, profile) in installedProfiles.ToArray())
+            await SyncProfileAsync(key, profile.Name, profile.ModsDirectory, showErrors: false);
     }
 
     private async Task InstallProfileAsync(string key, string name)
     {
         if (modOperationRunning || appInstallRunning) return;
 
+        installedProfiles.TryGetValue(key, out var saved);
         using var picker = new FolderBrowserDialog
         {
-            Description = $"Выберите папку mods отдельного профиля «{name}»",
+            Description = $"Выберите папку mods сборки «{name}». Она будет автоматически проверяться при запуске.",
             UseDescriptionForTitle = true,
-            ShowNewFolderButton = true
+            ShowNewFolderButton = true,
+            SelectedPath = saved?.ModsDirectory ?? ""
         };
-        if (picker.ShowDialog(this) != DialogResult.OK) return;
+        if (picker.ShowDialog(this) == DialogResult.OK)
+            await SyncProfileAsync(key, name, picker.SelectedPath, showErrors: true);
+    }
+
+    private async Task SyncProfileAsync(string key, string name, string path, bool showErrors)
+    {
+        if (modOperationRunning || appInstallRunning) return;
 
         modOperationRunning = true;
         RefreshOperationButtons();
         try
         {
-            var root = GitHubModPack.RequireModsDirectory(picker.SelectedPath);
-            if (Directory.Exists(modsBox.Text) &&
-                string.Equals(root, Path.TrimEndingDirectorySeparator(Path.GetFullPath(modsBox.Text)), StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("Выберите отдельную папку mods для этой сборки.");
+            var root = GitHubModPack.RequireModsDirectory(path);
+            if (IsSamePath(modsBox.Text, root) ||
+                installedProfiles.Any(entry => entry.Key != key && IsSamePath(entry.Value.ModsDirectory, root)))
+                throw new InvalidOperationException("Для каждой сборки выберите отдельную папку mods.");
 
-            using var pack = await DownloadGitHubPackAsync(key);
-            using var dialog = new ModPackDialog(root, Array.Empty<string>(), pack);
-            if (dialog.ShowDialog(this) != DialogResult.OK)
+            status.Text = $"Проверяю сборку «{name}»…";
+            var release = await GitHubModPack.CheckAsync(key)
+                ?? throw new InvalidOperationException("Сборка ещё не опубликована на GitHub.");
+
+            using var operationLock = GitHubModPack.LockDirectory(root, SettingsDirectory);
+            if (installedProfiles.TryGetValue(key, out var saved) &&
+                IsSamePath(saved.ModsDirectory, root) &&
+                string.Equals(saved.ArchiveSha256, release.Sha256, StringComparison.OrdinalIgnoreCase) &&
+                saved.Mods is { Count: > 0 } &&
+                await Task.Run(() => GitHubModPack.ContainsAllMods(root, saved.Mods)))
             {
-                status.Text = "Установка отменена.";
+                status.Text = $"Сборка «{name}» готова.";
+                Write($"«{name}» {release.Version}: все моды уже установлены.");
                 return;
             }
 
-            using var operationLock = GitHubModPack.LockDirectory(root, SettingsDirectory);
+            status.Text = $"Скачиваю сборку {release.Name} {release.Version}…";
+            using var pack = await GitHubModPack.DownloadAsync(release);
             status.Text = $"Устанавливаю сборку «{name}»…";
             var result = await Task.Run(() => pack.InstallAll(root));
             foreach (var mod in result.Installed) Write($"Установлен мод: {mod}.");
             foreach (var mod in result.Skipped) Write($"Пропущен совпадающий мод или файл: {mod}.");
-            status.Text = $"Установлено: {result.Installed.Count} · Пропущено: {result.Skipped.Count}";
+
+            var mods = pack.Mods.ToDictionary(mod => mod.FileName, mod => mod.ModIds.ToArray());
+            installedProfiles[key] = new InstalledProfile(name, root, release.Sha256, mods);
+            SaveSettings();
+            status.Text = $"«{name}»: установлено {result.Installed.Count}, уже есть {result.Skipped.Count}.";
         }
         catch (Exception ex)
         {
-            status.Text = "Установка сборки не завершена.";
-            Write(ex.Message);
-            MessageBox.Show(this, ex.Message, name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            status.Text = $"Установка сборки «{name}» не завершена.";
+            Write($"«{name}»: {ex.Message}");
+            if (showErrors)
+                MessageBox.Show(this, ex.Message, name, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
         finally
         {
@@ -235,15 +267,20 @@ public sealed partial class MainForm : Form
         RefreshOperationButtons();
         appUpdateStatus.Text = $"Обновление до версии {version} завершено.";
         Write("Проверка запуска завершена успешно.");
-        if (Directory.Exists(modsBox.Text))
-            _ = UpdateMods(showErrors: false);
+        _ = UpdateSavedProfilesAsync();
     }
 
     private void SelectMods()
     {
+        if (modOperationRunning || appInstallRunning) return;
         using var d = new FolderBrowserDialog { Description = "Выбери папку mods нужной установки Minecraft (обычно .minecraft\\mods)" };
         if (d.ShowDialog(this) == DialogResult.OK)
         {
+            if (installedProfiles.Values.Any(profile => IsSamePath(profile.ModsDirectory, d.SelectedPath)))
+            {
+                Write("Эта папка mods уже используется другой сборкой. Выбери папку основного профиля MANIAC.");
+                return;
+            }
             modsBox.Text = d.SelectedPath;
             NormalizeGameDirectoryFromMods(force: true);
             SaveSettings();
@@ -330,6 +367,10 @@ public sealed partial class MainForm : Form
                     modsBox.Text = s.ModsDirectory ?? "";
                     gameBox.Text = s.GameDirectory ?? "";
                     launcherBox.Text = s.LauncherPath ?? "";
+                    if (s.InstalledProfiles is not null)
+                        foreach (var (key, profile) in s.InstalledProfiles)
+                            if (profile is not null)
+                                installedProfiles[key] = profile;
 
                     // The previous updater could already have overwritten the saved
                     // MANIAC_TEST path with the standard .minecraft path. Restore the
@@ -389,16 +430,23 @@ public sealed partial class MainForm : Form
 
     private void SaveSettings()
     {
+        var temporarySettings = Path.Combine(SettingsDirectory, $"settings-{Guid.NewGuid():N}.tmp");
         try
         {
             Directory.CreateDirectory(SettingsDirectory);
             File.WriteAllText(
-                SettingsPath,
+                temporarySettings,
                 JsonSerializer.Serialize(
-                    new Settings(modsBox.Text, gameBox.Text, launcherBox.Text),
+                    new Settings(modsBox.Text, gameBox.Text, launcherBox.Text, installedProfiles),
                     new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(temporarySettings, SettingsPath, overwrite: true);
         }
         catch (Exception ex) { Write("Не удалось сохранить настройки: " + ex.Message); }
+        finally
+        {
+            try { File.Delete(temporarySettings); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        }
     }
 
     private static bool IsInside(string candidate, string parent)
@@ -730,7 +778,11 @@ public sealed partial class MainForm : Form
     }
 
     private void Write(string text) => output.AppendText($"[{DateTime.Now:HH:mm:ss}] {text}{Environment.NewLine}");
-    private sealed record Settings(string? ModsDirectory, string? GameDirectory, string? LauncherPath);
+    private sealed record Settings(string? ModsDirectory, string? GameDirectory, string? LauncherPath,
+        Dictionary<string, InstalledProfile>? InstalledProfiles = null);
+
+    private sealed record InstalledProfile(string Name, string ModsDirectory, string ArchiveSha256,
+        Dictionary<string, string[]> Mods);
     private sealed class ModManifest
     {
         public string Name { get; set; } = "";

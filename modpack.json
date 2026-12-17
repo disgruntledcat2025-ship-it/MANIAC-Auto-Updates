@@ -4,5 +4,19 @@
     "version": "1.0.0",
     "zipUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/modpack-1.0.0/MANIAC-Minecraft-1.20.1-Forge-Mods.zip",
     "sha256": "63306c9731da62bafc0dd383ed81de86ea12e11c97826d0bbf20b7bdb2785d62"
+  },
+  "profiles": {
+    "counter-craft": {
+      "name": "Контр крафт",
+      "version": "1.0.0",
+      "zipUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.17/counter-craft-1.0.0.zip",
+      "sha256": "acd992afd9e400386f7b306ec01366cdb81c8d63b43e8339d3135e0adf0d7dae"
+    },
+    "kitchen": {
+      "name": "Китчен",
+      "version": "1.0.0",
+      "zipUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.17/kitchen-1.0.0.zip",
+      "sha256": "8aab9805aaa5c144be1a8e4cc8755bd92cc9d2d817cd47bd49a97bf7cef21773"
+    }
   }
 }

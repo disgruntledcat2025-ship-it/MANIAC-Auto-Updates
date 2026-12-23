@@ -447,41 +447,80 @@ public final class ManiacJarPatcher154 implements Opcodes {
 
     private static void injectEmptyCatchLogging(ClassNode main) {
         Map<String, List<String>> contexts = Map.of(
-            "loadServerSettings", List.of("settings.host-uuid", "settings.load"),
+            "loadServerSettings", List.of("settings.invalid-host-uuid", "settings.load"),
             "saveOriginalManiacModel", List.of("mpm.save-original"),
             "restoreOriginalManiacModel", List.of("mpm.restore-original"),
             "applyMpmLocalTexture", List.of("mpm.apply-local-texture"),
             "applyMpmScale", List.of("mpm.apply-scale")
         );
+
         int total = 0;
         for (MethodNode method : main.methods) {
             List<String> names = contexts.get(method.name);
             if (names == null) continue;
-            if (method.tryCatchBlocks.size() != names.size()) {
-                throw new IllegalStateException("Unexpected catch count in " + method.name
-                        + ": " + method.tryCatchBlocks.size() + " expected " + names.size());
-            }
-            Set<LabelNode> injected = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-            for (int i = 0; i < method.tryCatchBlocks.size(); i++) {
-                TryCatchBlockNode block = method.tryCatchBlocks.get(i);
-                if (!injected.add(block.handler)) continue;
-                AbstractInsnNode insertion = block.handler.getNext();
-                while (insertion != null && (insertion instanceof FrameNode || insertion instanceof LineNumberNode
-                        || insertion instanceof LabelNode)) {
-                    insertion = insertion.getNext();
+
+            Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+            int contextIndex = 0;
+            for (TryCatchBlockNode block : method.tryCatchBlocks) {
+                if (!visitedHandlers.add(block.handler) || !isEmptyCatchHandler(block.handler)) {
+                    continue;
                 }
-                if (insertion == null) throw new IllegalStateException("Empty catch handler has no body.");
+                if (contextIndex >= names.size()) {
+                    throw new IllegalStateException("More empty catches than expected in " + method.name);
+                }
+
+                AbstractInsnNode insertion = firstExecutable(block.handler.getNext());
+                if (insertion == null) {
+                    throw new IllegalStateException("Empty catch handler has no executable instruction in " + method.name);
+                }
+
                 InsnList logging = new InsnList();
                 logging.add(new InsnNode(DUP));
-                logging.add(new LdcInsnNode(names.get(i)));
+                logging.add(new LdcInsnNode(names.get(contextIndex++)));
                 logging.add(new MethodInsnNode(INVOKESTATIC, ERROR_LOGGER, "log",
                         "(Ljava/lang/Throwable;Ljava/lang/String;)V", false));
                 method.instructions.insertBefore(insertion, logging);
-                method.maxStack = Math.max(method.maxStack + 2, 4);
+                method.maxStack = Math.max(method.maxStack, 4);
                 total++;
             }
+
+            if (contextIndex != names.size()) {
+                throw new IllegalStateException("Expected " + names.size() + " empty catch handlers in "
+                        + method.name + ", found " + contextIndex);
+            }
         }
-        if (total != 6) throw new IllegalStateException("Expected six empty core catches to be logged, injected " + total);
+        if (total != 6) {
+            throw new IllegalStateException("Expected six genuinely empty catches to be logged, injected " + total);
+        }
+    }
+
+    private static AbstractInsnNode firstExecutable(AbstractInsnNode instruction) {
+        AbstractInsnNode current = instruction;
+        while (current != null && (current instanceof FrameNode
+                || current instanceof LineNumberNode
+                || current instanceof LabelNode)) {
+            current = current.getNext();
+        }
+        return current;
+    }
+
+    private static boolean isEmptyCatchHandler(LabelNode handler) {
+        AbstractInsnNode first = firstExecutable(handler.getNext());
+        if (first == null) return true;
+
+        boolean storesOrDiscardsException =
+                first instanceof VarInsnNode variable && variable.getOpcode() == ASTORE
+                || first.getOpcode() == POP;
+        if (!storesOrDiscardsException) return false;
+
+        AbstractInsnNode next = firstExecutable(first.getNext());
+        while (next != null && next.getOpcode() == NOP) {
+            next = firstExecutable(next.getNext());
+        }
+        if (next == null) return true;
+
+        int opcode = next.getOpcode();
+        return opcode == GOTO || opcode == RETURN || opcode == ATHROW;
     }
 
     private static void makeNestedDataTypesAccessible(Map<String, ClassNode> classes, ClassNode main) {

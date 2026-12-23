@@ -573,18 +573,6 @@ public final class ManiacJarPatcher154 implements Opcodes {
                 || first.getOpcode() == POP;
         if (!storesOrDiscardsException) return false;
 
-        // javac often emits an empty handler as ASTORE followed by the join label
-        // that is also the normal try-path target. The shared continuation may
-        // contain instructions, so inspect labels before the next executable opcode.
-        for (AbstractInsnNode raw = first.getNext(); raw != null; raw = raw.getNext()) {
-            if (raw instanceof FrameNode || raw instanceof LineNumberNode) continue;
-            if (raw instanceof LabelNode label) {
-                if (isNormalFlowJoinBeforeHandler(method, label, handler)) return true;
-                continue;
-            }
-            break;
-        }
-
         AbstractInsnNode next = firstExecutable(first.getNext());
         while (next != null && next.getOpcode() == NOP) {
             next = firstExecutable(next.getNext());
@@ -592,20 +580,38 @@ public final class ManiacJarPatcher154 implements Opcodes {
         if (next == null) return true;
 
         int opcode = next.getOpcode();
-        return opcode == GOTO || opcode == RETURN || opcode == ATHROW;
+        if (opcode == GOTO || opcode == RETURN || opcode == ATHROW) return true;
+
+        // Empty source catches commonly fall through to the same continuation
+        // as the successful try path. Only count a join label targeted from the
+        // protected region belonging to this exact handler.
+        for (AbstractInsnNode raw = first.getNext(); raw != null; raw = raw.getNext()) {
+            if (raw instanceof FrameNode || raw instanceof LineNumberNode) continue;
+            if (raw instanceof LabelNode label) {
+                if (isNormalFlowJoinForHandler(method, handler, label)) return true;
+                continue;
+            }
+            break;
+        }
+        return false;
     }
 
-    private static boolean isNormalFlowJoinBeforeHandler(MethodNode method, LabelNode target,
-                                                          LabelNode handler) {
-        for (AbstractInsnNode current = method.instructions.getFirst();
-             current != null && current != handler;
-             current = current.getNext()) {
-            if (current instanceof JumpInsnNode jump && jump.label == target) return true;
-            if (current instanceof org.objectweb.asm.tree.TableSwitchInsnNode table) {
-                if (table.dflt == target || table.labels.contains(target)) return true;
-            }
-            if (current instanceof org.objectweb.asm.tree.LookupSwitchInsnNode lookup) {
-                if (lookup.dflt == target || lookup.labels.contains(target)) return true;
+    private static boolean isNormalFlowJoinForHandler(MethodNode method, LabelNode handler,
+                                                       LabelNode target) {
+        for (TryCatchBlockNode block : method.tryCatchBlocks) {
+            if (block.handler != handler) continue;
+            boolean inProtectedRegion = false;
+            for (AbstractInsnNode current = method.instructions.getFirst(); current != null;
+                 current = current.getNext()) {
+                if (current == block.start) inProtectedRegion = true;
+                if (current == block.end) break;
+                if (!inProtectedRegion) continue;
+
+                if (current instanceof JumpInsnNode jump && jump.label == target) return true;
+                if (current instanceof org.objectweb.asm.tree.TableSwitchInsnNode table
+                        && (table.dflt == target || table.labels.contains(target))) return true;
+                if (current instanceof org.objectweb.asm.tree.LookupSwitchInsnNode lookup
+                        && (lookup.dflt == target || lookup.labels.contains(target))) return true;
             }
         }
         return false;

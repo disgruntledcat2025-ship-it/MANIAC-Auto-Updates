@@ -478,7 +478,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
             Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
             int contextIndex = 0;
             for (TryCatchBlockNode block : method.tryCatchBlocks) {
-                if (!visitedHandlers.add(block.handler) || !isEmptyCatchHandler(block.handler)) {
+                if (!visitedHandlers.add(block.handler) || !isEmptyCatchHandler(block.handler, method)) {
                     continue;
                 }
                 if (contextIndex >= names.size()) {
@@ -519,7 +519,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
                 for (TryCatchBlockNode block : method.tryCatchBlocks) {
                     if (!visitedHandlers.add(block.handler)) continue;
                     String context = owner.name.replace('/', '.') + "#" + method.name + method.desc;
-                    if (!isEmptyCatchHandler(block.handler)) {
+                    if (!isEmptyCatchHandler(block.handler, method)) {
                         System.out.println("CATCH_REVIEW " + context + " :: " + describeHandler(block.handler));
                         continue;
                     }
@@ -564,7 +564,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
         return current;
     }
 
-    private static boolean isEmptyCatchHandler(LabelNode handler) {
+    private static boolean isEmptyCatchHandler(LabelNode handler, MethodNode method) {
         AbstractInsnNode first = firstExecutable(handler.getNext());
         if (first == null) return true;
 
@@ -572,6 +572,18 @@ public final class ManiacJarPatcher154 implements Opcodes {
                 first instanceof VarInsnNode variable && variable.getOpcode() == ASTORE
                 || first.getOpcode() == POP;
         if (!storesOrDiscardsException) return false;
+
+        // javac often emits an empty handler as ASTORE followed by the join label
+        // that is also the normal try-path target. The shared continuation may
+        // contain instructions, so inspect labels before the next executable opcode.
+        for (AbstractInsnNode raw = first.getNext(); raw != null; raw = raw.getNext()) {
+            if (raw instanceof FrameNode || raw instanceof LineNumberNode) continue;
+            if (raw instanceof LabelNode label) {
+                if (isNormalFlowJoinBeforeHandler(method, label, handler)) return true;
+                continue;
+            }
+            break;
+        }
 
         AbstractInsnNode next = firstExecutable(first.getNext());
         while (next != null && next.getOpcode() == NOP) {
@@ -581,6 +593,22 @@ public final class ManiacJarPatcher154 implements Opcodes {
 
         int opcode = next.getOpcode();
         return opcode == GOTO || opcode == RETURN || opcode == ATHROW;
+    }
+
+    private static boolean isNormalFlowJoinBeforeHandler(MethodNode method, LabelNode target,
+                                                          LabelNode handler) {
+        for (AbstractInsnNode current = method.instructions.getFirst();
+             current != null && current != handler;
+             current = current.getNext()) {
+            if (current instanceof JumpInsnNode jump && jump.label == target) return true;
+            if (current instanceof org.objectweb.asm.tree.TableSwitchInsnNode table) {
+                if (table.dflt == target || table.labels.contains(target)) return true;
+            }
+            if (current instanceof org.objectweb.asm.tree.LookupSwitchInsnNode lookup) {
+                if (lookup.dflt == target || lookup.labels.contains(target)) return true;
+            }
+        }
+        return false;
     }
 
     private static void makeNestedDataTypesAccessible(Map<String, ClassNode> classes, ClassNode main) {

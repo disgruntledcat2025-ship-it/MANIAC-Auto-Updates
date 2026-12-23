@@ -121,6 +121,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
         classes.put(LOOT_SERVICE, lootService);
         classes.put(NETWORK_HANDLER, networkHandler);
         classes.put(ERROR_LOGGER, createErrorLogger(main));
+        injectOtherEmptyCatchLogging(classes);
 
         rewriteStateReferences(classes, movedFields);
         exposeHelperDependencies(classes, List.of(roundService, lootService, networkHandler));
@@ -442,6 +443,21 @@ public final class ManiacJarPatcher154 implements Opcodes {
         log.maxStack = 3;
         log.maxLocals = 2;
         logger.methods.add(log);
+
+        MethodNode logSuppressed = new MethodNode(ASM9, ACC_PUBLIC | ACC_STATIC, "logSuppressed",
+                "(Ljava/lang/Throwable;Ljava/lang/String;)V", null, null);
+        logSuppressed.instructions.add(new org.objectweb.asm.tree.FieldInsnNode(GETSTATIC, MAIN, "LOGGER", "Lorg/slf4j/Logger;"));
+        logSuppressed.instructions.add(new LdcInsnNode("MANIAC: optional/fallback exception in "));
+        logSuppressed.instructions.add(new VarInsnNode(ALOAD, 1));
+        logSuppressed.instructions.add(new MethodInsnNode(INVOKEVIRTUAL, "java/lang/String", "concat",
+                "(Ljava/lang/String;)Ljava/lang/String;", false));
+        logSuppressed.instructions.add(new VarInsnNode(ALOAD, 0));
+        logSuppressed.instructions.add(new MethodInsnNode(INVOKEINTERFACE, "org/slf4j/Logger", "debug",
+                "(Ljava/lang/String;Ljava/lang/Throwable;)V", true));
+        logSuppressed.instructions.add(new InsnNode(RETURN));
+        logSuppressed.maxStack = 3;
+        logSuppressed.maxLocals = 2;
+        logger.methods.add(logSuppressed);
         return logger;
     }
 
@@ -492,6 +508,35 @@ public final class ManiacJarPatcher154 implements Opcodes {
         if (total != 6) {
             throw new IllegalStateException("Expected six genuinely empty catches to be logged, injected " + total);
         }
+    }
+
+    private static void injectOtherEmptyCatchLogging(Map<String, ClassNode> classes) {
+        int total = 0;
+        for (ClassNode owner : classes.values()) {
+            if (MAIN.equals(owner.name) || ERROR_LOGGER.equals(owner.name)) continue;
+            for (MethodNode method : owner.methods) {
+                Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+                for (TryCatchBlockNode block : method.tryCatchBlocks) {
+                    if (!visitedHandlers.add(block.handler) || !isEmptyCatchHandler(block.handler)) continue;
+                    AbstractInsnNode insertion = firstExecutable(block.handler.getNext());
+                    if (insertion == null) continue;
+
+                    String context = owner.name.replace('/', '.') + "#" + method.name + method.desc;
+                    InsnList logging = new InsnList();
+                    logging.add(new InsnNode(DUP));
+                    logging.add(new LdcInsnNode(context));
+                    logging.add(new MethodInsnNode(INVOKESTATIC, ERROR_LOGGER, "logSuppressed",
+                            "(Ljava/lang/Throwable;Ljava/lang/String;)V", false));
+                    method.instructions.insertBefore(insertion, logging);
+                    method.maxStack = Math.max(method.maxStack, 4);
+                    total++;
+                }
+            }
+        }
+        if (total != 50) {
+            throw new IllegalStateException("Expected 50 additional empty catch handlers outside ManiacGameMod, found " + total);
+        }
+        System.out.println("PASS: " + total + " remaining empty catches log at DEBUG with class/method context.");
     }
 
     private static AbstractInsnNode firstExecutable(AbstractInsnNode instruction) {

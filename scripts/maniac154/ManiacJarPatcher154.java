@@ -91,11 +91,12 @@ public final class ManiacJarPatcher154 implements Opcodes {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 2) {
-            throw new IllegalArgumentException("base-1.0.153.jar output-1.0.154.jar");
+        if (args.length != 3) {
+            throw new IllegalArgumentException("base-1.0.153.jar output-1.0.154.jar empty-catch-map.tsv");
         }
         Path input = Path.of(args[0]);
         Path output = Path.of(args[1]);
+        Path catchMap = Path.of(args[2]);
         String inputSha = sha256(Files.readAllBytes(input));
         if (!BASE_SHA.equals(inputSha)) {
             throw new IllegalStateException("Unexpected base JAR SHA-256: " + inputSha);
@@ -113,7 +114,6 @@ public final class ManiacJarPatcher154 implements Opcodes {
         ClassNode lootService = moveMethods(main, LOOT_SERVICE, LOOT_METHODS);
         ClassNode networkHandler = extractNetworkRegistration(main);
 
-        injectEmptyCatchLogging(main);
         makeNestedDataTypesAccessible(classes, main);
 
         classes.put(GAME_STATE, gameState);
@@ -121,7 +121,10 @@ public final class ManiacJarPatcher154 implements Opcodes {
         classes.put(LOOT_SERVICE, lootService);
         classes.put(NETWORK_HANDLER, networkHandler);
         classes.put(ERROR_LOGGER, createErrorLogger(main));
-        injectOtherEmptyCatchLogging(classes);
+        int loggedCatchCount = injectSourceMappedEmptyCatchLogging(classes, catchMap);
+        if (loggedCatchCount != 56) {
+            throw new IllegalStateException("Expected 56 source-mapped empty catches, instrumented " + loggedCatchCount);
+        }
 
         rewriteStateReferences(classes, movedFields);
         exposeHelperDependencies(classes, List.of(roundService, lootService, networkHandler));
@@ -148,7 +151,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
         System.out.println("PASS: round lifecycle methods were moved to RoundService with compatibility wrappers.");
         System.out.println("PASS: medical-supply and generator-battery routines were moved to LootService.");
         System.out.println("PASS: packet registration and packet ID counter were moved to NetworkHandler.");
-        System.out.println("PASS: six empty core catch handlers now write contextual log entries.");
+        System.out.println("PASS: all " + loggedCatchCount + " source-mapped empty catch handlers now log contextual exceptions (6 WARN, 50 DEBUG).");
         System.out.println("PASS: MANIAC metadata updated to " + NEW_VERSION + "; JAR integrity verified.");
     }
 
@@ -461,123 +464,183 @@ public final class ManiacJarPatcher154 implements Opcodes {
         return logger;
     }
 
-    private static void injectEmptyCatchLogging(ClassNode main) {
-        Map<String, List<String>> contexts = Map.of(
-            "loadServerSettings", List.of("settings.invalid-host-uuid", "settings.load"),
-            "saveOriginalManiacModel", List.of("mpm.save-original"),
-            "restoreOriginalManiacModel", List.of("mpm.restore-original"),
-            "applyMpmLocalTexture", List.of("mpm.apply-local-texture"),
-            "applyMpmScale", List.of("mpm.apply-scale")
-        );
+    private static int injectSourceMappedEmptyCatchLogging(Map<String, ClassNode> classes,
+                                                           Path sourceMap) throws IOException {
+        Map<String, Map<String, List<SourceCatchSpec>>> map = readSourceCatchMap(sourceMap);
+        Set<LabelNode> instrumented = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+        int mainCount = 0;
+        int supportCount = 0;
 
-        int total = 0;
-        for (MethodNode method : main.methods) {
-            List<String> names = contexts.get(method.name);
-            if (names == null) continue;
+        for (Map.Entry<String, Map<String, List<SourceCatchSpec>>> ownerEntry : map.entrySet()) {
+            String ownerName = ownerEntry.getKey();
+            ClassNode owner = classes.get(ownerName);
+            if (owner == null) {
+                throw new IllegalStateException("Catch map owner not found in JAR: " + ownerName);
+            }
 
-            Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-            int contextIndex = 0;
-            for (TryCatchBlockNode block : method.tryCatchBlocks) {
-                if (!visitedHandlers.add(block.handler) || !isEmptyCatchHandler(block.handler, method)) {
-                    continue;
+            for (Map.Entry<String, List<SourceCatchSpec>> methodEntry : ownerEntry.getValue().entrySet()) {
+                String methodName = methodEntry.getKey();
+                List<MethodNode> methods = new ArrayList<>();
+                for (MethodNode method : owner.methods) {
+                    if (methodName.equals(method.name)) methods.add(method);
                 }
-                if (contextIndex >= names.size()) {
-                    throw new IllegalStateException("More empty catches than expected in " + method.name);
-                }
-
-                AbstractInsnNode insertion = firstExecutable(block.handler.getNext());
-                if (insertion == null) {
-                    throw new IllegalStateException("Empty catch handler has no executable instruction in " + method.name);
+                if (methods.isEmpty()) {
+                    throw new IllegalStateException("Catch map method not found: " + ownerName + "#" + methodName);
                 }
 
+                List<SourceCatchSpec> specs = methodEntry.getValue();
+                int specIndex = 0;
+                int handlerCursor = 0;
+                for (MethodNode method : methods) {
+                    List<CatchHandlerGroup> handlers = groupCatchHandlers(method);
+                    while (specIndex < specs.size()) {
+                        SourceCatchSpec spec = specs.get(specIndex);
+                        int matched = findMatchingHandler(handlers, handlerCursor, spec.types);
+                        if (matched < 0) break;
+
+                        CatchHandlerGroup group = handlers.get(matched);
+                        handlerCursor = matched + 1;
+                        specIndex++;
+
+                        if (!spec.empty) continue;
+                        if (!instrumented.add(group.handler)) {
+                            throw new IllegalStateException("Catch handler mapped more than once: "
+                                    + ownerName + "#" + methodName + "@" + spec.sourceLine);
+                        }
+
+                        AbstractInsnNode insertion = firstExecutable(group.handler.getNext());
+                        if (insertion == null) {
+                            throw new IllegalStateException("Mapped empty catch has no body: "
+                                    + ownerName + "#" + methodName + "@" + spec.sourceLine);
+                        }
+
+                        String context = ownerName.replace('/', '.') + "#" + methodName
+                                + " (source line " + spec.sourceLine + ")";
+                        String loggerMethod = MAIN.equals(ownerName) ? "log" : "logSuppressed";
+                        InsnList logging = new InsnList();
+                        logging.add(new InsnNode(DUP));
+                        logging.add(new LdcInsnNode(context));
+                        logging.add(new MethodInsnNode(INVOKESTATIC, ERROR_LOGGER, loggerMethod,
+                                "(Ljava/lang/Throwable;Ljava/lang/String;)V", false));
+                        method.instructions.insertBefore(insertion, logging);
+                        method.maxStack = Math.max(method.maxStack, 4);
+                        if (MAIN.equals(ownerName)) mainCount++;
+                        else supportCount++;
+                    }
+                    if (specIndex == specs.size()) break;
+                }
+
+                if (specIndex != specs.size()) {
+                    throw new IllegalStateException("Could not map source catch clauses for "
+                            + ownerName + "#" + methodName + ": mapped " + specIndex + "/" + specs.size());
+                }
+            }
+        }
+
+        // These two catches are represented by javac-generated methods/classes:
+        // an AutoCloseable inner-class method and a lambda body. Their source map
+        // entries are kept explicit so we do not broaden logging to unrelated catches.
+        mainCount += instrumentSpecialCatch(classes, instrumented,
+                "com/maniacgamemod/client/ManiacSkinIntegration$SkinOverride",
+                "close", Set.of("Throwable"),
+                "com.maniacgamemod.client.ManiacSkinIntegration$SkinOverride#close");
+        supportCount += instrumentSpecialCatch(classes, instrumented,
+                "com/maniacgamemod/client/ManiacVoiceClient",
+                "lambda$startMicrophoneTest$1", Set.of("RuntimeException"),
+                "com.maniacgamemod.client.ManiacVoiceClient#startMicrophoneTest (compiler lambda)");
+
+        if (mainCount != 6 || supportCount != 50) {
+            throw new IllegalStateException("Unexpected source-mapped catch totals: core="
+                    + mainCount + ", support=" + supportCount + " (expected 6 and 50)");
+        }
+
+        System.out.println("PASS: " + mainCount + " core empty catches log at WARN.");
+        System.out.println("PASS: " + supportCount + " support empty catches log at DEBUG.");
+        return mainCount + supportCount;
+    }
+
+    private static Map<String, Map<String, List<SourceCatchSpec>>> readSourceCatchMap(Path sourceMap)
+            throws IOException {
+        Map<String, Map<String, List<SourceCatchSpec>>> result = new LinkedHashMap<>();
+        int lineNumber = 0;
+        for (String line : Files.readAllLines(sourceMap, StandardCharsets.UTF_8)) {
+            lineNumber++;
+            if (line.isBlank() || line.startsWith("#")) continue;
+            String[] columns = line.split("\\t", -1);
+            if (columns.length != 5) {
+                throw new IllegalArgumentException("Malformed catch-map row " + lineNumber);
+            }
+
+            Set<String> types = new java.util.LinkedHashSet<>();
+            for (String type : columns[2].split("\\+")) {
+                String normalized = type.trim();
+                if (normalized.isEmpty()) throw new IllegalArgumentException("Empty catch type at row " + lineNumber);
+                types.add(normalized);
+            }
+            boolean empty = "E".equals(columns[3]);
+            if (!empty && !"N".equals(columns[3])) {
+                throw new IllegalArgumentException("Unknown catch kind at row " + lineNumber);
+            }
+            int sourceLine = Integer.parseInt(columns[4]);
+            SourceCatchSpec spec = new SourceCatchSpec(Set.copyOf(types), empty, sourceLine);
+            result.computeIfAbsent(columns[0], ignored -> new LinkedHashMap<>())
+                    .computeIfAbsent(columns[1], ignored -> new ArrayList<>())
+                    .add(spec);
+        }
+
+        if (result.isEmpty()) throw new IllegalArgumentException("Catch source map is empty: " + sourceMap);
+        return result;
+    }
+
+    private static List<CatchHandlerGroup> groupCatchHandlers(MethodNode method) {
+        Map<LabelNode, Set<String>> grouped = new LinkedHashMap<>();
+        for (TryCatchBlockNode block : method.tryCatchBlocks) {
+            Set<String> types = grouped.computeIfAbsent(block.handler, ignored -> new java.util.LinkedHashSet<>());
+            types.add(block.type == null ? "any" : simpleCatchType(block.type));
+        }
+        List<CatchHandlerGroup> result = new ArrayList<>();
+        for (Map.Entry<LabelNode, Set<String>> entry : grouped.entrySet()) {
+            result.add(new CatchHandlerGroup(entry.getKey(), Set.copyOf(entry.getValue())));
+        }
+        return result;
+    }
+
+    private static String simpleCatchType(String internalName) {
+        int slash = internalName.lastIndexOf('/');
+        return slash >= 0 ? internalName.substring(slash + 1) : internalName;
+    }
+
+    private static int findMatchingHandler(List<CatchHandlerGroup> handlers, int fromIndex,
+                                           Set<String> expectedTypes) {
+        for (int i = fromIndex; i < handlers.size(); i++) {
+            if (handlers.get(i).types.equals(expectedTypes)) return i;
+        }
+        return -1;
+    }
+
+    private static int instrumentSpecialCatch(Map<String, ClassNode> classes, Set<LabelNode> instrumented,
+                                               String ownerName, String methodName, Set<String> catchTypes,
+                                               String context) {
+        ClassNode owner = classes.get(ownerName);
+        if (owner == null) throw new IllegalStateException("Missing synthetic catch owner " + ownerName);
+        for (MethodNode method : owner.methods) {
+            if (!methodName.equals(method.name)) continue;
+            for (CatchHandlerGroup group : groupCatchHandlers(method)) {
+                if (!group.types.equals(catchTypes)) continue;
+                if (!instrumented.add(group.handler)) return 0;
+                AbstractInsnNode insertion = firstExecutable(group.handler.getNext());
+                if (insertion == null) throw new IllegalStateException("Synthetic empty catch has no body: " + context);
                 InsnList logging = new InsnList();
                 logging.add(new InsnNode(DUP));
-                logging.add(new LdcInsnNode(names.get(contextIndex++)));
-                logging.add(new MethodInsnNode(INVOKESTATIC, ERROR_LOGGER, "log",
+                logging.add(new LdcInsnNode(context));
+                logging.add(new MethodInsnNode(INVOKESTATIC, ERROR_LOGGER, "logSuppressed",
                         "(Ljava/lang/Throwable;Ljava/lang/String;)V", false));
                 method.instructions.insertBefore(insertion, logging);
                 method.maxStack = Math.max(method.maxStack, 4);
-                total++;
-            }
-
-            if (contextIndex != names.size()) {
-                throw new IllegalStateException("Expected " + names.size() + " empty catch handlers in "
-                        + method.name + ", found " + contextIndex);
+                return 1;
             }
         }
-        if (total != 6) {
-            throw new IllegalStateException("Expected six genuinely empty catches to be logged, injected " + total);
-        }
-    }
-
-    private static void injectOtherEmptyCatchLogging(Map<String, ClassNode> classes) {
-        Set<String> classesWithSourceEmptyCatches = Set.of(
-            "com/maniacgamemod/ManiacClientApi",
-            "com/maniacgamemod/social/ManiacSocialServerPackets",
-            "com/maniacgamemod/client/ManiacSkinIntegration",
-            "com/maniacgamemod/client/ManiacSettingsScreen",
-            "com/maniacgamemod/client/ManiacVoiceClient",
-            "com/maniacgamemod/client/ManiacSocialAudioDevices",
-            "com/maniacgamemod/client/NewYearSnowOverlay",
-            "com/maniacgamemod/client/SurvivorStaminaClientEvents",
-            "com/maniacgamemod/client/ManualRoleOverlay",
-            "com/maniacgamemod/client/ManiacSkinCatalogScreen",
-            "com/maniacgamemod/client/ManiacUiBlurEvents",
-            "com/maniacgamemod/client/ManiacCustomizationStudioScreen",
-            "com/maniacgamemod/client/ManiacPreviewModelHooks",
-            "com/maniacgamemod/client/NewYearSnowSettings",
-            "com/maniacgamemod/client/ManiacClientSettings"
-        );
-        int total = 0;
-        int sourceEmptyCandidates = 0;
-        for (ClassNode owner : classes.values()) {
-            if (!classesWithSourceEmptyCatches.contains(owner.name)) continue;
-            for (MethodNode method : owner.methods) {
-                Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
-                for (TryCatchBlockNode block : method.tryCatchBlocks) {
-                    if (!visitedHandlers.add(block.handler)) continue;
-
-                    // Do not infer whether the handler is empty from bytecode shape:
-                    // javac can merge an empty catch with a normal-flow join or emit
-                    // synthetic cleanup handlers for try-with-resources. A DEBUG
-                    // breadcrumb at each unique handler preserves every original
-                    // fallback/cleanup/rethrow path while making swallowed failures traceable.
-                    if (isEmptyCatchHandler(block.handler, method)) {
-                        sourceEmptyCandidates++;
-                    }
-
-                    AbstractInsnNode insertion = firstExecutable(block.handler.getNext());
-                    if (insertion == null) continue;
-
-                    String context = owner.name.replace('/', '.') + "#" + method.name + method.desc;
-                    InsnList logging = new InsnList();
-                    logging.add(new InsnNode(DUP));
-                    logging.add(new LdcInsnNode(context));
-                    logging.add(new MethodInsnNode(INVOKESTATIC, ERROR_LOGGER, "logSuppressed",
-                            "(Ljava/lang/Throwable;Ljava/lang/String;)V", false));
-                    method.instructions.insertBefore(insertion, logging);
-                    method.maxStack = Math.max(method.maxStack, 4);
-                    total++;
-                }
-            }
-        }
-        if (total < 50 || sourceEmptyCandidates < 20) {
-            throw new IllegalStateException("Catch instrumentation unexpectedly small: instrumented "
-                    + total + " handlers, empty-handler bytecode candidates " + sourceEmptyCandidates);
-        }
-        System.out.println("PASS: " + total + " additional catch handlers have DEBUG diagnostics.");
-        System.out.println("INFO: " + sourceEmptyCandidates + " additional handlers matched the empty-handler bytecode heuristic.");
-    }
-
-    private static String describeHandler(LabelNode handler) {
-        StringBuilder out = new StringBuilder();
-        AbstractInsnNode current = firstExecutable(handler.getNext());
-        int shown = 0;
-        while (current != null && shown++ < 8) {
-            out.append(current.getClass().getSimpleName()).append(':').append(current.getOpcode()).append(' ');
-            current = firstExecutable(current.getNext());
-        }
-        return out.toString().trim();
+        throw new IllegalStateException("Could not locate synthetic empty catch: " + context);
     }
 
     private static AbstractInsnNode firstExecutable(AbstractInsnNode instruction) {
@@ -590,57 +653,10 @@ public final class ManiacJarPatcher154 implements Opcodes {
         return current;
     }
 
-    private static boolean isEmptyCatchHandler(LabelNode handler, MethodNode method) {
-        AbstractInsnNode first = firstExecutable(handler.getNext());
-        if (first == null) return true;
-
-        boolean storesOrDiscardsException =
-                first instanceof VarInsnNode variable && variable.getOpcode() == ASTORE
-                || first.getOpcode() == POP;
-        if (!storesOrDiscardsException) return false;
-
-        AbstractInsnNode next = firstExecutable(first.getNext());
-        while (next != null && next.getOpcode() == NOP) {
-            next = firstExecutable(next.getNext());
-        }
-        if (next == null) return true;
-
-        int opcode = next.getOpcode();
-        if (opcode == GOTO || opcode == RETURN || opcode == ATHROW) return true;
-
-        // Empty source catches commonly fall through to the same continuation
-        // as the successful try path. Only count a join label targeted from the
-        // protected region belonging to this exact handler.
-        for (AbstractInsnNode raw = first.getNext(); raw != null; raw = raw.getNext()) {
-            if (raw instanceof FrameNode || raw instanceof LineNumberNode) continue;
-            if (raw instanceof LabelNode label) {
-                if (isNormalFlowJoinForHandler(method, handler, label)) return true;
-                continue;
-            }
-            break;
-        }
-        return false;
+    private record SourceCatchSpec(Set<String> types, boolean empty, int sourceLine) {
     }
 
-    private static boolean isNormalFlowJoinForHandler(MethodNode method, LabelNode handler,
-                                                       LabelNode target) {
-        for (TryCatchBlockNode block : method.tryCatchBlocks) {
-            if (block.handler != handler) continue;
-            boolean inProtectedRegion = false;
-            for (AbstractInsnNode current = method.instructions.getFirst(); current != null;
-                 current = current.getNext()) {
-                if (current == block.start) inProtectedRegion = true;
-                if (current == block.end) break;
-                if (!inProtectedRegion) continue;
-
-                if (current instanceof JumpInsnNode jump && jump.label == target) return true;
-                if (current instanceof org.objectweb.asm.tree.TableSwitchInsnNode table
-                        && (table.dflt == target || table.labels.contains(target))) return true;
-                if (current instanceof org.objectweb.asm.tree.LookupSwitchInsnNode lookup
-                        && (lookup.dflt == target || lookup.labels.contains(target))) return true;
-            }
-        }
-        return false;
+    private record CatchHandlerGroup(LabelNode handler, Set<String> types) {
     }
 
     private static void makeNestedDataTypesAccessible(Map<String, ClassNode> classes, ClassNode main) {

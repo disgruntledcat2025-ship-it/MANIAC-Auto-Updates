@@ -30,7 +30,6 @@ import org.objectweb.asm.tree.ClassNode;
 import org.objectweb.asm.tree.FieldInsnNode;
 import org.objectweb.asm.tree.FieldNode;
 import org.objectweb.asm.tree.FrameNode;
-import org.objectweb.asm.tree.Handle;
 import org.objectweb.asm.tree.InsnList;
 import org.objectweb.asm.tree.InsnNode;
 import org.objectweb.asm.tree.InvokeDynamicInsnNode;
@@ -678,7 +677,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
                 || !entries.containsKey(ERROR_LOGGER + ".class")) {
             throw new IllegalStateException("One or more service classes are missing from the output.");
         }
-        if (stateFields != ((ClassNode) new ClassNode()).fields.size() && stateFields < 35) {
+        if (stateFields < 35) {
             throw new IllegalStateException("GameState field verification failed.");
         }
         if (roundService.methods.size() < 10 || lootService.methods.size() < 10) {

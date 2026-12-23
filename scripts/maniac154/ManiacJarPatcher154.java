@@ -511,10 +511,27 @@ public final class ManiacJarPatcher154 implements Opcodes {
     }
 
     private static void injectOtherEmptyCatchLogging(Map<String, ClassNode> classes) {
+        Set<String> classesWithSourceEmptyCatches = Set.of(
+            "com/maniacgamemod/ManiacClientApi",
+            "com/maniacgamemod/social/ManiacSocialServerPackets",
+            "com/maniacgamemod/client/ManiacSkinIntegration",
+            "com/maniacgamemod/client/ManiacSettingsScreen",
+            "com/maniacgamemod/client/ManiacVoiceClient",
+            "com/maniacgamemod/client/ManiacSocialAudioDevices",
+            "com/maniacgamemod/client/NewYearSnowOverlay",
+            "com/maniacgamemod/client/SurvivorStaminaClientEvents",
+            "com/maniacgamemod/client/ManualRoleOverlay",
+            "com/maniacgamemod/client/ManiacSkinCatalogScreen",
+            "com/maniacgamemod/client/ManiacUiBlurEvents",
+            "com/maniacgamemod/client/ManiacCustomizationStudioScreen",
+            "com/maniacgamemod/client/ManiacPreviewModelHooks",
+            "com/maniacgamemod/client/NewYearSnowSettings",
+            "com/maniacgamemod/client/ManiacClientSettings"
+        );
         int total = 0;
         int sourceEmptyCandidates = 0;
         for (ClassNode owner : classes.values()) {
-            if (MAIN.equals(owner.name) || ERROR_LOGGER.equals(owner.name)) continue;
+            if (!classesWithSourceEmptyCatches.contains(owner.name)) continue;
             for (MethodNode method : owner.methods) {
                 Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
                 for (TryCatchBlockNode block : method.tryCatchBlocks) {

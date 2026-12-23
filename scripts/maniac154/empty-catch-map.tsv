@@ -38,14 +38,12 @@ com/maniacgamemod/client/ManiacSkinCatalogScreen	renderSkinPreview	Throwable	N	1
 com/maniacgamemod/client/ManiacSkinCatalogScreen	renderSkinPreview	Throwable	N	1804
 com/maniacgamemod/client/ManiacSkinCatalogScreen	renderSkinPreview	ReflectiveOperationException+RuntimeException	E	1819
 com/maniacgamemod/client/ManiacSkinCatalogScreen	renderSkinPreview	Throwable	E	1827
-com/maniacgamemod/client/ManiacSkinIntegration	close	Throwable	E	158
 com/maniacgamemod/client/ManiacSocialAudioDevices	refresh	NumberFormatException	E	67
 com/maniacgamemod/client/ManiacSocialAudioDevices	refresh	RuntimeException	E	90
 com/maniacgamemod/client/ManiacSocialAudioDevices	refresh	RuntimeException	E	95
 com/maniacgamemod/client/ManiacSocialAudioDevices	readProperties	IOException	E	289
 com/maniacgamemod/client/ManiacSocialAudioDevices	writeProperties	IOException	E	306
 com/maniacgamemod/client/ManiacUiBlurEvents	disable	Exception	E	61
-com/maniacgamemod/client/ManiacVoiceClient	startMicrophoneTest	RuntimeException	E	163
 com/maniacgamemod/client/ManiacVoiceClient	startMicrophoneTest	Exception	N	173
 com/maniacgamemod/client/ManiacVoiceClient	closeTestLines	RuntimeException	E	207
 com/maniacgamemod/client/ManiacVoiceClient	closeTestLines	RuntimeException	E	217

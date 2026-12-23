@@ -540,7 +540,7 @@ public final class ManiacJarPatcher154 implements Opcodes {
         // These two catches are represented by javac-generated methods/classes:
         // an AutoCloseable inner-class method and a lambda body. Their source map
         // entries are kept explicit so we do not broaden logging to unrelated catches.
-        mainCount += instrumentSpecialCatch(classes, instrumented,
+        supportCount += instrumentSpecialCatch(classes, instrumented,
                 "com/maniacgamemod/client/ManiacSkinIntegration$SkinOverride",
                 "close", Set.of("Throwable"),
                 "com.maniacgamemod.client.ManiacSkinIntegration$SkinOverride#close");

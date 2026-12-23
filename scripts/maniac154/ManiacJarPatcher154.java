@@ -517,11 +517,15 @@ public final class ManiacJarPatcher154 implements Opcodes {
             for (MethodNode method : owner.methods) {
                 Set<LabelNode> visitedHandlers = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
                 for (TryCatchBlockNode block : method.tryCatchBlocks) {
-                    if (!visitedHandlers.add(block.handler) || !isEmptyCatchHandler(block.handler)) continue;
+                    if (!visitedHandlers.add(block.handler)) continue;
+                    String context = owner.name.replace('/', '.') + "#" + method.name + method.desc;
+                    if (!isEmptyCatchHandler(block.handler)) {
+                        System.out.println("CATCH_REVIEW " + context + " :: " + describeHandler(block.handler));
+                        continue;
+                    }
                     AbstractInsnNode insertion = firstExecutable(block.handler.getNext());
                     if (insertion == null) continue;
 
-                    String context = owner.name.replace('/', '.') + "#" + method.name + method.desc;
                     InsnList logging = new InsnList();
                     logging.add(new InsnNode(DUP));
                     logging.add(new LdcInsnNode(context));
@@ -537,6 +541,17 @@ public final class ManiacJarPatcher154 implements Opcodes {
             throw new IllegalStateException("Expected 50 additional empty catch handlers outside ManiacGameMod, found " + total);
         }
         System.out.println("PASS: " + total + " remaining empty catches log at DEBUG with class/method context.");
+    }
+
+    private static String describeHandler(LabelNode handler) {
+        StringBuilder out = new StringBuilder();
+        AbstractInsnNode current = firstExecutable(handler.getNext());
+        int shown = 0;
+        while (current != null && shown++ < 8) {
+            out.append(current.getClass().getSimpleName()).append(':').append(current.getOpcode()).append(' ');
+            current = firstExecutable(current.getNext());
+        }
+        return out.toString().trim();
     }
 
     private static AbstractInsnNode firstExecutable(AbstractInsnNode instruction) {

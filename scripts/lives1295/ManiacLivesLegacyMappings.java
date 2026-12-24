@@ -23,7 +23,7 @@ import net.minecraftforge.registries.MissingMappingsEvent;
  * entries, while preserving the former taser charger as a uniquely named
  * Lives-only block/item/menu/BE.
  */
-@Mod.EventBusSubscriber(modid = "maniaclives", bus = Mod.EventBusSubscriber.Bus.MOD)
+@Mod.EventBusSubscriber(modid = "maniaclives", bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class ManiacLivesLegacyMappings {
     private ManiacLivesLegacyMappings() {
     }

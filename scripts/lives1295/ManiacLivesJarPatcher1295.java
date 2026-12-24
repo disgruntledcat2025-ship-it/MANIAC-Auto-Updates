@@ -672,7 +672,7 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
         if (!metadata.contains("version=\"" + LIVES_VERSION + "\"")
                 || !metadata.contains("versionRange=\"[1.0.152,)\"")
                 || !metadata.contains("modId=\"maniaclives\"")) {
-            throw new IllegalStateException("Lives 1.2.94 metadata or dependency range is invalid.");
+            throw new IllegalStateException("Lives metadata or dependency range is invalid.");
         }
 
         verifyAliasInitializer(require(output, LIVES_CONTENT + ".class"),

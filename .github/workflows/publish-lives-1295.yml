@@ -1,10 +1,10 @@
-name: Publish Maniac Lives 1.2.95 — medkit linkage fix
+name: Publish Maniac Lives 1.2.96 — MissingMappings Forge bus fix
 
 on:
   push:
-    branches: [ fix/maniac-lives-1.2.95-medkit-linkage ]
+    branches: [ fix/maniac-lives-1.2.96-missing-mappings-forge-bus ]
     paths:
-      - "TEMP-LIVES-1295-MEDKIT-LINKAGE-FIX"
+      - "TEMP-LIVES-1296-MISSING-MAPPINGS-FORGE-BUS-FIX"
       - "scripts/lives1295/**"
       - ".github/workflows/publish-lives-1295.yml"
   workflow_dispatch:
@@ -73,7 +73,7 @@ jobs:
                   mavenCentral()
               }
           }
-          rootProject.name = 'maniaclives-1.2.95-shared-gameplay-systems'
+          rootProject.name = 'maniaclives-1.2.96-shared-gameplay-systems'
           EOF
 
           cat > patch/build.gradle <<'EOF'
@@ -83,8 +83,8 @@ jobs:
           }
 
           group = 'com.nikita.maniaclives'
-          version = '1.2.95'
-          base { archivesName = 'maniaclives-1.2.95-shared-gameplay-helper' }
+          version = '1.2.96'
+          base { archivesName = 'maniaclives-1.2.96-shared-gameplay-helper' }
           java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
           sourceSets {
@@ -118,11 +118,11 @@ jobs:
           }
 
           tasks.named('jar', Jar).configure {
-              archiveFileName = 'maniaclives-1.2.95-shared-gameplay-helper.jar'
+              archiveFileName = 'maniaclives-1.2.96-shared-gameplay-helper.jar'
               finalizedBy 'reobfJar'
           }
 
-          tasks.register('runLivesPatcher1294', JavaExec) {
+          tasks.register('runLivesPatcher1296', JavaExec) {
               dependsOn tasks.named('compilePatcherJava'), tasks.named('reobfJar')
               classpath = sourceSets.patcher.runtimeClasspath
               mainClass = 'com.nikita.maniaclives.tools.ManiacLivesJarPatcher1295'
@@ -152,15 +152,15 @@ jobs:
         shell: bash
         run: |
           cd patch
-          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace runLivesPatcher1294 \
+          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace runLivesPatcher1296 \
             -PmainJar="$GITHUB_WORKSPACE/dist/main-base.jar" \
             -PlivesJar="$GITHUB_WORKSPACE/dist/lives-base.jar" \
-            -PoutputJar="$GITHUB_WORKSPACE/dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar"
+            -PoutputJar="$GITHUB_WORKSPACE/dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar"
           cd ..
-          test -s dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
-          unzip -t dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
-          sha256sum dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar \
-            > dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
+          test -s dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
+          unzip -t dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
+          sha256sum dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar \
+            > dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
 
       - name: Verify no duplicate gameplay classes or asset payloads remain
         shell: bash
@@ -173,7 +173,7 @@ jobs:
 
           main_path = Path("dist/main-base.jar")
           lives_base_path = Path("dist/lives-base.jar")
-          output_path = Path("dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar")
+          output_path = Path("dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar")
 
           with ZipFile(main_path) as main, ZipFile(lives_base_path) as old, ZipFile(output_path) as new:
               main_names = set(main.namelist())
@@ -220,7 +220,7 @@ jobs:
 
               metadata = new.read("META-INF/mods.toml").decode("utf-8", "replace")
               assert 'modId="maniaclives"' in metadata
-              assert 'version="1.2.95"' in metadata
+              assert 'version="1.2.96"' in metadata
               assert 'versionRange="[1.0.152,)"' in metadata
 
               required = [
@@ -262,15 +262,15 @@ jobs:
               print(f"PASS: {len(required)} helper classes packaged and unique taser charger resources preserved")
           PY
 
-          sha256sum dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar > dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
+          sha256sum dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar > dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
 
           BASE_SIZE=$(stat -c '%s' dist/lives-base.jar)
-          NEW_SIZE=$(stat -c '%s' dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar)
+          NEW_SIZE=$(stat -c '%s' dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar)
           SAVED=$((BASE_SIZE-NEW_SIZE))
-          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256)
+          HASH=$(cut -d' ' -f1 dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256)
 
-          cat > dist/QA-LIVES-1294-RU.txt <<EOF
-          Maniac Lives 1.2.95 — исправление linkage MedkitItem
+          cat > dist/QA-LIVES-1296-RU.txt <<EOF
+          Maniac Lives 1.2.96 — исправление MissingMappingsEvent event bus
 
           База MANIAC: 1.0.152
           База Maniac Lives: 1.2.93
@@ -300,26 +300,26 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-LIVES-1294-SHARED-GAMEPLAY-QA
+          name: MANIAC-LIVES-1296-SHARED-GAMEPLAY-QA
           path: |
-            dist/QA-LIVES-1294-RU.txt
-            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
+            dist/QA-LIVES-1296-RU.txt
+            dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
           if-no-files-found: error
 
       - name: Upload corrected Maniac Lives JAR for direct download
         uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-LIVES-1.2.95-CORRECTED-JAR
+          name: MANIAC-LIVES-1.2.96-CORRECTED-JAR
           path: |
-            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
-            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
+            dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
+            dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
           if-no-files-found: error
 
-      - name: Publish Maniac Lives 1.2.95
+      - name: Publish Maniac Lives 1.2.96
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: maniaclives-1.2.95
-          name: Maniac Lives 1.2.95 — medkit linkage fix
+          tag_name: maniaclives-1.2.96
+          name: Maniac Lives 1.2.96 — MissingMappings Forge event bus fix
           target_commitish: ${{ github.sha }}
           generate_release_notes: false
           body: |
@@ -332,40 +332,6 @@ jobs:
             - Reuse MANIAC repair animation and camera handling; no second repair event system remains.
             - CI verifies exact input JAR hashes, helper wiring, registry migrations, duplicate class/resource removal and archive integrity. Full in-game migration testing remains separate.
           files: |
-            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
-            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
-            dist/QA-LIVES-1294-RU.txt
-
-      - name: Update updater manifest
-        shell: bash
-        run: |
-          git fetch origin main
-          git reset --hard origin/main
-          python3 - <<'PY'
-          import hashlib, json
-          from pathlib import Path
-
-          jar = Path('dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar')
-          path = Path('manifest.json')
-          data = json.loads(path.read_text(encoding='utf-8'))
-          entry = next((x for x in data.setdefault('mods', []) if x.get('name') == 'Maniac Lives'), None)
-          if entry is None:
-              entry = {'name': 'Maniac Lives'}
-              data['mods'].append(entry)
-          entry.update({
-              'version': '1.2.95',
-              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.95/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar',
-              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
-              'fileName': 'maniaclives.jar'
-          })
-          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
-          PY
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add manifest.json
-          if git diff --cached --quiet; then
-            echo "Updater manifest already contains Maniac Lives 1.2.95."
-          else
-            git commit -m "Publish Maniac Lives 1.2.95 shared MANIAC gameplay systems"
-            git push
-          fi
+            dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
+            dist/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
+            dist/QA-LIVES-1296-RU.txt

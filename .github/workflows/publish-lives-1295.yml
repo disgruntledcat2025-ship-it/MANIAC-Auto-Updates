@@ -306,6 +306,15 @@ jobs:
             dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
           if-no-files-found: error
 
+      - name: Upload corrected Maniac Lives JAR for direct download
+        uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-LIVES-1.2.95-CORRECTED-JAR
+          path: |
+            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar
+            dist/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar.sha256
+          if-no-files-found: error
+
       - name: Publish Maniac Lives 1.2.95
         uses: softprops/action-gh-release@v2
         with:

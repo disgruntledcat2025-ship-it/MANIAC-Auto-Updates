@@ -25,7 +25,7 @@ import java.util.jar.JarOutputStream;
 public final class ManiacLivesJarPatcher1295 implements Opcodes {
     private static final String MAIN_VERSION = "1.0.152";
     private static final String LIVES_BASE_VERSION = "1.2.93";
-    private static final String LIVES_VERSION = "1.2.94";
+    private static final String LIVES_VERSION = "1.2.95";
 
     private static final String MAIN_SHA =
             "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a";

@@ -1,0 +1,122 @@
+name: Inspect MANIAC GeneratorBlockEntity field signature
+
+on:
+  push:
+    branches: [ inspect/maniac-generator-classformaterror ]
+    paths:
+      - ".github/workflows/inspect-maniac-generator-classformat.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Download exact MANIAC 1.0.152 and 1.0.153 releases
+        shell: bash
+        run: |
+          mkdir -p inspect
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.152/maniacgamemod-1.0.152-ATOMIC-SERVER-SETTINGS.jar" \
+            -o inspect/maniac-1.0.152.jar
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.153/maniacgamemod-1.0.153-DIRECT-INTERNAL-HOOK-API.jar" \
+            -o inspect/maniac-1.0.153.jar
+          echo "d9e96f01a66bafe051500332880ae50c8e8228f896bcf8ca6fcae95a05a2cc9a  inspect/maniac-1.0.152.jar" | sha256sum --check -
+          echo "c2b9e77619494b981a5efed86d7582d9f8fe3ccb8f1ae5ac191ecf888d66fe85  inspect/maniac-1.0.153.jar" | sha256sum --check -
+          unzip -t inspect/maniac-1.0.152.jar >/dev/null
+          unzip -t inspect/maniac-1.0.153.jar >/dev/null
+
+      - name: Compare GeneratorBlockEntity class bytes and field signatures
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from zipfile import ZipFile
+          from pathlib import Path
+          import hashlib, struct
+
+          CLASS = "com/maniacgamemod/block/entity/GeneratorBlockEntity.class"
+
+          def parse_class(data):
+              pos = 0
+              def u1():
+                  nonlocal pos
+                  v = data[pos]; pos += 1; return v
+              def u2():
+                  nonlocal pos
+                  v = struct.unpack_from(">H", data, pos)[0]; pos += 2; return v
+              def u4():
+                  nonlocal pos
+                  v = struct.unpack_from(">I", data, pos)[0]; pos += 4; return v
+              magic = u4()
+              if magic != 0xCAFEBABE: raise ValueError("Not a classfile")
+              minor, major = u2(), u2()
+              cp_count = u2()
+              cp = [None] * cp_count
+              i = 1
+              while i < cp_count:
+                  tag = u1()
+                  if tag == 1:
+                      n = u2(); cp[i] = ("utf8", data[pos:pos+n].decode("utf-8", "replace")); pos += n
+                  elif tag in (3, 4): pos += 4
+                  elif tag in (5, 6): pos += 8; i += 1
+                  elif tag in (7, 8, 16, 19, 20): cp[i] = (tag, u2())
+                  elif tag in (9, 10, 11, 12, 17, 18): pos += 4
+                  elif tag == 15: pos += 3
+                  else: raise ValueError(f"Unknown constant-pool tag {tag} at #{i}")
+                  i += 1
+              def utf(idx):
+                  v = cp[idx]
+                  return v[1] if v and v[0] == "utf8" else f"<cp:{idx}>"
+              access = u2(); this_idx = u2(); super_idx = u2()
+              iface_count = u2(); pos += 2 * iface_count
+              fields = []
+              for _ in range(u2()):
+                  flags, name_idx, desc_idx, ac = u2(), u2(), u2(), u2()
+                  attrs = []
+                  for _ in range(ac):
+                      aname = utf(u2()); length = u4()
+                      payload = data[pos:pos+length]; pos += length
+                      if aname == "Signature" and length == 2:
+                          sig_idx = struct.unpack(">H", payload)[0]
+                          attrs.append((aname, utf(sig_idx)))
+                  fields.append({"name":utf(name_idx),"descriptor":utf(desc_idx),"flags":hex(flags),"attributes":attrs})
+              return {"major":major,"fields":fields}
+          
+          reports={}
+          class_bytes={}
+          for version in ("1.0.152","1.0.153"):
+              with ZipFile(f"inspect/maniac-{version}.jar") as z:
+                  raw=z.read(CLASS)
+              class_bytes[version]=raw
+              parsed=parse_class(raw)
+              reports[version]={"sha256":hashlib.sha256(raw).hexdigest(),"size":len(raw),"major":parsed["major"],"fields":[f for f in parsed["fields"] if f["name"]=="GENERIC"]}
+              Path(f"inspect/GeneratorBlockEntity-{version}.javap.txt").write_text("",encoding="utf-8")
+          reports["same_class_bytes"]=class_bytes["1.0.152"]==class_bytes["1.0.153"]
+          Path("inspect/class-signature-report.json").write_text(__import__("json").dumps(reports,indent=2),encoding="utf-8")
+          print(__import__("json").dumps(reports,indent=2))
+          PY
+
+          for VERSION in 1.0.152 1.0.153; do
+            javap -classpath "inspect/maniac-$VERSION.jar" -p -v \
+              com.maniacgamemod.block.entity.GeneratorBlockEntity \
+              > "inspect/GeneratorBlockEntity-$VERSION.javap.txt" 2>&1 || true
+          done
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MANIAC-GENERATOR-CLASSFORMAT-DIAGNOSTIC
+          path: |
+            inspect/class-signature-report.json
+            inspect/GeneratorBlockEntity-1.0.152.javap.txt
+            inspect/GeneratorBlockEntity-1.0.153.javap.txt
+          if-no-files-found: error

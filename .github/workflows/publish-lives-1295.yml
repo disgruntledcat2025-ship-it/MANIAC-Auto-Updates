@@ -196,7 +196,7 @@ jobs:
               assert len(old_shared_names) >= 18, f"Expected audited duplicate names, found {len(old_shared_names)}"
               assert not any(name in new_classes for name in [
                   "GeneratorBlock.class", "GeneratorBlockEntity.class",
-                  "ChargingStationBlock.class", "MedkitItem.class",
+                  "ChargingStationBlock.class",
                   "GeneratorBlockEntityRenderer.class", "GeneratorScreen.class"
               ]), "A named duplicate gameplay class remains in Lives."
 

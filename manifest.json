@@ -9,9 +9,9 @@
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.95",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.95/maniaclives-1.2.95-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar",
-      "sha256": "303b8bf22f464f1d38d8c1b1a969c673e0dfe9dec80abf8be60c9aa24f42421e",
+      "version": "1.2.96",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.96/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar",
+      "sha256": "f09a1bc69d62d0bcb1536366cae0c8e8444dfbd8ba852da6a708993c01c19988",
       "fileName": "maniaclives.jar"
     }
   ]

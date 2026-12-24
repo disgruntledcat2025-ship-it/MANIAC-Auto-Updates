@@ -22,7 +22,7 @@ import java.util.jar.JarEntry;
 import java.util.jar.JarFile;
 import java.util.jar.JarOutputStream;
 
-public final class ManiacLivesJarPatcher1294 implements Opcodes {
+public final class ManiacLivesJarPatcher1295 implements Opcodes {
     private static final String MAIN_VERSION = "1.0.152";
     private static final String LIVES_BASE_VERSION = "1.2.93";
     private static final String LIVES_VERSION = "1.2.94";
@@ -62,7 +62,7 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
             LIVES + "data/GeneratorRepairProgressData$1",
             LIVES + "menu/GeneratorMenu$1",
             LIVES + "menu/GeneratorMenu$2",
-            LIVES + "item/ModItems$1",
+            LIVES + "item/ModItems$1"
     );
 
     private static final Set<String> REMOVE_PREFIXES = Set.of(
@@ -102,7 +102,7 @@ public final class ManiacLivesJarPatcher1294 implements Opcodes {
 
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
-    private ManiacLivesJarPatcher1294() {
+    private ManiacLivesJarPatcher1295() {
     }
 
     public static void main(String[] args) throws Exception {

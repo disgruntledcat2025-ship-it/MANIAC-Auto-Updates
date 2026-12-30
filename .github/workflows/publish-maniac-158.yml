@@ -1,10 +1,9 @@
-name: Publish MANIAC 1.0.159 — Darker UI
+name: Publish compatible MANIAC + Maniac Lives pair
 
 on:
   push:
     branches: [ main ]
     paths:
-      - "maniacgamemod-1.0.159-source.zip"
       - ".github/workflows/publish-maniac-158.yml"
   workflow_dispatch:
 
@@ -14,76 +13,110 @@ permissions:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
-      - name: Patch verified MANIAC 1.0.158 JAR with the cycle fix
+      - name: Download the last matching releases
         shell: bash
         run: |
-          mkdir -p "$GITHUB_WORKSPACE/dist"
+          mkdir -p dist
           curl --fail --location --retry 4 --retry-all-errors \
-            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.158/maniacgamemod-1.0.158-DARKER.jar" \
-            -o "$RUNNER_TEMP/maniacgamemod-1.0.158-DARKER.jar"
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.159/maniacgamemod-1.0.159-DARKER.jar" \
+            -o "$RUNNER_TEMP/maniacgamemod-base.jar"
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.90/maniaclives-1.2.90-LOCALIZATION.jar" \
+            -o "$RUNNER_TEMP/maniaclives-base.jar"
+
+      - name: Patch metadata and verify cross-mod classes
+        shell: bash
+        run: |
           python3 - <<'PY'
           import os
           from pathlib import Path
           from zipfile import ZIP_DEFLATED, ZipFile
 
-          source = Path(os.environ["RUNNER_TEMP"]) / "maniacgamemod-1.0.158-DARKER.jar"
-          output = Path("dist/maniacgamemod-1.0.159-DARKER.jar")
-          with ZipFile(source) as zin, ZipFile(output, "w", ZIP_DEFLATED) as zout:
-              names = zin.namelist()
-              if "META-INF/mods.toml" not in names:
-                  raise SystemExit("META-INF/mods.toml is missing from the base JAR")
-              for info in zin.infolist():
-                  data = zin.read(info.filename)
-                  if info.filename == "META-INF/mods.toml":
-                      text = data.decode("utf-8")
-                      if 'version="1.0.158"' not in text:
-                          raise SystemExit("Base mod version is not 1.0.158")
-                      text = text.replace('version="1.0.158"', 'version="1.0.159"', 1)
-                      lines = text.splitlines()
-                      dep = next((i for i, line in enumerate(lines) if line.strip() == 'modId="maniaclives"'), None)
-                      if dep is None:
-                          raise SystemExit("Maniac Lives dependency is missing")
-                      section_start = max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniacgamemod]]")
-                      section_end = next((i for i in range(dep + 1, len(lines)) if lines[i].startswith("[[")), len(lines))
-                      order = next((i for i in range(section_start, section_end) if lines[i].startswith("ordering=")), None)
-                      if order is None:
-                          raise SystemExit("Maniac Lives dependency ordering is missing")
-                      lines[order] = 'ordering="NONE"'
-                      data = ("\n".join(lines) + "\n").encode("utf-8")
-                  zout.writestr(info, data)
+          temp = Path(os.environ["RUNNER_TEMP"])
+          def patch(source, output, old_version, new_version, target_mod, ordering):
+              with ZipFile(source) as zin:
+                  names = set(zin.namelist())
+                  if "META-INF/mods.toml" not in names:
+                      raise SystemExit(f"mods.toml missing in {source.name}")
+                  if source.name == "maniaclives-base.jar":
+                      if "com/nikita/maniaclives/SpecialFrames.class" not in names:
+                          raise SystemExit("Lives 1.2.90 does not provide SpecialFrames")
+                      if any(b"ManiacIntegration$LivesApi" in zin.read(n) for n in names if n.endswith(".class")):
+                          raise SystemExit("Lives base unexpectedly requires the newer main API")
+                  text = zin.read("META-INF/mods.toml").decode("utf-8")
+                  old = f'version="{old_version}"'
+                  if old not in text:
+                      raise SystemExit(f"Expected {old} in {source.name}")
+                  text = text.replace(old, f'version="{new_version}"', 1)
+                  lines = text.splitlines()
+                  dep = next((i for i, line in enumerate(lines) if line.strip() == f'modId="{target_mod}"'), None)
+                  if dep is None:
+                      raise SystemExit(f"Dependency {target_mod} missing in {source.name}")
+                  start = max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniacgamemod]]" if source.name == "maniacgamemod-base.jar") if source.name == "maniacgamemod-base.jar" else max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniaclives]]")
+                  end = next((i for i in range(dep + 1, len(lines)) if lines[i].startswith("[[")), len(lines))
+                  order = next((i for i in range(start, end) if lines[i].startswith("ordering=")), None)
+                  if order is None:
+                      raise SystemExit(f"Dependency ordering missing in {source.name}")
+                  lines[order] = f'ordering="{ordering}"'
+                  with ZipFile(output, "w", ZIP_DEFLATED) as zout:
+                      for info in zin.infolist():
+                          data = zin.read(info.filename)
+                          if info.filename == "META-INF/mods.toml":
+                              data = ("\n".join(lines) + "\n").encode("utf-8")
+                          zout.writestr(info, data)
+
+          main_in = temp / "maniacgamemod-base.jar"
+          lives_in = temp / "maniaclives-base.jar"
+          main_out = Path("dist/maniacgamemod-1.0.160-DARKER.jar")
+          lives_out = Path("dist/maniaclives-1.2.97-COMPAT.jar")
+          patch(main_in, main_out, "1.0.159", "1.0.160", "maniaclives", "AFTER")
+          patch(lives_in, lives_out, "1.2.90", "1.2.97", "maniacgamemod", "NONE")
           PY
-          unzip -t dist/maniacgamemod-1.0.159-DARKER.jar
-          unzip -p dist/maniacgamemod-1.0.159-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniaclives"' | grep -F 'ordering="NONE"'
-          sha256sum dist/maniacgamemod-1.0.159-DARKER.jar > dist/maniacgamemod-1.0.159-DARKER.jar.sha256
+          unzip -t dist/maniacgamemod-1.0.160-DARKER.jar
+          unzip -t dist/maniaclives-1.2.97-COMPAT.jar
+          unzip -p dist/maniacgamemod-1.0.160-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniaclives"' | grep -F 'ordering="AFTER"'
+          unzip -p dist/maniaclives-1.2.97-COMPAT.jar META-INF/mods.toml | grep -A4 -F 'modId="maniacgamemod"' | grep -F 'ordering="NONE"'
+          jar tf dist/maniaclives-1.2.97-COMPAT.jar | grep -F 'com/nikita/maniaclives/SpecialFrames.class'
+          sha256sum dist/maniacgamemod-1.0.160-DARKER.jar > dist/maniacgamemod-1.0.160-DARKER.jar.sha256
+          sha256sum dist/maniaclives-1.2.97-COMPAT.jar > dist/maniaclives-1.2.97-COMPAT.jar.sha256
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-1.0.159-DARKER
-          path: |
-            dist/maniacgamemod-1.0.159-DARKER.jar
-            dist/maniacgamemod-1.0.159-DARKER.jar.sha256
+          name: MANIAC-compatible-pair
+          path: dist/*
           if-no-files-found: error
 
-      - name: Publish MANIAC 1.0.159
+      - name: Publish MANIAC 1.0.160
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.159
-          name: MANIAC 1.0.159 — Darker UI
+          tag_name: v1.0.160
+          name: MANIAC 1.0.160 — compatible load order
           target_commitish: main
           generate_release_notes: false
           body: |
-            - Add a separately persisted Liquid Glass / Darker interface style.
-            - Apply the Darker surface system across MANIAC screens and inventory while preserving vanilla inventory interactions.
-            - Fix saved UI blur settings and MANIAC screen detection for blur events.
-            - Remove the cyclic load-order rule between MANIAC and Maniac Lives.
-            - Preserve the verified MANIAC 1.0.158 build and patch only its mod metadata for 1.0.159.
+            Compatible main mod update for the paired Maniac Lives 1.2.97 release.
+            Main loads after Lives, so the main mod's SpecialFrames calls resolve.
           files: |
-            dist/maniacgamemod-1.0.159-DARKER.jar
-            dist/maniacgamemod-1.0.159-DARKER.jar.sha256
+            dist/maniacgamemod-1.0.160-DARKER.jar
+            dist/maniacgamemod-1.0.160-DARKER.jar.sha256
+
+      - name: Publish Maniac Lives 1.2.97
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: maniaclives-1.2.97
+          name: Maniac Lives 1.2.97 — compatible pair
+          target_commitish: main
+          generate_release_notes: false
+          body: |
+            Compatibility release paired with MANIAC 1.0.160.
+            Restores the SpecialFrames class required by MANIAC and removes reciprocal load ordering.
+          files: |
+            dist/maniaclives-1.2.97-COMPAT.jar
+            dist/maniaclives-1.2.97-COMPAT.jar.sha256
 
       - name: Update updater manifest
         shell: bash
@@ -93,28 +126,18 @@ jobs:
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
-
-          jar = Path('dist/maniacgamemod-1.0.159-DARKER.jar')
-          path = Path('manifest.json')
-          data = json.loads(path.read_text(encoding='utf-8'))
-          entry = next((item for item in data.setdefault('mods', []) if item.get('name') == 'MANIAC'), None)
-          if entry is None:
-              entry = {'name': 'MANIAC'}
-              data['mods'].append(entry)
-          entry.update({
-              'version': '1.0.159',
-              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.159/maniacgamemod-1.0.159-DARKER.jar',
-              'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
-              'fileName': 'maniacgamemod.jar',
-          })
-          path.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+          data = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
+          updates = {
+              "MANIAC": ("1.0.160", "dist/maniacgamemod-1.0.160-DARKER.jar", "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.160/maniacgamemod-1.0.160-DARKER.jar", "maniacgamemod.jar"),
+              "Maniac Lives": ("1.2.97", "dist/maniaclives-1.2.97-COMPAT.jar", "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.97/maniaclives-1.2.97-COMPAT.jar", "maniaclives.jar"),
+          }
+          for name, (version, jar, url, filename) in updates.items():
+              entry = next(item for item in data["mods"] if item.get("name") == name)
+              entry.update(version=version, jarUrl=url, sha256=hashlib.sha256(Path(jar).read_bytes()).hexdigest(), fileName=filename)
+          Path("manifest.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          if git diff --cached --quiet; then
-            echo "Updater manifest already contains MANIAC 1.0.159."
-          else
-            git commit -m "Publish MANIAC 1.0.159 Darker UI"
-            git push origin HEAD:main
-          fi
+          git commit -m "Publish compatible MANIAC and Lives pair"
+          git push origin HEAD:main

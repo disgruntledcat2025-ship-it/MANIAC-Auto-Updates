@@ -37,6 +37,18 @@ jobs:
           mkdir -p "$RUNNER_TEMP/maniac162" dist
           unzip -q maniacgamemod-1.0.162-source.zip -d "$RUNNER_TEMP/maniac162"
           cd "$RUNNER_TEMP/maniac162/maniacgamemod-1.0.157"
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          properties = Path("gradle.properties")
+          if not properties.is_file():
+              raise SystemExit("gradle.properties is missing")
+          text = properties.read_text(encoding="utf-8")
+          text, count = re.subn(r"(?m)^mod_version=.*$", "mod_version=1.0.162", text)
+          if count != 1:
+              raise SystemExit(f"Expected exactly one mod_version property, found {count}")
+          properties.write_text(text, encoding="utf-8")
+          PY
           "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean build
           if [ -s build/reobfJar/output.jar ]; then
             cp build/reobfJar/output.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.162-DARKER.jar"
@@ -49,6 +61,7 @@ jobs:
           fi
           cd "$GITHUB_WORKSPACE"
           unzip -t dist/maniacgamemod-1.0.162-DARKER.jar
+          unzip -p dist/maniacgamemod-1.0.162-DARKER.jar META-INF/mods.toml | grep -F 'version="1.0.162"'
           unzip -p dist/maniacgamemod-1.0.162-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniaclives"' | grep -F 'ordering="AFTER"'
 
       - name: Patch matching Maniac Lives JAR
@@ -99,6 +112,7 @@ jobs:
           tag_name: v1.0.162
           name: MANIAC 1.0.162 — customization style selector
           target_commitish: main
+          overwrite_files: true
           generate_release_notes: false
           body: |
             Adds the Darker / Liquid Glass style switch to the header of the Customization window opened from the M menu.
@@ -114,6 +128,7 @@ jobs:
           tag_name: maniaclives-1.2.99
           name: Maniac Lives 1.2.99 — MANIAC compatibility
           target_commitish: main
+          overwrite_files: true
           generate_release_notes: false
           body: |
             Compatibility release paired with MANIAC 1.0.162.

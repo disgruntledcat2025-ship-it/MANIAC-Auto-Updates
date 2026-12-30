@@ -2,16 +2,16 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.159",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.159/maniacgamemod-1.0.159-DARKER.jar",
-      "sha256": "922b8511e793ac3e8facd9d7d561f9a2d7664e37fb6785f4a7710240a5d35653",
+      "version": "1.0.160",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.160/maniacgamemod-1.0.160-DARKER.jar",
+      "sha256": "ff78acd57c7b7998f6378643bf64296cfde31b20717eb61ad8e5f86d9999813c",
       "fileName": "maniacgamemod.jar"
     },
     {
       "name": "Maniac Lives",
-      "version": "1.2.96",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.96/maniaclives-1.2.96-SHARED-MANIAC-GAMEPLAY-SYSTEMS.jar",
-      "sha256": "f09a1bc69d62d0bcb1536366cae0c8e8444dfbd8ba852da6a708993c01c19988",
+      "version": "1.2.97",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.97/maniaclives-1.2.97-COMPAT.jar",
+      "sha256": "8db0e0d5cdd773746b66e279d65c0c560b6fade304860a5dac63a70a903da3ff",
       "fileName": "maniaclives.jar"
     }
   ]

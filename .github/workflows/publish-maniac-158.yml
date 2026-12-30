@@ -17,16 +17,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download the last matching releases
+      - name: Prepare matching Lives build from the MANIAC source archive
         shell: bash
         run: |
           mkdir -p dist
           curl --fail --location --retry 4 --retry-all-errors \
             "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.159/maniacgamemod-1.0.159-DARKER.jar" \
             -o "$RUNNER_TEMP/maniacgamemod-base.jar"
-          curl --fail --location --retry 4 --retry-all-errors \
-            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.90/maniaclives-1.2.90-LOCALIZATION.jar" \
-            -o "$RUNNER_TEMP/maniaclives-base.jar"
+          unzip -p maniacgamemod-1.0.159-source.zip maniacgamemod-1.0.157/libs/maniaclives-1.2.90.jar > "$RUNNER_TEMP/maniaclives-base.jar"
+          test -s "$RUNNER_TEMP/maniaclives-base.jar"
 
       - name: Patch metadata and verify cross-mod classes
         shell: bash
@@ -37,31 +36,34 @@ jobs:
           from zipfile import ZIP_DEFLATED, ZipFile
 
           temp = Path(os.environ["RUNNER_TEMP"])
-          def patch(source, output, old_version, new_version, target_mod, ordering):
+          def patch(source, output, old_version, new_version, is_lives):
               with ZipFile(source) as zin:
                   names = set(zin.namelist())
                   if "META-INF/mods.toml" not in names:
                       raise SystemExit(f"mods.toml missing in {source.name}")
-                  if source.name == "maniaclives-base.jar":
+                  if is_lives:
                       if "com/nikita/maniaclives/SpecialFrames.class" not in names:
-                          raise SystemExit("Lives 1.2.90 does not provide SpecialFrames")
+                          raise SystemExit("Matching Lives JAR does not provide SpecialFrames")
                       if any(b"ManiacIntegration$LivesApi" in zin.read(n) for n in names if n.endswith(".class")):
-                          raise SystemExit("Lives base unexpectedly requires the newer main API")
+                          raise SystemExit("Matching Lives JAR unexpectedly requires the newer main API")
                   text = zin.read("META-INF/mods.toml").decode("utf-8")
                   old = f'version="{old_version}"'
                   if old not in text:
                       raise SystemExit(f"Expected {old} in {source.name}")
                   text = text.replace(old, f'version="{new_version}"', 1)
                   lines = text.splitlines()
-                  dep = next((i for i, line in enumerate(lines) if line.strip() == f'modId="{target_mod}"'), None)
-                  if dep is None:
-                      raise SystemExit(f"Dependency {target_mod} missing in {source.name}")
-                  start = max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniacgamemod]]" if source.name == "maniacgamemod-base.jar") if source.name == "maniacgamemod-base.jar" else max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniaclives]]")
-                  end = next((i for i in range(dep + 1, len(lines)) if lines[i].startswith("[[")), len(lines))
-                  order = next((i for i in range(start, end) if lines[i].startswith("ordering=")), None)
-                  if order is None:
-                      raise SystemExit(f"Dependency ordering missing in {source.name}")
-                  lines[order] = f'ordering="{ordering}"'
+                  if is_lives:
+                      lines.extend(["", "[[dependencies.maniaclives]]", 'modId="maniacgamemod"', "mandatory=true", 'versionRange="[1.0.160,)"', 'ordering="NONE"', 'side="BOTH"'])
+                  else:
+                      dep = next((i for i, line in enumerate(lines) if line.strip() == 'modId="maniaclives"'), None)
+                      if dep is None:
+                          raise SystemExit("MANIAC dependency on Lives is missing")
+                      start = max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniacgamemod]]")
+                      end = next((i for i in range(dep + 1, len(lines)) if lines[i].startswith("[[")), len(lines))
+                      order = next((i for i in range(start, end) if lines[i].startswith("ordering=")), None)
+                      if order is None:
+                          raise SystemExit("MANIAC dependency ordering is missing")
+                      lines[order] = 'ordering="AFTER"'
                   with ZipFile(output, "w", ZIP_DEFLATED) as zout:
                       for info in zin.infolist():
                           data = zin.read(info.filename)
@@ -69,17 +71,13 @@ jobs:
                               data = ("\n".join(lines) + "\n").encode("utf-8")
                           zout.writestr(info, data)
 
-          main_in = temp / "maniacgamemod-base.jar"
-          lives_in = temp / "maniaclives-base.jar"
-          main_out = Path("dist/maniacgamemod-1.0.160-DARKER.jar")
-          lives_out = Path("dist/maniaclives-1.2.97-COMPAT.jar")
-          patch(main_in, main_out, "1.0.159", "1.0.160", "maniaclives", "AFTER")
-          patch(lives_in, lives_out, "1.2.90", "1.2.97", "maniacgamemod", "NONE")
+          patch(temp / "maniacgamemod-base.jar", Path("dist/maniacgamemod-1.0.160-DARKER.jar"), "1.0.159", "1.0.160", False)
+          patch(temp / "maniaclives-base.jar", Path("dist/maniaclives-1.2.97-COMPAT.jar"), "1.2.90", "1.2.97", True)
           PY
           unzip -t dist/maniacgamemod-1.0.160-DARKER.jar
           unzip -t dist/maniaclives-1.2.97-COMPAT.jar
           unzip -p dist/maniacgamemod-1.0.160-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniaclives"' | grep -F 'ordering="AFTER"'
-          unzip -p dist/maniaclives-1.2.97-COMPAT.jar META-INF/mods.toml | grep -A4 -F 'modId="maniacgamemod"' | grep -F 'ordering="NONE"'
+          unzip -p dist/maniaclives-1.2.97-COMPAT.jar META-INF/mods.toml | grep -A6 -F 'modId="maniacgamemod"' | grep -F 'ordering="NONE"'
           jar tf dist/maniaclives-1.2.97-COMPAT.jar | grep -F 'com/nikita/maniaclives/SpecialFrames.class'
           sha256sum dist/maniacgamemod-1.0.160-DARKER.jar > dist/maniacgamemod-1.0.160-DARKER.jar.sha256
           sha256sum dist/maniaclives-1.2.97-COMPAT.jar > dist/maniaclives-1.2.97-COMPAT.jar.sha256
@@ -98,8 +96,8 @@ jobs:
           target_commitish: main
           generate_release_notes: false
           body: |
-            Compatible main mod update for the paired Maniac Lives 1.2.97 release.
-            Main loads after Lives, so the main mod's SpecialFrames calls resolve.
+            Compatibility release paired with Maniac Lives 1.2.97.
+            MANIAC loads after Lives so its SpecialFrames calls resolve.
           files: |
             dist/maniacgamemod-1.0.160-DARKER.jar
             dist/maniacgamemod-1.0.160-DARKER.jar.sha256
@@ -113,7 +111,7 @@ jobs:
           generate_release_notes: false
           body: |
             Compatibility release paired with MANIAC 1.0.160.
-            Restores the SpecialFrames class required by MANIAC and removes reciprocal load ordering.
+            Includes the SpecialFrames API required by MANIAC and has no reciprocal load-order rule.
           files: |
             dist/maniaclives-1.2.97-COMPAT.jar
             dist/maniaclives-1.2.97-COMPAT.jar.sha256

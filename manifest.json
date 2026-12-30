@@ -2,9 +2,9 @@
   "mods": [
     {
       "name": "MANIAC",
-      "version": "1.0.158",
-      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.158/maniacgamemod-1.0.158-DARKER.jar",
-      "sha256": "202fce4f1aae2b0d8f864755b3693d58e280fb4ca21f517a84d506933d31b4e5",
+      "version": "1.0.159",
+      "jarUrl": "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.159/maniacgamemod-1.0.159-DARKER.jar",
+      "sha256": "922b8511e793ac3e8facd9d7d561f9a2d7664e37fb6785f4a7710240a5d35653",
       "fileName": "maniacgamemod.jar"
     },
     {

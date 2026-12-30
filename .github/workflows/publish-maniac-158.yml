@@ -18,39 +18,46 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Gradle 8.8
+      - name: Patch verified MANIAC 1.0.158 JAR with the cycle fix
         shell: bash
         run: |
-          curl --fail --location --retry 4 --retry-all-errors \
-            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
-            -o "$RUNNER_TEMP/gradle.zip"
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-
-      - name: Build and verify MANIAC 1.0.159
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/maniac159"
-          unzip -q maniacgamemod-1.0.159-source.zip -d "$RUNNER_TEMP/maniac159"
-          cd "$RUNNER_TEMP/maniac159/maniacgamemod-1.0.157"
-          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean build
           mkdir -p "$GITHUB_WORKSPACE/dist"
-          if [ -s build/reobfJar/output.jar ]; then
-            cp build/reobfJar/output.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.159-DARKER.jar"
-          elif [ -s build/libs/maniacgamemod-1.0.159.jar ]; then
-            cp build/libs/maniacgamemod-1.0.159.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.159-DARKER.jar"
-          else
-            echo "ForgeGradle did not produce the expected distributable JAR." >&2
-            find build -type f -name '*.jar' -print
-            exit 1
-          fi
-          cd "$GITHUB_WORKSPACE"
+          curl --fail --location --retry 4 --retry-all-errors \
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.158/maniacgamemod-1.0.158-DARKER.jar" \
+            -o "$RUNNER_TEMP/maniacgamemod-1.0.158-DARKER.jar"
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          source = Path(os.environ["RUNNER_TEMP"]) / "maniacgamemod-1.0.158-DARKER.jar"
+          output = Path("dist/maniacgamemod-1.0.159-DARKER.jar")
+          with ZipFile(source) as zin, ZipFile(output, "w", ZIP_DEFLATED) as zout:
+              names = zin.namelist()
+              if "META-INF/mods.toml" not in names:
+                  raise SystemExit("META-INF/mods.toml is missing from the base JAR")
+              for info in zin.infolist():
+                  data = zin.read(info.filename)
+                  if info.filename == "META-INF/mods.toml":
+                      text = data.decode("utf-8")
+                      if 'version="1.0.158"' not in text:
+                          raise SystemExit("Base mod version is not 1.0.158")
+                      text = text.replace('version="1.0.158"', 'version="1.0.159"', 1)
+                      lines = text.splitlines()
+                      dep = next((i for i, line in enumerate(lines) if line.strip() == 'modId="maniaclives"'), None)
+                      if dep is None:
+                          raise SystemExit("Maniac Lives dependency is missing")
+                      section_start = max(i for i in range(dep + 1) if lines[i].strip() == "[[dependencies.maniacgamemod]]")
+                      section_end = next((i for i in range(dep + 1, len(lines)) if lines[i].startswith("[[")), len(lines))
+                      order = next((i for i in range(section_start, section_end) if lines[i].startswith("ordering=")), None)
+                      if order is None:
+                          raise SystemExit("Maniac Lives dependency ordering is missing")
+                      lines[order] = 'ordering="NONE"'
+                      data = ("\n".join(lines) + "\n").encode("utf-8")
+                  zout.writestr(info, data)
+          PY
           unzip -t dist/maniacgamemod-1.0.159-DARKER.jar
-          unzip -p dist/maniacgamemod-1.0.159-DARKER.jar META-INF/mods.toml | grep -F 'version="1.0.159"'
+          unzip -p dist/maniacgamemod-1.0.159-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniaclives"' | grep -F 'ordering="NONE"'
           sha256sum dist/maniacgamemod-1.0.159-DARKER.jar > dist/maniacgamemod-1.0.159-DARKER.jar.sha256
 
       - uses: actions/upload-artifact@v4
@@ -73,7 +80,7 @@ jobs:
             - Apply the Darker surface system across MANIAC screens and inventory while preserving vanilla inventory interactions.
             - Fix saved UI blur settings and MANIAC screen detection for blur events.
             - Remove the cyclic load-order rule between MANIAC and Maniac Lives.
-            - Build and verify with Minecraft 1.20.1, Forge 47.4.10 and Java 17.
+            - Preserve the verified MANIAC 1.0.158 build and patch only its mod metadata for 1.0.159.
           files: |
             dist/maniacgamemod-1.0.159-DARKER.jar
             dist/maniacgamemod-1.0.159-DARKER.jar.sha256
@@ -83,7 +90,7 @@ jobs:
         run: |
           git fetch origin main
           git reset --hard origin/main
-          python - <<'PY'
+          python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
 

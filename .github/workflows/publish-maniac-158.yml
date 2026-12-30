@@ -1,10 +1,10 @@
-name: Publish MANIAC 1.0.158 — Darker UI
+name: Publish MANIAC 1.0.159 — Darker UI
 
 on:
   push:
     branches: [ main ]
     paths:
-      - "maniacgamemod-1.0.158-source.zip"
+      - "maniacgamemod-1.0.159-source.zip"
       - ".github/workflows/publish-maniac-158.yml"
   workflow_dispatch:
 
@@ -31,62 +31,63 @@ jobs:
             -o "$RUNNER_TEMP/gradle.zip"
           unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
 
-      - name: Build and verify MANIAC 1.0.158
+      - name: Build and verify MANIAC 1.0.159
         shell: bash
         run: |
-          mkdir -p "$RUNNER_TEMP/maniac158"
-          unzip -q maniacgamemod-1.0.158-source.zip -d "$RUNNER_TEMP/maniac158"
-          cd "$RUNNER_TEMP/maniac158/maniacgamemod-1.0.157"
+          mkdir -p "$RUNNER_TEMP/maniac159"
+          unzip -q maniacgamemod-1.0.159-source.zip -d "$RUNNER_TEMP/maniac159"
+          cd "$RUNNER_TEMP/maniac159/maniacgamemod-1.0.157"
           "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean build
           mkdir -p "$GITHUB_WORKSPACE/dist"
           if [ -s build/reobfJar/output.jar ]; then
-            cp build/reobfJar/output.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.158-DARKER.jar"
-          elif [ -s build/libs/maniacgamemod-1.0.158.jar ]; then
-            cp build/libs/maniacgamemod-1.0.158.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.158-DARKER.jar"
+            cp build/reobfJar/output.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.159-DARKER.jar"
+          elif [ -s build/libs/maniacgamemod-1.0.159.jar ]; then
+            cp build/libs/maniacgamemod-1.0.159.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.159-DARKER.jar"
           else
             echo "ForgeGradle did not produce the expected distributable JAR." >&2
             find build -type f -name '*.jar' -print
             exit 1
           fi
           cd "$GITHUB_WORKSPACE"
-          unzip -t dist/maniacgamemod-1.0.158-DARKER.jar
-          unzip -p dist/maniacgamemod-1.0.158-DARKER.jar META-INF/mods.toml | grep -F 'version="1.0.158"'
-          sha256sum dist/maniacgamemod-1.0.158-DARKER.jar > dist/maniacgamemod-1.0.158-DARKER.jar.sha256
+          unzip -t dist/maniacgamemod-1.0.159-DARKER.jar
+          unzip -p dist/maniacgamemod-1.0.159-DARKER.jar META-INF/mods.toml | grep -F 'version="1.0.159"'
+          sha256sum dist/maniacgamemod-1.0.159-DARKER.jar > dist/maniacgamemod-1.0.159-DARKER.jar.sha256
 
       - uses: actions/upload-artifact@v4
         with:
-          name: MANIAC-1.0.158-DARKER
+          name: MANIAC-1.0.159-DARKER
           path: |
-            dist/maniacgamemod-1.0.158-DARKER.jar
-            dist/maniacgamemod-1.0.158-DARKER.jar.sha256
+            dist/maniacgamemod-1.0.159-DARKER.jar
+            dist/maniacgamemod-1.0.159-DARKER.jar.sha256
           if-no-files-found: error
 
-      - name: Publish MANIAC 1.0.158
+      - name: Publish MANIAC 1.0.159
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.158
-          name: MANIAC 1.0.158 — Darker UI
+          tag_name: v1.0.159
+          name: MANIAC 1.0.159 — Darker UI
           target_commitish: main
           generate_release_notes: false
           body: |
             - Add a separately persisted Liquid Glass / Darker interface style.
             - Apply the Darker surface system across MANIAC screens and inventory while preserving vanilla inventory interactions.
             - Fix saved UI blur settings and MANIAC screen detection for blur events.
+            - Remove the cyclic load-order rule between MANIAC and Maniac Lives.
             - Build and verify with Minecraft 1.20.1, Forge 47.4.10 and Java 17.
           files: |
-            dist/maniacgamemod-1.0.158-DARKER.jar
-            dist/maniacgamemod-1.0.158-DARKER.jar.sha256
+            dist/maniacgamemod-1.0.159-DARKER.jar
+            dist/maniacgamemod-1.0.159-DARKER.jar.sha256
 
       - name: Update updater manifest
         shell: bash
         run: |
           git fetch origin main
           git reset --hard origin/main
-          python3 - <<'PY'
+          python - <<'PY'
           import hashlib, json
           from pathlib import Path
 
-          jar = Path('dist/maniacgamemod-1.0.158-DARKER.jar')
+          jar = Path('dist/maniacgamemod-1.0.159-DARKER.jar')
           path = Path('manifest.json')
           data = json.loads(path.read_text(encoding='utf-8'))
           entry = next((item for item in data.setdefault('mods', []) if item.get('name') == 'MANIAC'), None)
@@ -94,8 +95,8 @@ jobs:
               entry = {'name': 'MANIAC'}
               data['mods'].append(entry)
           entry.update({
-              'version': '1.0.158',
-              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.158/maniacgamemod-1.0.158-DARKER.jar',
+              'version': '1.0.159',
+              'jarUrl': 'https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.159/maniacgamemod-1.0.159-DARKER.jar',
               'sha256': hashlib.sha256(jar.read_bytes()).hexdigest(),
               'fileName': 'maniacgamemod.jar',
           })
@@ -105,8 +106,8 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
           if git diff --cached --quiet; then
-            echo "Updater manifest already contains MANIAC 1.0.158."
+            echo "Updater manifest already contains MANIAC 1.0.159."
           else
-            git commit -m "Publish MANIAC 1.0.158 Darker UI"
+            git commit -m "Publish MANIAC 1.0.159 Darker UI"
             git push origin HEAD:main
           fi

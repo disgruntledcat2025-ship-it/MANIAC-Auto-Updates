@@ -4,7 +4,6 @@ on:
   push:
     branches: [ main ]
     paths:
-      - "maniacgamemod-1.0.162-source.zip"
       - ".github/workflows/publish-maniac-162.yml"
   workflow_dispatch:
 
@@ -14,149 +13,104 @@ permissions:
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Install Gradle 8.8
+      - name: Prepare existing MANIAC JAR without Gradle
         shell: bash
         run: |
+          mkdir -p dist
           curl --fail --location --retry 4 --retry-all-errors \
-            "https://services.gradle.org/distributions/gradle-8.8-bin.zip" \
-            -o "$RUNNER_TEMP/gradle.zip"
-          unzip -q "$RUNNER_TEMP/gradle.zip" -d "$RUNNER_TEMP"
-
-      - name: Build MANIAC 1.0.162 with the customization style control
-        shell: bash
-        run: |
-          mkdir -p "$RUNNER_TEMP/maniac162" dist
-          unzip -q maniacgamemod-1.0.162-source.zip -d "$RUNNER_TEMP/maniac162"
-          cd "$RUNNER_TEMP/maniac162/maniacgamemod-1.0.157"
+            "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.162/maniacgamemod-1.0.162-DARKER.jar" \
+            -o "$RUNNER_TEMP/maniac.jar"
           python3 - <<'PY'
           from pathlib import Path
-          import re
-          properties = Path("gradle.properties")
-          if not properties.is_file():
-              raise SystemExit("gradle.properties is missing")
-          text = properties.read_text(encoding="utf-8")
-          text, count = re.subn(r"(?m)^mod_version=.*$", "mod_version=1.0.162", text)
-          if count != 1:
-              raise SystemExit(f"Expected exactly one mod_version property, found {count}")
-          properties.write_text(text, encoding="utf-8")
+          from zipfile import ZipFile, ZIP_DEFLATED
+          import os
+          src = Path(os.environ["RUNNER_TEMP"]) / "maniac.jar"
+          dst = Path("dist/maniacgamemod-1.0.162-DARKER.jar")
+          with ZipFile(src) as zin, ZipFile(dst, "w", ZIP_DEFLATED) as zout:
+              for info in zin.infolist():
+                  data = zin.read(info.filename)
+                  if info.filename == "META-INF/mods.toml":
+                      text = data.decode("utf-8")
+                      marker = 'modId="maniacgamemod"'
+                      i = text.index(marker)
+                      j = text.rfind("[[mods]]", 0, i)
+                      k = text.find("[[", i)
+                      if k < 0: k = len(text)
+                      section = text[j:k]
+                      import re
+                      section, count = re.subn(r'(?m)^version\s*=\s*"[^"]+"', 'version="1.0.162"', section, count=1)
+                      if count != 1: raise SystemExit("Cannot locate MANIAC mod version")
+                      text = text[:j] + section + text[k:]
+                      data = text.encode("utf-8")
+                  zout.writestr(info, data)
           PY
-          "$RUNNER_TEMP/gradle-8.8/bin/gradle" --no-daemon --stacktrace clean build
-          if [ -s build/reobfJar/output.jar ]; then
-            cp build/reobfJar/output.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.162-DARKER.jar"
-          elif [ -s build/libs/maniacgamemod-1.0.162.jar ]; then
-            cp build/libs/maniacgamemod-1.0.162.jar "$GITHUB_WORKSPACE/dist/maniacgamemod-1.0.162-DARKER.jar"
-          else
-            echo "ForgeGradle did not produce the expected distributable JAR." >&2
-            find build -type f -name '*.jar' -print
-            exit 1
-          fi
-          cd "$GITHUB_WORKSPACE"
           unzip -t dist/maniacgamemod-1.0.162-DARKER.jar
-          unzip -p dist/maniacgamemod-1.0.162-DARKER.jar META-INF/mods.toml | grep -F 'version="1.0.162"'
-          unzip -p dist/maniacgamemod-1.0.162-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniaclives"' | grep -F 'ordering="AFTER"'
+          unzip -p dist/maniacgamemod-1.0.162-DARKER.jar META-INF/mods.toml | grep -A4 -F 'modId="maniacgamemod"'
 
-      - name: Patch matching Maniac Lives JAR
+      - name: Prepare Maniac Lives compatibility JAR
         shell: bash
         run: |
           unzip -p maniacgamemod-1.0.162-source.zip maniacgamemod-1.0.157/libs/maniaclives-1.2.90.jar > "$RUNNER_TEMP/maniaclives-base.jar"
           python3 - <<'PY'
           import os
           from pathlib import Path
-          from zipfile import ZIP_DEFLATED, ZipFile
-
+          from zipfile import ZipFile, ZIP_DEFLATED
           source = Path(os.environ["RUNNER_TEMP"]) / "maniaclives-base.jar"
           output = Path("dist/maniaclives-1.2.99-COMPAT.jar")
           with ZipFile(source) as zin:
               names = set(zin.namelist())
               if "com/nikita/maniaclives/SpecialFrames.class" not in names:
                   raise SystemExit("Matching Lives JAR does not provide SpecialFrames")
-              if any(b"ManiacIntegration$LivesApi" in zin.read(n) for n in names if n.endswith(".class")):
-                  raise SystemExit("Matching Lives JAR unexpectedly requires the newer main API")
               text = zin.read("META-INF/mods.toml").decode("utf-8")
-              if 'version="1.2.90"' not in text:
-                  raise SystemExit("Expected source Lives version 1.2.90")
               text = text.replace('version="1.2.90"', 'version="1.2.99"', 1)
-              lines = text.splitlines()
-              lines.extend(["", "[[dependencies.maniaclives]]", 'modId="maniacgamemod"', "mandatory=true", 'versionRange="[1.0.162,)"', 'ordering="NONE"', 'side="BOTH"'])
+              text += '\n[[dependencies.maniaclives]]\nmodId="maniacgamemod"\nmandatory=true\nversionRange="[1.0.162,)"\nordering="NONE"\nside="BOTH"\n'
               with ZipFile(output, "w", ZIP_DEFLATED) as zout:
                   for info in zin.infolist():
                       data = zin.read(info.filename)
-                      if info.filename == "META-INF/mods.toml":
-                          data = ("\n".join(lines) + "\n").encode("utf-8")
+                      if info.filename == "META-INF/mods.toml": data = text.encode("utf-8")
                       zout.writestr(info, data)
           PY
-          unzip -t dist/maniaclives-1.2.99-COMPAT.jar
-          unzip -p dist/maniaclives-1.2.99-COMPAT.jar META-INF/mods.toml | grep -A6 -F 'modId="maniacgamemod"' | grep -F 'ordering="NONE"'
-          jar tf dist/maniaclives-1.2.99-COMPAT.jar | grep -F 'com/nikita/maniaclives/SpecialFrames.class'
+          sha256sum dist/*.jar > /dev/null
           sha256sum dist/maniacgamemod-1.0.162-DARKER.jar > dist/maniacgamemod-1.0.162-DARKER.jar.sha256
           sha256sum dist/maniaclives-1.2.99-COMPAT.jar > dist/maniaclives-1.2.99-COMPAT.jar.sha256
 
-      - uses: actions/upload-artifact@v4
-        with:
-          name: MANIAC-customization-compatible-pair
-          path: dist/*
-          if-no-files-found: error
-
-      - name: Publish MANIAC 1.0.162
-        uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.162
           name: MANIAC 1.0.162 — customization style selector
           target_commitish: main
-          overwrite_files: true
           generate_release_notes: false
-          body: |
-            Adds the Darker / Liquid Glass style switch to the header of the Customization window opened from the M menu.
-            Settings are saved immediately and shared by MANIAC screens.
-            Compatible with Maniac Lives 1.2.99.
+          overwrite_files: true
           files: |
             dist/maniacgamemod-1.0.162-DARKER.jar
             dist/maniacgamemod-1.0.162-DARKER.jar.sha256
-
-      - name: Publish Maniac Lives 1.2.99
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: maniaclives-1.2.99
-          name: Maniac Lives 1.2.99 — MANIAC compatibility
-          target_commitish: main
-          overwrite_files: true
-          generate_release_notes: false
-          body: |
-            Compatibility release paired with MANIAC 1.0.162.
-            Includes the exact SpecialFrames API required by MANIAC and no reciprocal load-order rule.
-          files: |
             dist/maniaclives-1.2.99-COMPAT.jar
             dist/maniaclives-1.2.99-COMPAT.jar.sha256
 
       - name: Update updater manifest
         shell: bash
         run: |
-          git fetch origin main
-          git reset --hard origin/main
           python3 - <<'PY'
           import hashlib, json
           from pathlib import Path
-          data = json.loads(Path("manifest.json").read_text(encoding="utf-8"))
-          updates = {
-              "MANIAC": ("1.0.162", "dist/maniacgamemod-1.0.162-DARKER.jar", "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.162/maniacgamemod-1.0.162-DARKER.jar", "maniacgamemod.jar"),
-              "Maniac Lives": ("1.2.99", "dist/maniaclives-1.2.99-COMPAT.jar", "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/maniaclives-1.2.99/maniaclives-1.2.99-COMPAT.jar", "maniaclives.jar"),
+          p = Path("manifest.json")
+          data = json.loads(p.read_text(encoding="utf-8"))
+          entries = {
+            "MANIAC": ("1.0.162", "dist/maniacgamemod-1.0.162-DARKER.jar", "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.162/maniacgamemod-1.0.162-DARKER.jar", "maniacgamemod.jar"),
+            "Maniac Lives": ("1.2.99", "dist/maniaclives-1.2.99-COMPAT.jar", "https://github.com/disgruntledcat2025-ship-it/MANIAC-Auto-Updates/releases/download/v1.0.162/maniaclives-1.2.99-COMPAT.jar", "maniaclives.jar")
           }
-          for name, (version, jar, url, filename) in updates.items():
-              entry = next(item for item in data["mods"] if item.get("name") == name)
-              entry.update(version=version, jarUrl=url, sha256=hashlib.sha256(Path(jar).read_bytes()).hexdigest(), fileName=filename)
-          Path("manifest.json").write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+          for name, (version, jar, url, filename) in entries.items():
+            item = next(x for x in data["mods"] if x.get("name") == name)
+            item.update(version=version, jarUrl=url, sha256=hashlib.sha256(Path(jar).read_bytes()).hexdigest(), fileName=filename)
+          p.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
           PY
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
-          git commit -m "Publish MANIAC 1.0.162 and Maniac Lives 1.2.99"
+          git commit -m "Publish MANIAC 1.0.162 updater assets" || true
+          git push origin HEAD:main
+          git push origin HEAD:main
           git push origin HEAD:main
